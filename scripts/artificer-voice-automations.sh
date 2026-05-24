@@ -11,6 +11,7 @@ config_root=${XDG_CONFIG_HOME:-"$home/.config"}/artificer
 prefs_file="$config_root/ui-prefs.env"
 daemon_dir="$state_root/voice-automations"
 status_file="$daemon_dir/status.env"
+app_hosted_heartbeat_file="$daemon_dir/app-hosted-heartbeat"
 lock_dir="$daemon_dir/tick.lock"
 label="com.artificer.voice-automations"
 plist="$home/Library/LaunchAgents/$label.plist"
@@ -192,6 +193,31 @@ status_value() {
   awk -F= -v wanted="$key" '$1 == wanted { print substr($0, index($0, "=") + 1); found = 1 } END { exit found ? 0 : 1 }' "$status_file"
 }
 
+file_mtime_epoch() {
+  path=$1
+  [ -e "$path" ] || return 1
+  if stat -f '%m' "$path" >/dev/null 2>&1; then
+    stat -f '%m' "$path"
+    return 0
+  fi
+  stat -c '%Y' "$path" 2>/dev/null
+}
+
+app_hosted_listener_recent() {
+  [ -f "$app_hosted_heartbeat_file" ] || return 1
+  heartbeat_mtime=$(file_mtime_epoch "$app_hosted_heartbeat_file" 2>/dev/null || printf '')
+  case "$heartbeat_mtime" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  now_epoch=$(date +%s 2>/dev/null || printf '0')
+  case "$now_epoch" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  age=$((now_epoch - heartbeat_mtime))
+  [ "$age" -ge 0 ] || age=0
+  [ "$age" -le 20 ]
+}
+
 status_json() {
   enabled=false
   active=false
@@ -199,6 +225,8 @@ status_json() {
   [ "$(pref_bool voice_automations)" = 1 ] && enabled=true
   [ -f "$plist" ] && launchd_enabled=true
   if launchctl list 2>/dev/null | grep -F "$label" >/dev/null 2>&1; then
+    active=true
+  elif [ "$enabled" = true ] && app_hosted_listener_recent; then
     active=true
   fi
   status=$(status_value status 2>/dev/null || printf 'disabled')

@@ -14,6 +14,7 @@ private let voiceAutomationMeterPollNanoseconds: UInt64 = 50_000_000
 private let voiceAutomationSpeechThresholdDecibels: Float = -45.0
 private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
 private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.7
+private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
 
 private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> TimeInterval {
   let startedAt = Date()
@@ -79,7 +80,6 @@ struct ArtificerNativeApp: App {
   init() {
     let launchModel = ArtificerModel()
     launchModel.loadDesktopPrefsForLaunch()
-    launchModel.syncVoiceAutomationLoop()
     statusItemController = ArtificerStatusItemController(model: launchModel)
     _model = StateObject(wrappedValue: launchModel)
   }
@@ -7171,7 +7171,6 @@ private final class ArtificerModel: ObservableObject {
     if voiceAutomationsEnabled {
       guard voiceAutomationLoopTask == nil else { return }
       appendVoiceAutomationLog("native loop starting")
-      requestMicrophoneAccessForVoiceAutomations()
       voiceAutomationLoopTask = Task.detached { [weak self] in
         while !Task.isCancelled {
           guard let self else { return }
@@ -7221,14 +7220,41 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func requestMicrophoneAccessForVoiceAutomations() {
+  func requestMicrophoneAccessForVoiceAutomations() async -> Bool {
+    appendVoiceAutomationLog("native microphone authorization check")
     if #available(macOS 14.0, *) {
-      if AVAudioApplication.shared.recordPermission == .undetermined {
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted:
+        appendVoiceAutomationLog("native microphone already authorized")
+        return true
+      case .undetermined:
         appendVoiceAutomationLog("native microphone authorization requesting on main actor")
-        AVAudioApplication.requestRecordPermission { [weak self] granted in
+        return await withCheckedContinuation { continuation in
+          AVAudioApplication.requestRecordPermission { [weak self] granted in
+            self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+            continuation.resume(returning: granted)
+          }
+        }
+      default:
+        appendVoiceAutomationLog("native microphone authorization not allowed")
+        return false
+      }
+    }
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .authorized:
+      appendVoiceAutomationLog("native microphone already authorized")
+      return true
+    case .notDetermined:
+      appendVoiceAutomationLog("native microphone authorization requesting on main actor")
+      return await withCheckedContinuation { continuation in
+        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
           self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+          continuation.resume(returning: granted)
         }
       }
+    default:
+      appendVoiceAutomationLog("native microphone authorization not allowed")
+      return false
     }
   }
 
@@ -7236,15 +7262,90 @@ private final class ArtificerModel: ObservableObject {
     guard voiceAutomationEnabledFromDisk() else {
       return
     }
+    writeVoiceAutomationAppHostedHeartbeat()
+    guard let audioURL = await captureVoiceAutomationAudioDetached(seconds: voiceAutomationCaptureSeconds) else {
+      return
+    }
+    startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: audioURL)
+  }
+
+  nonisolated func writeVoiceAutomationAppHostedHeartbeat() {
+    let heartbeatURL = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("state", isDirectory: true)
+      .appendingPathComponent("artificer-native", isDirectory: true)
+      .appendingPathComponent("voice-automations", isDirectory: true)
+      .appendingPathComponent("app-hosted-heartbeat")
+    let payload = "\(Int(Date().timeIntervalSince1970))\n"
+    do {
+      try FileManager.default.createDirectory(at: heartbeatURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try payload.write(to: heartbeatURL, atomically: true, encoding: .utf8)
+    } catch {
+      // Best-effort status signal only.
+    }
+  }
+
+  nonisolated func startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: URL) {
+    pruneVoiceAutomationCaptureBacklog(keeping: preferredAudioURL)
     guard let processingLockURL = acquireVoiceAutomationProcessingLock() else {
       return
     }
-    guard let audioURL = await captureVoiceAutomationAudioDetached(seconds: voiceAutomationCaptureSeconds) else {
+    let selectedAudioURL: URL
+    if FileManager.default.fileExists(atPath: preferredAudioURL.path) {
+      selectedAudioURL = preferredAudioURL
+    } else if let newestAudioURL = newestVoiceAutomationCaptureURL() {
+      selectedAudioURL = newestAudioURL
+    } else {
       releaseVoiceAutomationProcessingLock(processingLockURL)
       return
     }
+    pruneVoiceAutomationCaptureBacklog(keeping: selectedAudioURL)
     Task.detached { [weak self] in
-      await self?.processVoiceAutomationAudioDetached(audioURL, processingLockURL: processingLockURL)
+      await self?.processVoiceAutomationAudioDetached(selectedAudioURL, processingLockURL: processingLockURL)
+    }
+  }
+
+  nonisolated func voiceAutomationCaptureDirectoryURL() -> URL {
+    FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("state", isDirectory: true)
+      .appendingPathComponent("artificer-native", isDirectory: true)
+      .appendingPathComponent("voice-automations", isDirectory: true)
+      .appendingPathComponent("native-capture", isDirectory: true)
+  }
+
+  nonisolated func voiceAutomationCaptureURLs() -> [URL] {
+    let captureDir = voiceAutomationCaptureDirectoryURL()
+    guard let urls = try? FileManager.default.contentsOfDirectory(
+      at: captureDir,
+      includingPropertiesForKeys: [.contentModificationDateKey],
+      options: [.skipsHiddenFiles]
+    ) else {
+      return []
+    }
+    return urls
+      .filter { $0.pathExtension.lowercased() == "wav" }
+      .sorted { left, right in
+        let leftDate = (try? left.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        let rightDate = (try? right.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        return leftDate < rightDate
+      }
+  }
+
+  nonisolated func newestVoiceAutomationCaptureURL() -> URL? {
+    voiceAutomationCaptureURLs().last
+  }
+
+  nonisolated func pruneVoiceAutomationCaptureBacklog(keeping keptURL: URL) {
+    let now = Date()
+    for url in voiceAutomationCaptureURLs() {
+      if url == keptURL {
+        continue
+      }
+      let modifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+      if now.timeIntervalSince(modifiedAt) > 10 {
+        try? FileManager.default.removeItem(at: url)
+      }
     }
   }
 
@@ -7324,13 +7425,44 @@ private final class ArtificerModel: ObservableObject {
 
   nonisolated func acquireVoiceAutomationProcessingLock() -> URL? {
     let lockURL = voiceAutomationProcessingLockURL()
+    let ownerURL = lockURL.appendingPathComponent("owner.txt")
     do {
       try FileManager.default.createDirectory(at: lockURL.deletingLastPathComponent(), withIntermediateDirectories: true)
       try FileManager.default.createDirectory(at: lockURL, withIntermediateDirectories: false)
+      let owner = "pid=\(ProcessInfo.processInfo.processIdentifier)\ncreated_at=\(ISO8601DateFormatter().string(from: Date()))\n"
+      try? owner.write(to: ownerURL, atomically: true, encoding: .utf8)
       return lockURL
     } catch {
-      return nil
+      guard voiceAutomationProcessingLockIsStale(lockURL) else {
+        return nil
+      }
+      appendVoiceAutomationLog("native transcription lock stale; clearing")
+      try? FileManager.default.removeItem(at: lockURL)
+      do {
+        try FileManager.default.createDirectory(at: lockURL, withIntermediateDirectories: false)
+        let owner = "pid=\(ProcessInfo.processInfo.processIdentifier)\ncreated_at=\(ISO8601DateFormatter().string(from: Date()))\n"
+        try? owner.write(to: ownerURL, atomically: true, encoding: .utf8)
+        return lockURL
+      } catch {
+        appendVoiceAutomationLog("native transcription lock recovery failed: \(error.localizedDescription)")
+        return nil
+      }
     }
+  }
+
+  nonisolated func voiceAutomationProcessingLockIsStale(_ lockURL: URL) -> Bool {
+    guard FileManager.default.fileExists(atPath: lockURL.path) else {
+      return false
+    }
+    let ownerURL = lockURL.appendingPathComponent("owner.txt")
+    let metadataURL = FileManager.default.fileExists(atPath: ownerURL.path) ? ownerURL : lockURL
+    guard
+      let attributes = try? FileManager.default.attributesOfItem(atPath: metadataURL.path),
+      let modifiedAt = attributes[.modificationDate] as? Date
+    else {
+      return false
+    }
+    return Date().timeIntervalSince(modifiedAt) > voiceAutomationProcessingLockStaleSeconds
   }
 
   nonisolated func releaseVoiceAutomationProcessingLock(_ lockURL: URL) {
@@ -7344,12 +7476,7 @@ private final class ArtificerModel: ObservableObject {
       return nil
     }
 
-    let captureDir = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent(".local", isDirectory: true)
-      .appendingPathComponent("state", isDirectory: true)
-      .appendingPathComponent("artificer-native", isDirectory: true)
-      .appendingPathComponent("voice-automations", isDirectory: true)
-      .appendingPathComponent("native-capture", isDirectory: true)
+    let captureDir = voiceAutomationCaptureDirectoryURL()
     do {
       try FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
     } catch {
@@ -7394,42 +7521,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func requestMicrophoneAccessDetached() async -> Bool {
-    appendVoiceAutomationLog("native microphone authorization check")
-    if #available(macOS 14.0, *) {
-      switch AVAudioApplication.shared.recordPermission {
-      case .granted:
-        appendVoiceAutomationLog("native microphone already authorized")
-        return true
-      case .undetermined:
-        appendVoiceAutomationLog("native microphone authorization requesting")
-        return await withCheckedContinuation { continuation in
-          AVAudioApplication.requestRecordPermission { granted in
-            self.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
-            continuation.resume(returning: granted)
-          }
-        }
-      default:
-        appendVoiceAutomationLog("native microphone authorization not allowed")
-        return false
-      }
-    } else {
-      switch AVCaptureDevice.authorizationStatus(for: .audio) {
-      case .authorized:
-        appendVoiceAutomationLog("native microphone already authorized")
-        return true
-      case .notDetermined:
-        appendVoiceAutomationLog("native microphone authorization requesting")
-        return await withCheckedContinuation { continuation in
-          AVCaptureDevice.requestAccess(for: .audio) { granted in
-            self.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
-            continuation.resume(returning: granted)
-          }
-        }
-      default:
-        appendVoiceAutomationLog("native microphone authorization not allowed")
-        return false
-      }
-    }
+    await requestMicrophoneAccessForVoiceAutomations()
   }
 
   func captureVoiceAutomationAudio(seconds: TimeInterval) async -> URL? {

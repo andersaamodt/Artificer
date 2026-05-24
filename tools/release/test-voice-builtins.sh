@@ -189,6 +189,7 @@ voice_automation_llm_actions=0
 EOF
 : > "$log_file"
 run_voice "start listening" >/dev/null
+sleep 0.2
 : > "$log_file"
 run_voice "background fan word" >/dev/null
 sleep 0.1
@@ -263,6 +264,59 @@ grep -q 'waitForVoiceAutomationCaptureWindow' "$repo_root/templates/macos/App.sw
 
 grep -q 'recorder.isMeteringEnabled = true' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should enable metering for speech-end latency tuning" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationProcessingLockIsStale' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should recover from stale transcription locks" >&2
+  exit 1
+}
+
+grep -q 'owner.txt' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should write lock ownership metadata" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should clear dead transcription locks promptly" >&2
+  exit 1
+}
+
+grep -q 'AVAudioApplication.requestRecordPermission' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should use the macOS 14 microphone permission API" >&2
+  exit 1
+}
+
+python3 - "$repo_root/templates/macos/App.swift.template" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+match = re.search(r"func syncVoiceAutomationLoop\(\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not match:
+    raise SystemExit("native voice listener should define syncVoiceAutomationLoop")
+if "requestMicrophoneAccessForVoiceAutomations()" in match.group("body"):
+    raise SystemExit("native voice listener should not issue duplicate microphone permission requests at loop startup")
+init_match = re.search(r"init\(\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not init_match:
+    raise SystemExit("native app should define an init body")
+if "syncVoiceAutomationLoop()" in init_match.group("body"):
+    raise SystemExit("native voice listener should start after the app window exists, not during app init")
+loop_match = re.search(r"nonisolated func runVoiceAutomationLoopTickDetached\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not loop_match:
+    raise SystemExit("native voice listener should define detached loop ticks")
+loop_body = loop_match.group("body")
+if "startVoiceAutomationTranscriptionIfIdle" not in loop_body:
+    raise SystemExit("native voice listener should keep capture separate from transcription scheduling")
+if loop_body.find("acquireVoiceAutomationProcessingLock") != -1:
+    raise SystemExit("native voice listener should not hold the transcription lock while recording")
+if "writeVoiceAutomationAppHostedHeartbeat()" not in loop_body:
+    raise SystemExit("native voice listener should publish an app-hosted status heartbeat")
+PY
+
+grep -q 'app-hosted-heartbeat' "$repo_root/scripts/artificer-voice-automations.sh" || {
+  printf '%s\n' "voice automation status should detect the native app-hosted listener" >&2
   exit 1
 }
 
