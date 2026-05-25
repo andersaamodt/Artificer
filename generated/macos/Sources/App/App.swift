@@ -3780,9 +3780,8 @@ private struct SettingsView: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    HStack(spacing: 0) {
-      PreferencesSidebar(selection: $model.preferencesTab)
-      Divider()
+    VStack(spacing: 0) {
+      PreferencesTabStrip(selection: $model.preferencesTab)
       selectedPane
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -3837,44 +3836,62 @@ private let preferencesTabs = [
   PreferencesTabDescriptor(id: "git", title: "Git", systemImage: "arrow.triangle.branch")
 ]
 
-private struct PreferencesSidebar: View {
+private struct PreferencesTabStrip: View {
   @Binding var selection: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ForEach(preferencesTabs) { tab in
-        Button {
-          selection = tab.id
-        } label: {
-          HStack(spacing: 8) {
-            Image(systemName: tab.systemImage)
-              .font(.system(size: 13, weight: .medium))
-              .frame(width: 18, height: 18)
-            Text(tab.title)
-              .font(.body)
-              .lineLimit(1)
-            Spacer(minLength: 0)
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(alignment: .bottom, spacing: 0) {
+        ForEach(preferencesTabs) { tab in
+          Button {
+            selection = tab.id
+          } label: {
+            HStack(spacing: 5) {
+              Image(systemName: tab.systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 16, height: 16)
+              Text(tab.title)
+                .font(.callout)
+                .lineLimit(1)
+            }
+            .foregroundStyle(selection == tab.id ? Color.primary : Color.secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(tabBackground(for: tab))
+            .overlay(alignment: .bottom) {
+              if selection == tab.id {
+                Rectangle()
+                  .fill(Color(nsColor: .windowBackgroundColor))
+                  .frame(height: 1)
+                  .offset(y: 1)
+              }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
           }
-          .foregroundStyle(selection == tab.id ? Color.accentColor : Color.primary)
-          .frame(width: 154, alignment: .leading)
-          .padding(.horizontal, 9)
-          .padding(.vertical, 7)
-          .background(
-            RoundedRectangle(cornerRadius: 8)
-              .fill(selection == tab.id ? Color.accentColor.opacity(0.14) : Color.clear)
-          )
-          .contentShape(RoundedRectangle(cornerRadius: 8))
+          .buttonStyle(.plain)
+          .help(tab.title)
         }
-        .buttonStyle(.plain)
-        .help(tab.title)
       }
-      Spacer()
+      .padding(.horizontal, 12)
+      .padding(.top, 10)
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 12)
-    .frame(width: 190, alignment: .topLeading)
-    .frame(maxHeight: .infinity, alignment: .topLeading)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .background(.bar)
+    .overlay(alignment: .bottom) {
+      Divider()
+    }
+  }
+
+  @ViewBuilder
+  private func tabBackground(for tab: PreferencesTabDescriptor) -> some View {
+    if selection == tab.id {
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(Color(nsColor: .windowBackgroundColor))
+        .overlay(
+          RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+    }
   }
 }
 
