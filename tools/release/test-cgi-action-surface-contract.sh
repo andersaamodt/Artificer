@@ -163,12 +163,11 @@ validate_action_response() {
       ;;
   esac
 
-  if ! RESPONSE_BODY="$response_body" python3 - <<'PY'
+  if ! printf '%s\n' "$response_body" | python3 -c '
 import json
-import os
 import sys
 
-raw = os.environ.get("RESPONSE_BODY", "")
+raw = sys.stdin.read()
 try:
     payload = json.loads(raw)
 except Exception:
@@ -179,10 +178,10 @@ if not isinstance(payload, dict):
 
 if "success" not in payload:
     sys.exit(3)
-PY
+'
   then
     printf '%s\n' "response was not valid top-level JSON for action $action_name:" >&2
-    printf '%s\n' "$response_body" >&2
+    printf '%s\n' "$response_body" | sed -n '1,40p' >&2
     fail "action $action_name returned malformed JSON"
   fi
 }
