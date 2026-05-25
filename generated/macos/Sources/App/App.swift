@@ -1060,11 +1060,12 @@ private struct WorkspaceSidebar: View {
         OpenPreferencesButton()
         ThemeToolbarMenu(model: model)
         SidebarModelButton(model: model)
-        RuntimeHealthView(model: model)
+        SidebarRuntimeStatusLine(model: model)
         Spacer(minLength: 0)
       }
-      .padding(12)
-      .padding(.bottom, 28)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 7)
+      .padding(.bottom, 10)
     }
     .background(model.isWorkspaceDropTargeted ? Color.accentColor.opacity(0.05) : Color.clear)
     .overlay {
@@ -1612,22 +1613,44 @@ private struct EmptySidebarState: View {
   }
 }
 
-private struct RuntimeHealthView: View {
+private struct SidebarRuntimeStatusLine: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Label(model.coreReady ? "Core runtime ready" : "Core runtime missing", systemImage: model.coreReady ? "checkmark.circle" : "exclamationmark.triangle")
+    HStack(spacing: 6) {
+      Image(systemName: model.coreReady ? "checkmark.circle" : "exclamationmark.triangle")
+        .font(.system(size: 11, weight: .medium))
         .foregroundColor(model.coreReady ? .secondary : .orange)
-      if let health = model.health {
-        Text("Model: \(health.defaultModel)")
-        Text("Installed models: \(health.installedModelCount)")
-      } else {
-        Text(model.resolvedCoreRoot.isEmpty ? "Set the Artificer core root in Preferences." : model.resolvedCoreRoot)
-          .lineLimit(2)
-      }
+      Text(statusText)
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.middle)
     }
-    .font(.footnote)
+    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+    .help(statusHelp)
+  }
+
+  private var statusText: String {
+    guard let health = model.health else {
+      if model.coreReady {
+        return "Core ready"
+      }
+      return "Core missing"
+    }
+    let modelName = health.defaultModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    let modelPart = modelName.isEmpty ? "No default model" : modelName
+    return "\(model.coreReady ? "Core ready" : "Core missing") · \(modelPart) · \(health.installedModelCount) installed"
+  }
+
+  private var statusHelp: String {
+    if let health = model.health {
+      return "\(model.coreReady ? "Core runtime ready" : "Core runtime missing"). Default model: \(health.defaultModel). Installed models: \(health.installedModelCount)."
+    }
+    if model.resolvedCoreRoot.isEmpty {
+      return "Set the Artificer core root in Preferences."
+    }
+    return model.resolvedCoreRoot
   }
 }
 

@@ -34,6 +34,12 @@ require_text "$template" "ChronoSessionTreeRow" "native chronological sidebar ro
 require_text "$template" "visibleProjectsForSidebar" "native sidebar organize filtering"
 require_text "$template" "SidebarModelButton(model: model)" "native sidebar footer model control"
 require_text "$template" "OpenPreferencesButton()" "native sidebar footer preferences control"
+require_text "$template" "SidebarRuntimeStatusLine(model: model)" "native single-line sidebar runtime status"
+require_text "$template" "health.installedModelCount) installed" "native compact installed model count"
+if grep -q 'Text("Installed models:' "$template"; then
+  printf '%s\n' "Native sidebar footer should not stack installed model status text" >&2
+  exit 1
+fi
 require_text "$template" "WorkspaceProjectMenu(model: model, project: project)" "native project row action menu"
 require_text "$template" "ProjectRenameSheet" "native project rename dialog"
 require_text "$template" "ProjectRemoveSheet" "native project remove dialog"
@@ -85,6 +91,11 @@ require_text "$generated" "SidebarOrganizeMenu(model: model)" "rendered sidebar 
 require_text "$generated" "ChronoSessionTreeRow" "rendered chronological sidebar rows"
 require_text "$generated" "visibleProjectsForSidebar" "rendered sidebar organize filtering"
 require_text "$generated" "SidebarModelButton(model: model)" "rendered sidebar footer model control"
+require_text "$generated" "SidebarRuntimeStatusLine(model: model)" "rendered single-line sidebar runtime status"
+if grep -q 'Text("Installed models:' "$generated"; then
+  printf '%s\n' "Rendered native sidebar footer should not stack installed model status text" >&2
+  exit 1
+fi
 require_text "$generated" "WorkspaceProjectMenu(model: model, project: project)" "rendered project row action menu"
 require_text "$generated" "ProjectRenameSheet" "rendered project rename dialog"
 require_text "$generated" "ProjectRemoveSheet" "rendered project remove dialog"
