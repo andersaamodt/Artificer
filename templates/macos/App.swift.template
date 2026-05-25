@@ -245,7 +245,6 @@ struct ArtificerNativeApp: App {
   init() {
     let launchModel = ArtificerModel()
     launchModel.loadDesktopPrefsForLaunch()
-    launchModel.syncVoiceAutomationLoop()
     applyApplicationIcon()
     statusItemController = ArtificerStatusItemController(model: launchModel)
     _model = StateObject(wrappedValue: launchModel)
@@ -7826,6 +7825,26 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func setDesktopPref(_ key: String, enabled: Bool) async {
+    if key == "voice_automations", enabled {
+      let allowed = await requestMicrophoneAccessForVoiceAutomations()
+      guard allowed else {
+        voiceAutomationsEnabled = false
+        syncVoiceAutomationLoop()
+        statusMessage = "Voice automations need microphone access."
+        lastError = "Microphone access is required before voice automations can listen."
+        voiceAutomationStatus = VoiceAutomationStatus(
+          success: true,
+          enabled: false,
+          active: false,
+          status: "waiting",
+          message: "Microphone access is required before voice automations can listen.",
+          lastPhrase: "",
+          lastAction: "",
+          logPath: ""
+        )
+        return
+      }
+    }
     let result = await runBackend("desktop-prefs-set", key, enabled ? "1" : "0")
     if let prefs = decode(DesktopPrefsResponse.self, from: result) {
       applyDesktopPrefs(prefs)
@@ -7847,6 +7866,20 @@ private final class ArtificerModel: ObservableObject {
   func syncVoiceAutomationLoop() {
     if voiceAutomationsEnabled {
       guard voiceAutomationLoopTask == nil else { return }
+      guard voiceAutomationMicrophoneAlreadyAuthorized() else {
+        appendVoiceAutomationLog("native loop waiting for explicit microphone authorization")
+        voiceAutomationStatus = VoiceAutomationStatus(
+          success: true,
+          enabled: true,
+          active: false,
+          status: "waiting",
+          message: "Microphone access is required before voice automations can listen.",
+          lastPhrase: "",
+          lastAction: "",
+          logPath: ""
+        )
+        return
+      }
       appendVoiceAutomationLog("native loop starting")
       voiceAutomationLoopTask = Task.detached { [weak self] in
         await self?.runVoiceAutomationContinuousLoopDetached()
@@ -7856,6 +7889,21 @@ private final class ArtificerModel: ObservableObject {
       voiceAutomationLoopTask?.cancel()
       voiceAutomationLoopTask = nil
     }
+  }
+
+  func voiceAutomationMicrophoneAlreadyAuthorized() -> Bool {
+    if voiceAutomationMicrophoneAccessGranted {
+      return true
+    }
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+      voiceAutomationMicrophoneAccessGranted = true
+      return true
+    }
+    if #available(macOS 14.0, *), AVAudioApplication.shared.recordPermission == .granted {
+      voiceAutomationMicrophoneAccessGranted = true
+      return true
+    }
+    return false
   }
 
   func runVoiceAutomationLoopTick() async {
@@ -10758,6 +10806,17 @@ private struct VoiceAutomationStatus: Decodable {
     case lastPhrase = "last_phrase"
     case lastAction = "last_action"
     case logPath = "log_path"
+  }
+
+  init(success: Bool, enabled: Bool, active: Bool, status: String, message: String, lastPhrase: String, lastAction: String, logPath: String) {
+    self.success = success
+    self.enabled = enabled
+    self.active = active
+    self.status = status
+    self.message = message
+    self.lastPhrase = lastPhrase
+    self.lastAction = lastAction
+    self.logPath = logPath
   }
 
   init(from decoder: Decoder) throws {

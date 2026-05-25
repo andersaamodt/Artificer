@@ -399,6 +399,10 @@ if not init_match:
     raise SystemExit("native app should define an init body")
 if "syncVoiceAutomationLoop()" in init_match.group("body"):
     raise SystemExit("native voice listener should start after the app window exists, not during app init")
+if "voiceAutomationMicrophoneAlreadyAuthorized()" not in source:
+    raise SystemExit("native launch should check existing microphone authorization without prompting")
+if "native loop waiting for explicit microphone authorization" not in source:
+    raise SystemExit("native launch should not prompt for microphone access just because voice automations were saved on")
 loop_match = re.search(r"nonisolated func runVoiceAutomationLoopTickDetached\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
 if not loop_match:
     raise SystemExit("native voice listener should define detached loop ticks")
