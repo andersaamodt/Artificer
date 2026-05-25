@@ -14,6 +14,7 @@ Actions:
   desktop-value-set KEY VALUE
   desktop-selection-set WORKSPACE_ID CONVERSATION_ID
   voice-automations-status
+  voice-audio-outputs
   voice-automations-tick
   mobile-status
   mobile-enable
@@ -241,7 +242,7 @@ canonical_desktop_value_key() {
   key=$1
   reject_line_breaks "$key" "desktop preference key"
   case "$key" in
-    selected_workspace_id|selected_conversation_id|theme_id|organize_mode|organize_sort|organize_show|workspace_order|conversation_order_by_workspace|voice_local_action_1_name|voice_local_action_1_command|voice_local_action_1_phrases|voice_local_action_2_name|voice_local_action_2_command|voice_local_action_2_phrases)
+    selected_workspace_id|selected_conversation_id|theme_id|organize_mode|organize_sort|organize_show|workspace_order|conversation_order_by_workspace|voice_automation_sound_output|voice_local_action_1_name|voice_local_action_1_command|voice_local_action_1_phrases|voice_local_action_2_name|voice_local_action_2_command|voice_local_action_2_phrases)
       printf '%s\n' "$key"
       ;;
     *)
@@ -314,6 +315,7 @@ desktop_prefs_json() {
   voice_dictation_commands=$(read_desktop_pref voice_dictation_commands 2>/dev/null || printf '%s\n' 1)
   voice_automation_llm_prompts=$(read_desktop_pref voice_automation_llm_prompts 2>/dev/null || printf '%s\n' 0)
   voice_automation_llm_actions=$(read_desktop_pref voice_automation_llm_actions 2>/dev/null || printf '%s\n' 0)
+  voice_automation_sound_output=$(read_desktop_value voice_automation_sound_output 2>/dev/null || printf 'default')
   voice_local_action_1_name=$(read_desktop_value voice_local_action_1_name 2>/dev/null || printf '')
   voice_local_action_1_command=$(read_desktop_value voice_local_action_1_command 2>/dev/null || printf '')
   voice_local_action_1_phrases=$(read_desktop_value voice_local_action_1_phrases 2>/dev/null || printf '')
@@ -347,11 +349,12 @@ desktop_prefs_json() {
   mobile_lan=$(bool_pref_value "$mobile_lan" 2>/dev/null || printf '%s\n' 0)
   mobile_allow_execute=$(bool_pref_value "$mobile_allow_execute" 2>/dev/null || printf '%s\n' 0)
   mobile_allow_self_actuation=$(bool_pref_value "$mobile_allow_self_actuation" 2>/dev/null || printf '%s\n' 0)
-  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"mobile_bridge":%s,"mobile_tor":%s,"mobile_lan":%s,"mobile_allow_execute":%s,"mobile_allow_self_actuation":%s}\n' \
+  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_automation_sound_output":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"mobile_bridge":%s,"mobile_tor":%s,"mobile_lan":%s,"mobile_allow_execute":%s,"mobile_allow_self_actuation":%s}\n' \
     "$([ "$background_mode" = 1 ] && printf true || printf false)" \
     "$([ "$menu_bar_icon" = 1 ] && printf true || printf false)" \
     "$([ "$voice_automations" = 1 ] && printf true || printf false)" \
     "$([ "$voice_automation_sound" = 1 ] && printf true || printf false)" \
+    "$(json_escape "$voice_automation_sound_output")" \
     "$([ "$voice_builtin_commands" = 1 ] && printf true || printf false)" \
     "$([ "$voice_dictation_commands" = 1 ] && printf true || printf false)" \
     "$([ "$voice_automation_llm_prompts" = 1 ] && printf true || printf false)" \
@@ -734,6 +737,9 @@ case "$action" in
     ;;
   voice-automations-status)
     voice_automations_script status
+    ;;
+  voice-audio-outputs)
+    "$script_dir/artificer-ack-sound.sh" list
     ;;
   voice-automations-tick)
     voice_automations_script tick

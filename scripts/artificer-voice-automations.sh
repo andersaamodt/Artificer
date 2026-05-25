@@ -5,6 +5,7 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 backend_script="$script_dir/artificer-native-backend.sh"
 builtins_script="$script_dir/artificer-voice-builtins.sh"
+ack_sound_script="$script_dir/artificer-ack-sound.sh"
 home=${HOME:?}
 state_root=${ARTIFICER_NATIVE_STATE_ROOT:-${XDG_STATE_HOME:-"$home/.local/state"}/artificer-native}
 config_root=${XDG_CONFIG_HOME:-"$home/.config"}/artificer
@@ -91,6 +92,9 @@ items = sys.argv[2] if len(sys.argv) > 2 else ""
 
 def normalize(text):
     text = text.lower()
+    text = re.sub(r"\bmainscreen\b", "main screen", text)
+    text = re.sub(r"\bcode\s+x\b", "codex", text)
+    text = re.sub(r"\bthe\b", " ", text)
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
@@ -175,7 +179,11 @@ write_status() {
 
 play_recognition_sound() {
   [ "$(pref_bool voice_automation_sound)" = 1 ] || return 0
-  if command -v afplay >/dev/null 2>&1; then
+  sound_output=$(pref_text voice_automation_sound_output)
+  [ -n "$sound_output" ] || sound_output=default
+  if [ -x "$ack_sound_script" ]; then
+    "$ack_sound_script" play "$sound_output" >/dev/null 2>&1 &
+  elif command -v afplay >/dev/null 2>&1; then
     afplay /System/Library/Sounds/Glass.aiff >/dev/null 2>&1 &
   fi
 }
@@ -335,7 +343,7 @@ run_builtin_action() {
   output_file=$(mktemp "${TMPDIR:-/tmp}/artificer-voice-builtins.XXXXXX")
   dictation_enabled=$(pref_bool_default voice_dictation_commands 1)
   builtin_rc=0
-  if ARTIFICER_VOICE_DICTATION_ENABLED="$dictation_enabled" "$builtins_script" handle "$phrase" > "$output_file" 2>&1; then
+  if ARTIFICER_VOICE_DICTATION_ENABLED="$dictation_enabled" /bin/sh "$builtins_script" handle "$phrase" > "$output_file" 2>&1; then
     output=$(sed -n '1p' "$output_file")
     rm -f "$output_file"
     [ -n "$output" ] || output="Ran built-in voice command."
@@ -365,8 +373,7 @@ run_builtin_action() {
 dictation_builtin_active() {
   [ "$(pref_bool_default voice_builtin_commands 1)" = 1 ] || return 1
   [ "$(pref_bool_default voice_dictation_commands 1)" = 1 ] || return 1
-  [ -x "$builtins_script" ] || return 1
-  "$builtins_script" dictation-active >/dev/null 2>&1
+  [ -f "$daemon_dir/dictation-mode" ]
 }
 
 llm_prompt_from_phrase() {

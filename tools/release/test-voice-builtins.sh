@@ -110,8 +110,18 @@ run_voice "switch to Safari" | grep -q '"status":"triggered"' || {
   printf '%s\n' "switch-to app phrase should trigger a built-in command" >&2
   exit 1
 }
-grep -q 'open -a safari' "$log_file" || {
+grep -q 'open -a Safari' "$log_file" || {
   printf '%s\n' "switch-to app phrase should activate the named app" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "switch to Codex switch to Codex desktop" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "duplicated switch-to app phrase should still trigger a built-in command" >&2
+  exit 1
+}
+grep -q 'open -a Codex' "$log_file" || {
+  printf '%s\n' "duplicated Codex phrase should resolve to the installed Codex app" >&2
   exit 1
 }
 
@@ -222,7 +232,7 @@ voice_automation_llm_prompts=0
 voice_automation_llm_actions=0
 voice_local_action_1_name=Latency check
 voice_local_action_1_command=$bin_dir/local-latency-action
-voice_local_action_1_phrases=latency check
+voice_local_action_1_phrases=latency check, main screen turn on
 EOF
 : > "$log_file"
 run_voice "latency check" >/dev/null
@@ -248,6 +258,12 @@ grep -q '^local-action$' "$log_file" || {
 }
 
 : > "$log_file"
+run_voice "mainscreen turn on" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "mainscreen recognition should match main screen local action phrases" >&2
+  exit 1
+}
+
+: > "$log_file"
 run_voice "you" | grep -q '"status":"listening"' || {
   printf '%s\n' "short stray recognition should not trigger a local action" >&2
   exit 1
@@ -269,6 +285,16 @@ grep -q 'voice_builtin_commands' "$repo_root/scripts/artificer-native-backend.sh
 
 grep -q 'voice_dictation_commands' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native Preferences should expose voice dictation preference" >&2
+  exit 1
+}
+
+grep -q 'voice_automation_sound_output' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native Preferences should expose recognized-command sound output selection" >&2
+  exit 1
+}
+
+grep -q 'voice-audio-outputs' "$repo_root/scripts/artificer-native-backend.sh" || {
+  printf '%s\n' "native backend should list voice acknowledgement audio outputs" >&2
   exit 1
 }
 

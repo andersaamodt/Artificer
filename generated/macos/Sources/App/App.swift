@@ -4347,6 +4347,18 @@ private struct VoiceControlPreferencesTab: View {
               Task { await model.setDesktopPref("voice_automation_sound", enabled: nextValue) }
             }
           ))
+          Picker("Sound output", selection: Binding(
+            get: { model.voiceRecognitionSoundOutput },
+            set: { nextValue in
+              Task { await model.setVoiceRecognitionSoundOutput(nextValue) }
+            }
+          )) {
+            ForEach(model.voiceAudioOutputs) { output in
+              Text(output.label).tag(output.id)
+            }
+          }
+          .fixedSize()
+          .disabled(!model.voiceRecognitionSoundEnabled)
           Toggle("Use built-in Mac voice commands", isOn: Binding(
             get: { model.voiceBuiltinCommandsEnabled },
             set: { nextValue in
@@ -5118,6 +5130,8 @@ private final class ArtificerModel: ObservableObject {
   @Published var menuBarIconEnabled = false
   @Published var voiceAutomationsEnabled = false
   @Published var voiceRecognitionSoundEnabled = false
+  @Published var voiceRecognitionSoundOutput = "default"
+  @Published var voiceAudioOutputs: [VoiceAudioOutputOption] = [VoiceAudioOutputOption(id: "default", label: "Default")]
   @Published var voiceBuiltinCommandsEnabled = true
   @Published var voiceDictationCommandsEnabled = true
   @Published var voiceLlmPromptsEnabled = false
@@ -6382,6 +6396,7 @@ private final class ArtificerModel: ObservableObject {
     await loadDaemonStatus()
     await loadAutomations()
     await loadDesktopPrefs()
+    await loadVoiceAudioOutputs()
     await loadVoiceAutomationStatus()
     await loadMobileStatus()
     await loadDictationStatus()
@@ -6398,6 +6413,7 @@ private final class ArtificerModel: ObservableObject {
     await loadLlmRuntimeSettings()
     await loadDaemonStatus()
     await loadDesktopPrefs()
+    await loadVoiceAudioOutputs()
     await loadVoiceAutomationStatus()
     await loadMobileStatus()
     await loadDictationStatus()
@@ -7273,6 +7289,7 @@ private final class ArtificerModel: ObservableObject {
     if let value = prefs["voice_automation_sound"] {
       voiceRecognitionSoundEnabled = desktopLaunchBool(value)
     }
+    voiceRecognitionSoundOutput = prefs["voice_automation_sound_output"] ?? voiceRecognitionSoundOutput
     if let value = prefs["voice_builtin_commands"] {
       voiceBuiltinCommandsEnabled = desktopLaunchBool(value)
     }
@@ -7866,6 +7883,22 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  func loadVoiceAudioOutputs() async {
+    let result = await runBackend("voice-audio-outputs", trackBusy: false)
+    if let response = decode(VoiceAudioOutputsResponse.self, from: result), !response.outputs.isEmpty {
+      voiceAudioOutputs = response.outputs
+      if !voiceAudioOutputs.contains(where: { $0.id == voiceRecognitionSoundOutput }) {
+        voiceRecognitionSoundOutput = "default"
+      }
+    }
+  }
+
+  func setVoiceRecognitionSoundOutput(_ value: String) async {
+    let normalized = value.isEmpty ? "default" : value
+    voiceRecognitionSoundOutput = normalized
+    await setDesktopValue("voice_automation_sound_output", value: normalized)
+  }
+
   func setDesktopValue(_ key: String, value: String) async {
     let result = await runBackend("desktop-value-set", key, value)
     if let prefs = decode(DesktopPrefsResponse.self, from: result) {
@@ -7903,6 +7936,7 @@ private final class ArtificerModel: ObservableObject {
     menuBarIconEnabled = prefs.menuBarIcon
     voiceAutomationsEnabled = prefs.voiceAutomations
     voiceRecognitionSoundEnabled = prefs.voiceRecognitionSound
+    voiceRecognitionSoundOutput = prefs.voiceRecognitionSoundOutput.isEmpty ? "default" : prefs.voiceRecognitionSoundOutput
     voiceBuiltinCommandsEnabled = prefs.voiceBuiltinCommands
     voiceDictationCommandsEnabled = prefs.voiceDictationCommands
     voiceLlmPromptsEnabled = prefs.voiceLlmPrompts
@@ -10037,6 +10071,7 @@ private struct DesktopPrefsResponse: Decodable {
   let menuBarIcon: Bool
   let voiceAutomations: Bool
   let voiceRecognitionSound: Bool
+  let voiceRecognitionSoundOutput: String
   let voiceBuiltinCommands: Bool
   let voiceDictationCommands: Bool
   let voiceLlmPrompts: Bool
@@ -10065,6 +10100,7 @@ private struct DesktopPrefsResponse: Decodable {
     case menuBarIcon = "menu_bar_icon"
     case voiceAutomations = "voice_automations"
     case voiceRecognitionSound = "voice_automation_sound"
+    case voiceRecognitionSoundOutput = "voice_automation_sound_output"
     case voiceBuiltinCommands = "voice_builtin_commands"
     case voiceDictationCommands = "voice_dictation_commands"
     case voiceLlmPrompts = "voice_automation_llm_prompts"
@@ -10095,6 +10131,7 @@ private struct DesktopPrefsResponse: Decodable {
     menuBarIcon = container.decodeFlexibleBool(forKey: .menuBarIcon)
     voiceAutomations = container.decodeFlexibleBool(forKey: .voiceAutomations)
     voiceRecognitionSound = container.decodeFlexibleBool(forKey: .voiceRecognitionSound)
+    voiceRecognitionSoundOutput = (try? container.decode(String.self, forKey: .voiceRecognitionSoundOutput)) ?? "default"
     voiceBuiltinCommands = container.decodeFlexibleBool(forKey: .voiceBuiltinCommands, defaultValue: true)
     voiceDictationCommands = container.decodeFlexibleBool(forKey: .voiceDictationCommands, defaultValue: true)
     voiceLlmPrompts = container.decodeFlexibleBool(forKey: .voiceLlmPrompts)
@@ -10240,6 +10277,16 @@ private struct VoiceAutomationStatus: Decodable {
     lastAction = (try? container.decode(String.self, forKey: .lastAction)) ?? ""
     logPath = (try? container.decode(String.self, forKey: .logPath)) ?? ""
   }
+}
+
+private struct VoiceAudioOutputsResponse: Decodable {
+  let success: Bool
+  let outputs: [VoiceAudioOutputOption]
+}
+
+private struct VoiceAudioOutputOption: Decodable, Identifiable {
+  let id: String
+  let label: String
 }
 
 private struct OpenWebResponse: Decodable {

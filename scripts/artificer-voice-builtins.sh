@@ -32,6 +32,9 @@ import sys
 
 text = sys.argv[1] if len(sys.argv) > 1 else ""
 text = text.lower()
+text = re.sub(r"\bmainscreen\b", "main screen", text)
+text = re.sub(r"\bcode\s+x\b", "codex", text)
+text = re.sub(r"\bthe\b", " ", text)
 text = re.sub(r"[^a-z0-9 ]+", " ", text)
 text = re.sub(r"\s+", " ", text).strip()
 print(text)
@@ -69,6 +72,7 @@ run_open_app() {
 
 activate_app() {
   app_name=$1
+  app_name=$(resolve_app_name "$app_name")
   if run_open_app "$app_name"; then
     message "Switched to $app_name."
     return 0
@@ -81,8 +85,46 @@ OSA
   message "Switched to $app_name."
 }
 
+resolve_app_name() {
+  python3 - "$1" <<'PY'
+import os
+import re
+import sys
+
+raw = sys.argv[1] if len(sys.argv) > 1 else ""
+
+def normalize(text):
+    text = text.lower()
+    text = re.sub(r"\bcode\s+x\b", "codex", text)
+    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    text = re.sub(r"\b(the|app|application|desktop)\b", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+phrase = normalize(raw)
+apps = []
+for folder in ("/Applications", "/System/Applications"):
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        continue
+    for name in names:
+        if name.endswith(".app"):
+            display = name[:-4]
+            apps.append((normalize(display), display))
+
+for normalized, display in sorted(apps, key=lambda item: len(item[0]), reverse=True):
+    if normalized and re.search(r"(^| )" + re.escape(normalized) + r"( |$)", phrase):
+        print(display)
+        raise SystemExit(0)
+
+print(raw.strip())
+PY
+}
+
 quit_app() {
   app_name=$1
+  app_name=$(resolve_app_name "$app_name")
   osascript - "$app_name" <<'OSA' >/dev/null
 on run argv
   tell application (item 1 of argv) to quit
@@ -93,6 +135,7 @@ OSA
 
 hide_app() {
   app_name=$1
+  app_name=$(resolve_app_name "$app_name")
   osascript - "$app_name" <<'OSA' >/dev/null
 on run argv
   tell application "System Events"
