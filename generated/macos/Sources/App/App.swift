@@ -581,13 +581,9 @@ private struct RootView: View {
         .frame(minWidth: 620, minHeight: 460)
     }
     .safeAreaInset(edge: .bottom) {
-      VStack(spacing: 0) {
-        if model.showingTerminalPanel {
-          TerminalDockView(model: model)
-            .frame(minHeight: 210, idealHeight: 260, maxHeight: 310)
-          Divider()
-        }
-        StatusBar(model: model)
+      if model.showingTerminalPanel {
+        TerminalDockView(model: model)
+          .frame(minHeight: 210, idealHeight: 260, maxHeight: 310)
       }
     }
   }
@@ -3972,48 +3968,6 @@ private struct DictationWaveView: View {
     .padding(.vertical, 6)
     .background(Color.red.opacity(0.08))
     .clipShape(RoundedRectangle(cornerRadius: 8))
-  }
-}
-
-private struct StatusBar: View {
-  @ObservedObject var model: ArtificerModel
-
-  var body: some View {
-    HStack(spacing: 14) {
-      if model.isBusy {
-        ProgressView()
-          .controlSize(.small)
-      }
-      Text(model.statusMessage)
-        .lineLimit(1)
-      Spacer()
-      if let daemon = model.daemonStatus {
-        Label(daemon.status, systemImage: daemon.enabled ? "timer" : "timer.circle")
-        Text("queued \(daemon.taskPending)")
-      }
-      if !model.lastError.isEmpty {
-        Text(model.lastError)
-          .foregroundStyle(.red)
-          .lineLimit(1)
-        Button {
-          copyToPasteboard(model.lastError)
-          model.statusMessage = "Error copied."
-        } label: {
-          Image(systemName: "doc.on.doc")
-            .font(.system(size: 11, weight: .semibold))
-            .frame(width: 22, height: 22)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .help("Copy error")
-        .accessibilityLabel(Text("Copy error"))
-      }
-    }
-    .font(.footnote)
-    .padding(.horizontal, 12)
-    .padding(.vertical, 7)
-    .background(.bar)
   }
 }
 

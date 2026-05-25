@@ -38,6 +38,10 @@ require_text "$template" "SidebarRuntimeStatusLine(model: model)" "native single
 require_text "$template" "health.installedModelCount) installed" "native compact installed model count"
 require_text "$template" "NSApplication.shared.applicationIconImage" "native runtime app icon"
 require_text "$template" ".frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)" "native sidebar left-aligned minimum width"
+if grep -q 'private struct StatusBar: View\|StatusBar(model: model)' "$template"; then
+  printf '%s\n' "Native main window should not have a bottom status bar" >&2
+  exit 1
+fi
 if grep -q 'Text("Installed models:' "$template"; then
   printf '%s\n' "Native sidebar footer should not stack installed model status text" >&2
   exit 1
@@ -96,6 +100,10 @@ require_text "$generated" "SidebarModelButton(model: model)" "rendered sidebar f
 require_text "$generated" "SidebarRuntimeStatusLine(model: model)" "rendered single-line sidebar runtime status"
 require_text "$generated" "NSApplication.shared.applicationIconImage" "rendered runtime app icon"
 require_text "$generated" ".frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)" "rendered sidebar left-aligned minimum width"
+if grep -q 'private struct StatusBar: View\|StatusBar(model: model)' "$generated"; then
+  printf '%s\n' "Rendered native main window should not have a bottom status bar" >&2
+  exit 1
+fi
 if grep -q 'Text("Installed models:' "$generated"; then
   printf '%s\n' "Rendered native sidebar footer should not stack installed model status text" >&2
   exit 1
