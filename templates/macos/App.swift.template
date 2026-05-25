@@ -245,6 +245,7 @@ struct ArtificerNativeApp: App {
   init() {
     let launchModel = ArtificerModel()
     launchModel.loadDesktopPrefsForLaunch()
+    launchModel.syncVoiceAutomationLoop()
     statusItemController = ArtificerStatusItemController(model: launchModel)
     _model = StateObject(wrappedValue: launchModel)
   }
@@ -4405,10 +4406,15 @@ private struct VoiceControlPreferencesTab: View {
         .disabled(!model.voiceAutomationsEnabled)
         VStack(alignment: .leading, spacing: 6) {
           Text("Voice Commands")
-            .font(.subheadline)
+            .font(.subheadline.weight(.semibold))
           Text("Separate phrases with commas. Matching ignores case and punctuation.")
             .font(.caption)
             .foregroundStyle(.secondary)
+          VoiceCommandListboxTable(model: model)
+            .padding(.top, 2)
+          Text("Custom Actions")
+            .font(.subheadline.weight(.semibold))
+            .padding(.top, 8)
           VoiceLocalActionEditor(
             title: "Local action 1",
             name: $model.voiceLocalAction1Name,
@@ -4425,13 +4431,6 @@ private struct VoiceControlPreferencesTab: View {
             Task { await model.saveVoiceCommandPhrases() }
           }
           .disabled(!model.canSaveVoiceCommandPhrases)
-          VoiceCommandExampleRow(title: "Local action", example: "Set a name, shell command, and comma-separated phrases.")
-          VoiceCommandExampleRow(title: "Switch apps", example: "switch to Safari, open Calendar, quit Notes")
-          VoiceCommandExampleRow(title: "Read notification", example: "read it, read that aloud, what did that notification say")
-          VoiceCommandExampleRow(title: "Use the screen", example: "show numbers, click 3, show grid, scroll down")
-          VoiceCommandExampleRow(title: "Dictate", example: "start dictation, dictate hello comma world, stop dictation")
-          VoiceCommandExampleRow(title: "Ask Artificer", example: "artificer summarize this thread, ask artificer check the build")
-          VoiceCommandExampleRow(title: "Action prompt", example: "hey artificer turn this into a pull request")
         }
         .padding(.leading, 18)
         VStack(alignment: .leading, spacing: 8) {
@@ -4848,6 +4847,268 @@ private struct RuntimeFailureTaxonomyView: View {
   }
 }
 
+private struct VoiceCommandListboxTable: View {
+  @ObservedObject var model: ArtificerModel
+
+  private var rows: [VoiceCommandTableRowData] {
+    var result: [VoiceCommandTableRowData] = [
+      VoiceCommandTableRowData(
+        id: "builtin-apps",
+        kind: "Built-in",
+        title: "Switch apps",
+        phrases: ["switch to Safari", "open Calendar", "quit Notes", "hide Mail"],
+        action: "Activate, launch, quit, or hide Mac apps.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-windows",
+        kind: "Built-in",
+        title: "Window controls",
+        phrases: ["close window", "minimize window", "zoom window", "next window"],
+        action: "Controls the frontmost app window.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-keyboard",
+        kind: "Built-in",
+        title: "Keyboard and editing",
+        phrases: ["press command s", "copy", "paste", "select all"],
+        action: "Sends keyboard shortcuts to the active app.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-screen",
+        kind: "Built-in",
+        title: "Screen targets",
+        phrases: ["show numbers", "click 3", "double click 5", "show grid"],
+        action: "Labels visible controls, clicks numbered targets, or opens a grid.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-pointer",
+        kind: "Built-in",
+        title: "Pointer movement",
+        phrases: ["move pointer up", "move mouse left 120", "drag 1 to 2"],
+        action: "Moves the pointer or drags between numbered targets.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-scroll",
+        kind: "Built-in",
+        title: "Navigation",
+        phrases: ["scroll down", "page up", "go to top", "bottom"],
+        action: "Scrolls or jumps within the active app.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-notification",
+        kind: "Built-in",
+        title: "Read notification",
+        phrases: ["read it", "read that aloud", "what did that notification say"],
+        action: "Reads the most recent cached notification aloud.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-dictation",
+        kind: "Built-in",
+        title: "Dictation",
+        phrases: ["start dictation", "dictate hello comma world", "stop dictation"],
+        action: "Types recognized speech into the frontmost app.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled && model.voiceDictationCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "artificer-prompt",
+        kind: "Artificer",
+        title: "Ask Artificer",
+        phrases: ["artificer summarize this thread", "ask artificer check the build"],
+        action: "Queues a prompt for the selected Artificer context.",
+        state: effectiveState(model.voiceLlmPromptsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "artificer-action",
+        kind: "Artificer",
+        title: "Action prompt",
+        phrases: ["hey artificer turn this into a pull request"],
+        action: "Allows voice-triggered Artificer actions.",
+        state: effectiveState(model.voiceLlmPromptsEnabled && model.voiceLlmActionsEnabled)
+      )
+    ]
+    result.append(customRow(
+      id: "custom-1",
+      fallbackTitle: "Local action 1",
+      name: model.voiceLocalAction1Name,
+      command: model.voiceLocalAction1Command,
+      phrases: model.voiceLocalAction1Phrases
+    ))
+    result.append(customRow(
+      id: "custom-2",
+      fallbackTitle: "Local action 2",
+      name: model.voiceLocalAction2Name,
+      command: model.voiceLocalAction2Command,
+      phrases: model.voiceLocalAction2Phrases
+    ))
+    return result
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      VoiceCommandTableHeader()
+      ScrollView {
+        LazyVStack(spacing: 0) {
+          ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            VoiceCommandTableRow(row: row, isEven: index.isMultiple(of: 2))
+          }
+        }
+      }
+      .frame(minHeight: 220, maxHeight: 280)
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(Text("Voice command list"))
+    .overlay(
+      RoundedRectangle(cornerRadius: 8)
+        .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+    )
+    .clipShape(RoundedRectangle(cornerRadius: 8))
+  }
+
+  private func customRow(id: String, fallbackTitle: String, name: String, command: String, phrases: String) -> VoiceCommandTableRowData {
+    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    let parsedPhrases = phrases
+      .split(separator: ",")
+      .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }
+    let hasAnyValue = !trimmedName.isEmpty || !trimmedCommand.isEmpty || !parsedPhrases.isEmpty
+    let isComplete = !trimmedName.isEmpty && !trimmedCommand.isEmpty && !parsedPhrases.isEmpty
+    return VoiceCommandTableRowData(
+      id: id,
+      kind: "Custom",
+      title: trimmedName.isEmpty ? fallbackTitle : trimmedName,
+      phrases: parsedPhrases.isEmpty ? ["Add comma-separated phrases below"] : parsedPhrases,
+      action: trimmedCommand.isEmpty ? "Set a shell command below." : trimmedCommand,
+      state: isComplete ? (model.voiceAutomationsEnabled ? "Ready" : "Off") : (hasAnyValue ? "Incomplete" : "Empty"),
+      isCommandText: !trimmedCommand.isEmpty
+    )
+  }
+
+  private func effectiveState(_ featureEnabled: Bool) -> String {
+    model.voiceAutomationsEnabled && featureEnabled ? "On" : "Off"
+  }
+}
+
+private struct VoiceCommandTableRowData: Identifiable {
+  let id: String
+  let kind: String
+  let title: String
+  let phrases: [String]
+  let action: String
+  let state: String
+  var isCommandText = false
+}
+
+private struct VoiceCommandTableHeader: View {
+  var body: some View {
+    HStack(spacing: 10) {
+      Text("Type")
+        .frame(width: 70, alignment: .leading)
+      Text("Command")
+        .frame(width: 118, alignment: .leading)
+      Text("Phrases")
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Text("Action")
+        .frame(width: 150, alignment: .leading)
+      Text("State")
+        .frame(width: 76, alignment: .leading)
+    }
+    .font(.caption.weight(.semibold))
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, 10)
+    .padding(.vertical, 7)
+    .background(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+  }
+}
+
+private struct VoiceCommandTableRow: View {
+  let row: VoiceCommandTableRowData
+  let isEven: Bool
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      Text(row.kind)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(row.kind == "Custom" ? Color.accentColor : Color.secondary)
+        .frame(width: 70, alignment: .leading)
+      Text(row.title)
+        .font(.footnote.weight(.semibold))
+        .lineLimit(2)
+        .frame(width: 118, alignment: .leading)
+      VoiceCommandPhraseFlow(phrases: row.phrases)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Text(row.action)
+        .font(row.isCommandText ? .system(.caption, design: .monospaced) : .caption)
+        .foregroundStyle(row.isCommandText ? Color.primary : Color.secondary)
+        .lineLimit(3)
+        .truncationMode(.middle)
+        .textSelection(.enabled)
+        .frame(width: 150, alignment: .leading)
+      Text(row.state)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(stateColor)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(stateColor.opacity(0.11))
+        .clipShape(Capsule())
+        .frame(width: 76, alignment: .leading)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 8)
+    .background(isEven ? Color(nsColor: .textBackgroundColor).opacity(0.40) : Color(nsColor: .controlBackgroundColor).opacity(0.28))
+    .overlay(alignment: .bottom) {
+      Divider()
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(Text("\(row.kind), \(row.title), \(row.state). Phrases: \(row.phrases.joined(separator: ", ")). Action: \(row.action)"))
+  }
+
+  private var stateColor: Color {
+    switch row.state {
+    case "On", "Ready":
+      return .green
+    case "Incomplete":
+      return .orange
+    case "Off":
+      return .secondary
+    default:
+      return .secondary
+    }
+  }
+}
+
+private struct VoiceCommandPhraseFlow: View {
+  let phrases: [String]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(phrases.prefix(4), id: \.self) { phrase in
+        Text(phrase)
+          .font(.system(.caption, design: .monospaced))
+          .lineLimit(1)
+          .truncationMode(.middle)
+          .textSelection(.enabled)
+          .padding(.horizontal, 6)
+          .padding(.vertical, 2)
+          .background(Color.accentColor.opacity(0.08))
+          .clipShape(RoundedRectangle(cornerRadius: 5))
+      }
+      if phrases.count > 4 {
+        Text("+\(phrases.count - 4) more")
+          .font(.caption2.weight(.medium))
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
 private struct VoiceLocalActionEditor: View {
   let title: String
   @Binding var name: String
@@ -4871,23 +5132,6 @@ private struct VoiceLocalActionEditor: View {
         .textFieldStyle(.roundedBorder)
         .frame(maxWidth: 468)
     }
-  }
-}
-
-private struct VoiceCommandExampleRow: View {
-  let title: String
-  let example: String
-
-  var body: some View {
-    HStack(alignment: .top, spacing: 10) {
-      Text(title)
-        .foregroundStyle(.secondary)
-        .frame(width: 112, alignment: .leading)
-      Text(example)
-        .textSelection(.enabled)
-        .lineLimit(2)
-    }
-    .font(.caption)
   }
 }
 

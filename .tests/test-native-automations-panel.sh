@@ -70,6 +70,26 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native UI should explain the local recognizer owns Mac control commands: $file" >&2
     exit 1
   }
+  grep -q 'VoiceCommandListboxTable(model: model)' "$file" || {
+    printf '%s\n' "Native UI should list built-in and custom voice commands in a unified table: $file" >&2
+    exit 1
+  }
+  grep -q 'VoiceCommandTableHeader' "$file" || {
+    printf '%s\n' "Native UI voice command list should include table headers: $file" >&2
+    exit 1
+  }
+  grep -q 'VoiceCommandTableRowData' "$file" || {
+    printf '%s\n' "Native UI voice command list should use structured rows: $file" >&2
+    exit 1
+  }
+  grep -q 'id: "builtin-apps"' "$file" || {
+    printf '%s\n' "Native UI voice command table should list built-in app commands: $file" >&2
+    exit 1
+  }
+  grep -q 'id: "custom-1"' "$file" || {
+    printf '%s\n' "Native UI voice command table should list custom actions: $file" >&2
+    exit 1
+  }
   grep -q 'Allow dictation into the frontmost app' "$file" || {
     printf '%s\n' "Native UI should expose voice dictation into apps: $file" >&2
     exit 1
