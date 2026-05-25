@@ -526,6 +526,153 @@ programming_model_lane_score() {
   printf '%s' "$score"
 }
 
+programming_prompt_token_estimate() {
+  prompt_text=$1
+  if command -v estimate_tokens_approx >/dev/null 2>&1; then
+    estimate=$(trim "$(estimate_tokens_approx "$prompt_text" 2>/dev/null || true)")
+    case "$estimate" in
+      ""|*[!0-9]*)
+        ;;
+      *)
+        printf '%s' "$estimate"
+        return 0
+        ;;
+    esac
+  fi
+  printf '%s' "$prompt_text" | awk '
+    {
+      chars += length($0) + 1
+    }
+    END {
+      if (chars <= 0) {
+        print 0
+      } else {
+        printf "%d\n", int((chars + 3) / 4)
+      }
+    }
+  '
+}
+
+programming_workspace_repo_file_count() {
+  workspace_path=$1
+  if [ -z "$workspace_path" ] || [ ! -d "$workspace_path" ]; then
+    printf '%s' "0"
+    return 0
+  fi
+  if [ -d "$workspace_path/.git" ]; then
+    count=$(cd "$workspace_path" && git ls-files 2>/dev/null | sed -n '1,4000p' | wc -l | tr -d ' ' || true)
+  else
+    count=$(find "$workspace_path" -type f 2>/dev/null | sed -n '1,4000p' | wc -l | tr -d ' ' || true)
+  fi
+  case "$count" in
+    ""|*[!0-9]*)
+      count=0
+      ;;
+  esac
+  printf '%s' "$count"
+}
+
+programming_workspace_referenced_paths_count() {
+  workspace_path=$1
+  prompt_text=$2
+  if [ -z "$workspace_path" ] || [ ! -d "$workspace_path" ] || [ -z "$(trim "$prompt_text")" ]; then
+    printf '%s' "0"
+    return 0
+  fi
+  if command -v artificer_extract_existing_paths_from_text >/dev/null 2>&1; then
+    count=$(artificer_extract_existing_paths_from_text "$workspace_path" "$prompt_text" 2>/dev/null | awk '!seen[$0]++' | sed -n '1,12p' | wc -l | tr -d ' ' || true)
+  elif command -v python3 >/dev/null 2>&1; then
+    count=$(
+      WORKSPACE_PATH=$workspace_path PROMPT_TEXT=$prompt_text python3 -c '
+import os
+import re
+from pathlib import Path
+
+workspace = Path(os.environ.get("WORKSPACE_PATH", "")).expanduser().resolve()
+prompt = os.environ.get("PROMPT_TEXT", "")
+seen = set()
+count = 0
+for token in re.findall(r"[A-Za-z0-9_./~-]{3,}", prompt):
+    candidate = token.strip(".,:;()[]{}<>'"'"'\"`")
+    if not candidate or candidate in seen:
+        continue
+    seen.add(candidate)
+    if candidate.startswith("~/"):
+        resolved = Path(candidate).expanduser()
+    elif candidate.startswith("/"):
+        resolved = Path(candidate)
+    else:
+        resolved = workspace / candidate
+    try:
+        resolved = resolved.resolve()
+    except Exception:
+        continue
+    if workspace not in resolved.parents and resolved != workspace:
+        if not str(resolved).startswith(str(workspace) + os.sep):
+            continue
+    if resolved.exists() and resolved.is_file():
+        count += 1
+        if count >= 12:
+            break
+print(count)
+' 2>/dev/null || printf '0'
+    )
+  else
+    count=0
+  fi
+  case "$count" in
+    ""|*[!0-9]*)
+      count=0
+      ;;
+  esac
+  printf '%s' "$count"
+}
+
+programming_recent_unsuccessful_runs_count() {
+  conv_dir=$1
+  model_filter=$(trim "${2-}")
+  events_dir=$(run_events_dir_for_conversation "$conv_dir")
+  if [ ! -d "$events_dir" ]; then
+    printf '%s' "0"
+    return 0
+  fi
+  count=$(
+    python3 - "$events_dir" "$model_filter" <<'PY' 2>/dev/null || printf '0'
+import json
+import os
+import sys
+from pathlib import Path
+
+events_dir = Path(sys.argv[1])
+model_filter = (sys.argv[2] or "").strip().lower()
+bad_statuses = {"error", "cancelled", "canceled", "interrupted", "stopped", "aborted", "timeout"}
+total = 0
+files = sorted(events_dir.glob("*.json"))[-6:]
+for path in files:
+    try:
+        data = json.loads(path.read_text())
+    except Exception:
+        continue
+    status = str(data.get("status", "")).strip().lower()
+    model = str(data.get("model", "")).strip().lower()
+    if status not in bad_statuses:
+        continue
+    if model_filter:
+      if model != model_filter and "coder" not in model:
+        continue
+    total += 1
+print(total)
+PY
+  )
+  count=$(trim "$count")
+  case "$count" in
+    ""|*[!0-9]*)
+      count=0
+      ;;
+  esac
+  printf '%s' "$count"
+}
+
 best_programming_model_for_lane() {
   lane_name=$(trim "$1")
   [ -n "$lane_name" ] || lane_name="quick"
@@ -565,6 +712,8 @@ programming_prompt_prefers_deep_coder() {
   reasoning_effort=${2-}
   max_iterations=${3-}
   trace_json=${4-}
+  workspace_path=${5-}
+  conv_dir=${6-}
 
   case "$max_iterations" in
     ""|*[!0-9]*)
@@ -588,6 +737,49 @@ programming_prompt_prefers_deep_coder() {
     return 0
   fi
 
+  prompt_tokens=$(programming_prompt_token_estimate "$prompt_text")
+  case "$prompt_tokens" in
+    ""|*[!0-9]*)
+      prompt_tokens=0
+      ;;
+  esac
+  if [ "$prompt_tokens" -ge 420 ]; then
+    return 0
+  fi
+
+  referenced_paths_count=$(programming_workspace_referenced_paths_count "$workspace_path" "$prompt_text")
+  case "$referenced_paths_count" in
+    ""|*[!0-9]*)
+      referenced_paths_count=0
+      ;;
+  esac
+  if [ "$referenced_paths_count" -ge 3 ]; then
+    return 0
+  fi
+
+  repo_file_count=$(programming_workspace_repo_file_count "$workspace_path")
+  case "$repo_file_count" in
+    ""|*[!0-9]*)
+      repo_file_count=0
+      ;;
+  esac
+  if [ "$referenced_paths_count" -ge 2 ] && [ "$repo_file_count" -ge 200 ]; then
+    return 0
+  fi
+  if [ "$repo_file_count" -ge 1200 ] && [ "$prompt_tokens" -ge 160 ]; then
+    return 0
+  fi
+
+  unsuccessful_recent_runs=$(programming_recent_unsuccessful_runs_count "$conv_dir")
+  case "$unsuccessful_recent_runs" in
+    ""|*[!0-9]*)
+      unsuccessful_recent_runs=0
+      ;;
+  esac
+  if [ "$unsuccessful_recent_runs" -ge 2 ]; then
+    return 0
+  fi
+
   while IFS= read -r family_id; do
     case "$(trim "$family_id")" in
       planning_architecture)
@@ -602,7 +794,7 @@ EOF
 }
 
 programming_model_lane_for_prompt() {
-  if programming_prompt_prefers_deep_coder "$1" "${2-}" "${3-}" "${4-}"; then
+  if programming_prompt_prefers_deep_coder "$1" "${2-}" "${3-}" "${4-}" "${5-}" "${6-}"; then
     printf '%s' "deep"
   else
     printf '%s' "quick"
@@ -615,9 +807,11 @@ programming_autoroute_model() {
   reasoning_effort=${3-}
   max_iterations=${4-}
   trace_json=${5-}
+  workspace_path=${6-}
+  conv_dir=${7-}
   [ -n "$current_model" ] || return 0
 
-  lane_name=$(programming_model_lane_for_prompt "$prompt_text" "$reasoning_effort" "$max_iterations" "$trace_json")
+  lane_name=$(programming_model_lane_for_prompt "$prompt_text" "$reasoning_effort" "$max_iterations" "$trace_json" "$workspace_path" "$conv_dir")
   preferred_model=$(best_programming_model_for_lane "$lane_name")
   [ -n "$preferred_model" ] || return 0
   if [ "$preferred_model" = "$current_model" ]; then

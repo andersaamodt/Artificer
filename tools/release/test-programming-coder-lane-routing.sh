@@ -58,4 +58,38 @@ stable_deep_route=$(programming_autoroute_model \
   '{"summary":"coding_mutation","items":[{"id":"coding_mutation","reason":"weak family","guidance":"favor the strongest code-specialist model"}],"count":1}' || true)
 [ -z "$stable_deep_route" ] || fail "already-selected deep coder should not reroute again, got: $stable_deep_route"
 
-printf '%s\n' "ok programming coder lane routing: quick and deep coding lanes choose different specialists and only deep prompts escalate to the deeper coder"
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT INT TERM HUP
+workspace_dir="$tmpdir/workspace"
+conv_dir="$tmpdir/conversation"
+mkdir -p "$workspace_dir/src" "$conv_dir/run-events"
+printf 'a\n' > "$workspace_dir/src/a.py"
+printf 'b\n' > "$workspace_dir/src/b.py"
+printf 'c\n' > "$workspace_dir/src/c.py"
+scope_deep_route=$(programming_autoroute_model \
+  "qwen2.5-coder:7b" \
+  "Update src/a.py, src/b.py, and src/c.py to use the same shared interface and keep them consistent." \
+  "high" \
+  "6" \
+  '{"summary":"coding_mutation","items":[{"id":"coding_mutation","reason":"weak family","guidance":"favor the strongest code-specialist model"}],"count":1}' \
+  "$workspace_dir" \
+  "$conv_dir")
+[ "$scope_deep_route" = "deepseek-coder-v2:16b" ] || fail "multi-file scoped prompt should escalate to the deeper coder, got: $scope_deep_route"
+
+cat > "$conv_dir/run-events/0001.json" <<'EOF'
+{"id":"1","status":"error","model":"qwen2.5-coder:7b"}
+EOF
+cat > "$conv_dir/run-events/0002.json" <<'EOF'
+{"id":"2","status":"error","model":"qwen2.5-coder:7b"}
+EOF
+retry_deep_route=$(programming_autoroute_model \
+  "qwen2.5-coder:7b" \
+  "Try again and finish the fix cleanly." \
+  "high" \
+  "6" \
+  '{"summary":"coding_mutation","items":[{"id":"coding_mutation","reason":"weak family","guidance":"favor the strongest code-specialist model"}],"count":1}' \
+  "$workspace_dir" \
+  "$conv_dir")
+[ "$retry_deep_route" = "deepseek-coder-v2:16b" ] || fail "repeated prior failed coding runs should escalate to the deeper coder, got: $retry_deep_route"
+
+printf '%s\n' "ok programming coder lane routing: quick and deep coding lanes use prompt complexity, repo scope, and prior-run evidence to choose the right specialist"

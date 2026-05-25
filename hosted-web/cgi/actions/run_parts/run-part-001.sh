@@ -849,10 +849,10 @@ EOF
     routed_model=""
     programming_model_lane=""
     if [ "$run_mode" = "programming" ] && command -v programming_model_lane_for_prompt >/dev/null 2>&1; then
-      programming_model_lane=$(programming_model_lane_for_prompt "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json")
+      programming_model_lane=$(programming_model_lane_for_prompt "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json" "$workspace_path" "$conv_dir")
     fi
     if [ "$run_mode" = "programming" ] && command -v programming_autoroute_model >/dev/null 2>&1; then
-      routed_model=$(programming_autoroute_model "$model" "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json")
+      routed_model=$(programming_autoroute_model "$model" "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json" "$workspace_path" "$conv_dir")
     elif command -v run_capability_autoroute_model >/dev/null 2>&1; then
       routed_model=$(run_capability_autoroute_model "$model" "$run_mode" "$run_capability_guidance_seed_trace_json")
     fi
