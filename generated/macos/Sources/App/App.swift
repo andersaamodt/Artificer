@@ -3382,23 +3382,53 @@ private struct AutomationListRow: View {
 private struct ComposerView: View {
   @ObservedObject var model: ArtificerModel
 
+  private var editorHeight: CGFloat {
+    let trimmedLength = model.prompt.trimmingCharacters(in: .whitespacesAndNewlines).count
+    let explicitLines = max(1, model.prompt.components(separatedBy: .newlines).count)
+    let wrappedLineEstimate = max(1, Int(ceil(Double(trimmedLength) / 86.0)))
+    let estimatedLines = max(explicitLines, wrappedLineEstimate)
+    return min(212, max(84, CGFloat(estimatedLines) * 20 + 46))
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 9) {
-      ZStack(alignment: .topLeading) {
-        TextEditor(text: $model.prompt)
-          .font(.body)
-          .frame(minHeight: 78, idealHeight: 96, maxHeight: 116)
-          .scrollContentBackground(.hidden)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 6)
+      VStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
+          TextEditor(text: $model.prompt)
+            .font(.body)
+            .frame(minHeight: editorHeight, idealHeight: editorHeight, maxHeight: editorHeight)
+            .scrollContentBackground(.hidden)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .animation(.easeInOut(duration: 0.18), value: editorHeight)
 
-        if model.prompt.isEmpty {
-          Text(model.activeDraftProjectID == nil ? "Ask Artificer, attach files, or queue work for the selected session." : "Write the first message for this new thread.")
-            .foregroundStyle(.tertiary)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
-            .allowsHitTesting(false)
+          if model.prompt.isEmpty {
+            Text(model.activeDraftProjectID == nil ? "Ask Artificer, attach files, or queue work for the selected session." : "Write the first message for this new thread.")
+              .foregroundStyle(.tertiary)
+              .padding(.horizontal, 16)
+              .padding(.vertical, 15)
+              .allowsHitTesting(false)
+          }
         }
+
+        if !model.pendingAttachments.isEmpty {
+          HStack(spacing: 8) {
+            ForEach(model.pendingAttachments) { attachment in
+              AttachmentChip(attachment: attachment) {
+                model.removeAttachment(attachment)
+              }
+            }
+            Spacer(minLength: 0)
+          }
+          .padding(.horizontal, 10)
+          .padding(.bottom, 8)
+          .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
+
+        Divider()
+          .opacity(0.62)
+
+        ComposerControlRow(model: model)
       }
       .background(model.isComposerDropTargeted ? Color.accentColor.opacity(0.06) : Color(nsColor: .textBackgroundColor))
       .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -3409,54 +3439,10 @@ private struct ComposerView: View {
       .onDrop(of: [UTType.fileURL], isTargeted: $model.isComposerDropTargeted) { providers in
         model.handleDroppedAttachments(providers)
       }
-
-      if !model.pendingAttachments.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 8) {
-            ForEach(model.pendingAttachments) { attachment in
-              AttachmentChip(attachment: attachment) {
-                model.removeAttachment(attachment)
-              }
-            }
-          }
-        }
-      }
+      .animation(.easeInOut(duration: 0.18), value: model.pendingAttachments.count)
 
       if model.isDictating {
         DictationWaveView(levels: model.dictationLevels, elapsed: model.dictationElapsedText)
-      }
-
-      HStack(alignment: .center, spacing: 8) {
-        FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
-          model.chooseAttachments()
-        }
-
-        ComposerOptionsBar(model: model)
-
-        Spacer(minLength: 4)
-
-        FloatingIconButton(
-          title: model.isDictating ? "Stop dictation" : "Dictate prompt",
-          systemImage: model.isDictating ? "stop.fill" : "mic.fill",
-          disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
-        ) {
-          Task { await model.toggleDictation() }
-        }
-
-        FloatingIconButton(title: "Queue prompt", systemImage: "tray.and.arrow.down", disabled: !model.canSendPrompt) {
-          Task { await model.sendPrompt(runAfterQueue: false) }
-        }
-
-        FloatingIconButton(
-          title: "Send and run",
-          systemImage: "arrow.up",
-          disabled: !model.canSendPrompt,
-          prominence: .accent,
-          size: 34
-        ) {
-          Task { await model.sendPrompt(runAfterQueue: true) }
-        }
-        .keyboardShortcut(.return, modifiers: [.command])
       }
     }
     .padding(12)
@@ -3467,27 +3453,69 @@ private struct ComposerView: View {
   }
 }
 
+private struct ComposerControlRow: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 8) {
+      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
+        model.chooseAttachments()
+      }
+
+      ComposerOptionsBar(model: model)
+
+      Spacer(minLength: 6)
+
+      FloatingIconButton(
+        title: model.isDictating ? "Stop dictation" : "Dictate prompt",
+        systemImage: model.isDictating ? "stop.fill" : "mic.fill",
+        disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
+      ) {
+        Task { await model.toggleDictation() }
+      }
+
+      FloatingIconButton(title: "Queue prompt", systemImage: "tray.and.arrow.down", disabled: !model.canSendPrompt) {
+        Task { await model.sendPrompt(runAfterQueue: false) }
+      }
+
+      FloatingIconButton(
+        title: "Send and run",
+        systemImage: "arrow.up",
+        disabled: !model.canSendPrompt,
+        prominence: .accent,
+        size: 34
+      ) {
+        Task { await model.sendPrompt(runAfterQueue: true) }
+      }
+      .keyboardShortcut(.return, modifiers: [.command])
+    }
+    .frame(minHeight: 40)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 5)
+    .background(Color(nsColor: .textBackgroundColor))
+  }
+}
+
 private struct ComposerOptionsBar: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: 7) {
-        ComposerModelMenu(model: model)
-        ComposerOptionMenu(systemImage: "slider.horizontal.3", title: "Run mode", selection: $model.runMode, values: model.runModes)
-        ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
-        ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
-        ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
-        ComposerOptionMenu(systemImage: "shield", title: "Permission mode", selection: $model.permissionMode, values: model.permissionModes)
-        ComposerToggleIconButton(title: "Network access", systemImage: "network", isOn: $model.networkAccessEnabled)
-        ComposerToggleIconButton(title: "Web access", systemImage: "globe", isOn: $model.webAccessEnabled)
-        ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
-        ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
-        ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
-        ComposerContextBadge(model: model)
-      }
-      .padding(.vertical, 2)
+    HStack(spacing: 7) {
+      ComposerModelMenu(model: model)
+      ComposerOptionMenu(systemImage: "slider.horizontal.3", title: "Run mode", selection: $model.runMode, values: model.runModes)
+      ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
+      ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
+      ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
+      ComposerOptionMenu(systemImage: "shield", title: "Permission mode", selection: $model.permissionMode, values: model.permissionModes)
+      ComposerToggleIconButton(title: "Network access", systemImage: "network", isOn: $model.networkAccessEnabled)
+      ComposerToggleIconButton(title: "Web access", systemImage: "globe", isOn: $model.webAccessEnabled)
+      ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
+      ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
+      ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
+      ComposerContextBadge(model: model)
     }
+    .padding(.vertical, 2)
+    .fixedSize(horizontal: true, vertical: true)
     .frame(minHeight: 34)
   }
 }
@@ -3575,6 +3603,7 @@ private struct ComposerOptionMenu: View {
 private struct ComposerOptionLabel: View {
   let systemImage: String
   let text: String
+  @State private var isHovering = false
 
   var body: some View {
     HStack(spacing: 5) {
@@ -3591,6 +3620,11 @@ private struct ComposerOptionLabel: View {
     .padding(.horizontal, 6)
     .frame(height: 28)
     .contentShape(Capsule())
+    .background {
+      Capsule()
+        .fill(isHovering ? Color(nsColor: .controlBackgroundColor).opacity(0.92) : Color.clear)
+    }
+    .onHover { isHovering = $0 }
   }
 }
 
@@ -3598,6 +3632,7 @@ private struct ComposerToggleIconButton: View {
   let title: String
   let systemImage: String
   @Binding var isOn: Bool
+  @State private var isHovering = false
 
   var body: some View {
     Button {
@@ -3610,8 +3645,9 @@ private struct ComposerToggleIconButton: View {
     }
     .buttonStyle(.plain)
     .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
-    .background(isOn ? Color.accentColor.opacity(0.12) : Color.clear)
+    .background((isOn || isHovering) ? (isOn ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor).opacity(0.92)) : Color.clear)
     .clipShape(Circle())
+    .onHover { isHovering = $0 }
     .help(title)
     .accessibilityLabel(Text(title))
     .accessibilityValue(Text(isOn ? "On" : "Off"))

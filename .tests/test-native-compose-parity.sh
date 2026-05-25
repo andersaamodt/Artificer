@@ -41,6 +41,30 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should keep LLM options visible below the prompt: $file" >&2
     exit 1
   }
+  grep -q 'private struct ComposerControlRow: View' "$file" || {
+    printf '%s\n' "Native composer controls should live in their own row inside the prompt box: $file" >&2
+    exit 1
+  }
+  grep -q 'ComposerControlRow(model: model)' "$file" || {
+    printf '%s\n' "Native composer should render the control row inside the composer surface: $file" >&2
+    exit 1
+  }
+  grep -q 'private var editorHeight: CGFloat' "$file" || {
+    printf '%s\n' "Native composer text area should grow instead of relying on a fixed scroller: $file" >&2
+    exit 1
+  }
+  grep -q '.animation(.easeInOut(duration: 0.18), value: editorHeight)' "$file" || {
+    printf '%s\n' "Native composer text area height changes should animate smoothly: $file" >&2
+    exit 1
+  }
+  if sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'ScrollView'; then
+    printf '%s\n' "Native composer options should not use a horizontal scrollbar: $file" >&2
+    exit 1
+  fi
+  grep -q 'Capsule()' "$file" || {
+    printf '%s\n' "Native composer controls should use pill-shaped hover affordances: $file" >&2
+    exit 1
+  }
   grep -q 'private struct ComposerModelMenu: View' "$file" || {
     printf '%s\n' "Native composer should expose model selection below the prompt: $file" >&2
     exit 1
