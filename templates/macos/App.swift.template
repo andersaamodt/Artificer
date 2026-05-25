@@ -246,6 +246,7 @@ struct ArtificerNativeApp: App {
     let launchModel = ArtificerModel()
     launchModel.loadDesktopPrefsForLaunch()
     launchModel.syncVoiceAutomationLoop()
+    applyApplicationIcon()
     statusItemController = ArtificerStatusItemController(model: launchModel)
     _model = StateObject(wrappedValue: launchModel)
   }
@@ -397,6 +398,14 @@ private func artificerMenuBarImage() -> NSImage? {
 }
 
 @MainActor
+private func applyApplicationIcon() {
+  if let iconURL = Bundle.module.url(forResource: "menu-bar-icon", withExtension: "png"),
+     let appIcon = NSImage(contentsOf: iconURL) {
+    NSApplication.shared.applicationIconImage = appIcon
+  }
+}
+
+@MainActor
 private final class ArtificerStatusItemController: NSObject {
   private let model: ArtificerModel
   private var statusItem: NSStatusItem?
@@ -497,7 +506,7 @@ private struct RootView: View {
   var body: some View {
     NavigationSplitView {
       WorkspaceSidebar(model: model)
-        .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 460)
+        .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 460)
     } detail: {
       if model.showingTriage {
         TriageDetailView(model: model)
@@ -1067,6 +1076,7 @@ private struct WorkspaceSidebar: View {
       .padding(.vertical, 7)
       .padding(.bottom, 10)
     }
+    .frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
     .background(model.isWorkspaceDropTargeted ? Color.accentColor.opacity(0.05) : Color.clear)
     .overlay {
       RoundedRectangle(cornerRadius: 10)
@@ -3502,7 +3512,7 @@ private struct ComposerOptionsBar: View {
   var body: some View {
     HStack(spacing: 7) {
       ComposerModelMenu(model: model)
-      ComposerOptionMenu(systemImage: "slider.horizontal.3", title: "Run mode", selection: $model.runMode, values: model.runModes)
+      ComposerRunModePicker(model: model)
       ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
       ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
       ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
@@ -3568,6 +3578,139 @@ private struct ComposerModelMenu: View {
     .fixedSize(horizontal: true, vertical: true)
     .help("Select model")
     .disabled(model.selectedSessionID == nil || model.isBusy)
+  }
+}
+
+private struct ComposerRunModePicker: View {
+  @ObservedObject var model: ArtificerModel
+  @State private var isPresented = false
+
+  var body: some View {
+    Button {
+      isPresented.toggle()
+    } label: {
+      ComposerOptionLabel(systemImage: "slider.horizontal.3", text: model.activeRunModeLabel)
+    }
+    .buttonStyle(.plain)
+    .fixedSize(horizontal: true, vertical: true)
+    .help(model.activeRunModeDescription)
+    .popover(isPresented: $isPresented, arrowEdge: .top) {
+      ComposerRunModePopover(model: model) {
+        isPresented = false
+      }
+    }
+  }
+}
+
+private struct ComposerRunModePopover: View {
+  @ObservedObject var model: ArtificerModel
+  let dismiss: () -> Void
+
+  private var assistantModes: [ModeRuntimeMode] {
+    model.modeRuntime?.modes ?? []
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Run mode")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+
+      Divider()
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 2) {
+          ForEach(model.runModes, id: \.self) { mode in
+            ComposerRunModeRow(
+              name: composerOptionDisplayName(mode),
+              description: runModeDescription(mode),
+              isSelected: model.runMode == mode && (mode != "assistant" || model.assistantModeID.isEmpty)
+            ) {
+              model.selectRunMode(mode)
+              dismiss()
+            }
+          }
+
+          Divider()
+            .padding(.vertical, 4)
+
+          ComposerRunModeRow(
+            name: "General Team",
+            description: "No specialized team policy.",
+            isSelected: model.runMode == "assistant" && model.assistantModeID.isEmpty
+          ) {
+            model.selectRunMode("assistant", assistantModeID: "")
+            dismiss()
+          }
+
+          ForEach(assistantModes) { mode in
+            ComposerRunModeRow(
+              name: mode.name,
+              description: mode.description.isEmpty ? "Specialized governance mode." : mode.description,
+              isSelected: model.runMode == "assistant" && model.assistantModeID == mode.id
+            ) {
+              model.selectRunMode("assistant", assistantModeID: mode.id)
+              dismiss()
+            }
+          }
+
+          if assistantModes.isEmpty {
+            Text("No teams found. Open Preferences to configure teams.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 8)
+          }
+        }
+        .padding(6)
+      }
+      .frame(maxHeight: 520)
+    }
+    .frame(width: 336)
+  }
+}
+
+private struct ComposerRunModeRow: View {
+  let name: String
+  let description: String
+  let isSelected: Bool
+  let action: () -> Void
+  @State private var isHovering = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: "checkmark")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(Color.accentColor)
+          .opacity(isSelected ? 1 : 0)
+          .frame(width: 14, height: 18)
+
+        VStack(alignment: .leading, spacing: 3) {
+          Text(name)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+          Text(description)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 7)
+      .contentShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+    .background((isHovering || isSelected) ? Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.95 : 0.72) : Color.clear)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .onHover { isHovering = $0 }
+    .accessibilityLabel(Text(name))
+    .accessibilityValue(Text(description))
   }
 }
 
@@ -3726,6 +3869,35 @@ private func composerOptionDisplayName(_ value: String) -> String {
       .split(separator: "-")
       .map { part in part.prefix(1).uppercased() + String(part.dropFirst()) }
       .joined(separator: " ")
+  }
+}
+
+private func runModeDescription(_ value: String) -> String {
+  switch value {
+  case "instant":
+    return "Single-pass quick reply. Fastest turnaround."
+  case "auto":
+    return "Adaptive default. Balanced thinking loop for mixed tasks."
+  case "programming":
+    return "Code-specialized loop with stronger execution and verification defaults. Inline tag: /task."
+  case "pentest":
+    return "Adversarial security testing mode for exploit-path discovery and mitigation validation. Inline tag: /pentest."
+  case "security-audit":
+    return "Systematic security audit mode for risk analysis, hardening, and evidence-backed remediation. Inline tag: /security-audit."
+  case "chat":
+    return "Human conversation mode. Direct assistant-style responses. Inline tag: /chat."
+  case "teacher":
+    return "Personalized teaching mode with learner modeling, curriculum sequencing, and spaced review prompts. Inline tag: /teacher."
+  case "report":
+    return "Extended investigation mode that prioritizes evidence gathering and report-quality output. Inline tag: /report."
+  case "text-perfecter":
+    return "Iterative text-and-content perfection mode with broad research, contradiction checks, and convergence stopping criteria. Inline tag: /text-perfecter."
+  case "gui-testing":
+    return "Hands-on GUI testing mode that drives browser automation, detects UX flow defects, and verifies fixes with reruns. Inline tag: /gui-testing."
+  case "assistant":
+    return "Global LLM team mode with long-loop initiative within safety and approval constraints. Inline tag: /assistant or /team."
+  default:
+    return composerOptionDisplayName(value)
   }
 }
 
@@ -5546,6 +5718,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var automationDeleteName = ""
 
   @Published var runMode = "auto"
+  @Published var assistantModeID = ""
   @Published var reasoningEffort = "medium"
   @Published var computeBudget = "auto"
   @Published var commandExecMode = "ask-some"
@@ -5567,6 +5740,21 @@ private final class ArtificerModel: ObservableObject {
   let permissionModes = ["default", "ask", "never"]
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
 
+  var activeRunModeLabel: String {
+    if runMode == "assistant", let assistantMode = assistantMode(named: assistantModeID) {
+      return "Team - \(assistantMode.name)"
+    }
+    return composerOptionDisplayName(runMode)
+  }
+
+  var activeRunModeDescription: String {
+    if runMode == "assistant", let assistantMode = assistantMode(named: assistantModeID) {
+      let suffix = assistantMode.description.isEmpty ? "" : " \(assistantMode.description)"
+      return "Global LLM team mode with long-loop initiative. Active team: \(assistantMode.name).\(suffix)"
+    }
+    return runModeDescription(runMode)
+  }
+
   var installableCatalogEntries: [ModelCatalogEntry] {
     modelCatalog.filter { entry in
       !installedModels.contains(entry.name)
@@ -5575,6 +5763,17 @@ private final class ArtificerModel: ObservableObject {
 
   var selectedProject: Project? {
     projects.first { $0.id == selectedProjectID }
+  }
+
+  func selectRunMode(_ mode: String, assistantModeID: String = "") {
+    runMode = mode
+    self.assistantModeID = mode == "assistant" ? assistantModeID : ""
+  }
+
+  func assistantMode(named id: String) -> ModeRuntimeMode? {
+    let trimmed = id.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    return modeRuntime?.modes.first { $0.id == trimmed }
   }
 
   var activeDraftProject: Project? {
@@ -7326,7 +7525,8 @@ private final class ArtificerModel: ObservableObject {
       reflexiveKnowledge ? "1" : "0",
       selfActuation ? "1" : "0",
       attachmentIDs,
-      reasoningEffort
+      reasoningEffort,
+      runMode == "assistant" ? assistantModeID : ""
     )
     guard decode(SessionResponse.self, from: result) != nil else { return }
     if let draftProjectID {
@@ -11090,16 +11290,18 @@ private struct ModeRuntimeState: Decodable, Hashable {
 private struct ModeRuntimeMode: Identifiable, Decodable, Hashable {
   let id: String
   let name: String
+  let description: String
   let enabled: Bool
 
   enum CodingKeys: String, CodingKey {
-    case id, name, enabled
+    case id, name, description, enabled
   }
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
     name = (try? container.decode(String.self, forKey: .name)) ?? id
+    description = (try? container.decode(String.self, forKey: .description)) ?? ""
     enabled = container.decodeFlexibleBool(forKey: .enabled)
   }
 }

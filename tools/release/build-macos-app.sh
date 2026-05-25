@@ -18,6 +18,7 @@ zip_path="$out_dir/artificer-$version-macos.zip"
 rm -rf "$app_root"
 mkdir -p "$macos_dir" "$app_root/Contents/Resources"
 artificer_stage_runtime "$ROOT_DIR" "$resources_dir"
+cp "$ROOT_DIR/assets/menu-bar-icon.png" "$app_root/Contents/Resources/ArtificerIcon.png"
 
 cat > "$macos_dir/Artificer" <<'APP'
 #!/bin/sh
@@ -38,6 +39,7 @@ cat > "$app_root/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>Artificer</string>
+<key>CFBundleIconFile</key><string>ArtificerIcon.png</string>
 </dict></plist>
 PLIST
 

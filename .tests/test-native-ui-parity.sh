@@ -36,6 +36,8 @@ require_text "$template" "SidebarModelButton(model: model)" "native sidebar foot
 require_text "$template" "OpenPreferencesButton()" "native sidebar footer preferences control"
 require_text "$template" "SidebarRuntimeStatusLine(model: model)" "native single-line sidebar runtime status"
 require_text "$template" "health.installedModelCount) installed" "native compact installed model count"
+require_text "$template" "NSApplication.shared.applicationIconImage" "native runtime app icon"
+require_text "$template" ".frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)" "native sidebar left-aligned minimum width"
 if grep -q 'Text("Installed models:' "$template"; then
   printf '%s\n' "Native sidebar footer should not stack installed model status text" >&2
   exit 1
@@ -92,6 +94,8 @@ require_text "$generated" "ChronoSessionTreeRow" "rendered chronological sidebar
 require_text "$generated" "visibleProjectsForSidebar" "rendered sidebar organize filtering"
 require_text "$generated" "SidebarModelButton(model: model)" "rendered sidebar footer model control"
 require_text "$generated" "SidebarRuntimeStatusLine(model: model)" "rendered single-line sidebar runtime status"
+require_text "$generated" "NSApplication.shared.applicationIconImage" "rendered runtime app icon"
+require_text "$generated" ".frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)" "rendered sidebar left-aligned minimum width"
 if grep -q 'Text("Installed models:' "$generated"; then
   printf '%s\n' "Rendered native sidebar footer should not stack installed model status text" >&2
   exit 1
@@ -134,5 +138,10 @@ require_text "$backend" "draft-save WORKSPACE_ID DRAFT" "native draft save bridg
 require_text "$backend" "conversation-draft-save WORKSPACE_ID CONVERSATION_ID DRAFT" "native conversation draft save bridge usage"
 require_text "$backend" "project-rename WORKSPACE_ID NAME" "native project rename bridge usage"
 require_text "$backend" "project-delete WORKSPACE_ID" "native project delete bridge usage"
+
+require_text "$repo_root/tools/release/build-macos-app.sh" "CFBundleIconFile" "release bundle app icon metadata"
+require_text "$repo_root/tools/release/install-artificer.sh" "CFBundleIconFile" "installed bundle app icon metadata"
+require_text "$repo_root/tools/release/build-macos-app.sh" "ArtificerIcon.png" "release bundle app icon resource"
+require_text "$repo_root/tools/release/install-artificer.sh" "ArtificerIcon.png" "installed bundle app icon resource"
 
 printf '%s\n' "native UI parity contract ok"

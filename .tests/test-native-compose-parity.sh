@@ -69,6 +69,26 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should expose model selection below the prompt: $file" >&2
     exit 1
   }
+  grep -q 'private struct ComposerRunModePopover: View' "$file" || {
+    printf '%s\n' "Native run-mode picker should use the descriptive hosted-style popover: $file" >&2
+    exit 1
+  }
+  grep -q 'private struct ComposerRunModeRow: View' "$file" || {
+    printf '%s\n' "Native run-mode picker should render rich rows with descriptions: $file" >&2
+    exit 1
+  }
+  grep -q 'runModeDescription' "$file" || {
+    printf '%s\n' "Native run-mode picker should include hosted mode descriptions: $file" >&2
+    exit 1
+  }
+  grep -q 'model.modeRuntime?.modes' "$file" || {
+    printf '%s\n' "Native run-mode picker should include runtime team modes: $file" >&2
+    exit 1
+  }
+  grep -q 'assistantModeID' "$file" || {
+    printf '%s\n' "Native run-mode picker should track the selected runtime team id: $file" >&2
+    exit 1
+  }
   grep -q 'session-set-model' "$file" || {
     printf '%s\n' "Native model picker should persist the selected thread model: $file" >&2
     exit 1
@@ -108,8 +128,13 @@ grep -q 'session-set-model WORKSPACE_ID CONVERSATION_ID MODEL' "$backend" || {
   exit 1
 }
 
-grep -q 'session-message WORKSPACE_ID CONVERSATION_ID PROMPT RUN_MODE COMPUTE_BUDGET COMMAND_EXEC_MODE PERMISSION_MODE PROGRAMMER_REVIEW PROGRAMMER_REVIEW_ROUNDS REFLEXIVE_KNOWLEDGE SELF_ACTUATION \[ATTACHMENT_IDS\] \[REASONING_EFFORT\]' "$backend" || {
+grep -q 'session-message WORKSPACE_ID CONVERSATION_ID PROMPT RUN_MODE COMPUTE_BUDGET COMMAND_EXEC_MODE PERMISSION_MODE PROGRAMMER_REVIEW PROGRAMMER_REVIEW_ROUNDS REFLEXIVE_KNOWLEDGE SELF_ACTUATION \[ATTACHMENT_IDS\] \[REASONING_EFFORT\] \[ASSISTANT_MODE_ID\]' "$backend" || {
   printf '%s\n' "Native backend should document session-message reasoning effort" >&2
+  exit 1
+}
+
+grep -q -- '--assistant-mode-id "$assistant_mode_id"' "$backend" || {
+  printf '%s\n' "Native backend should pass selected team mode to the runtime client" >&2
   exit 1
 }
 

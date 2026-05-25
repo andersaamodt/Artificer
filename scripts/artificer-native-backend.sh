@@ -33,7 +33,7 @@ Actions:
   session-create WORKSPACE_ID TITLE [MODEL]
   session-archive WORKSPACE_ID CONVERSATION_ID
   session-set-model WORKSPACE_ID CONVERSATION_ID MODEL
-  session-message WORKSPACE_ID CONVERSATION_ID PROMPT RUN_MODE COMPUTE_BUDGET COMMAND_EXEC_MODE PERMISSION_MODE PROGRAMMER_REVIEW PROGRAMMER_REVIEW_ROUNDS REFLEXIVE_KNOWLEDGE SELF_ACTUATION [ATTACHMENT_IDS] [REASONING_EFFORT]
+  session-message WORKSPACE_ID CONVERSATION_ID PROMPT RUN_MODE COMPUTE_BUDGET COMMAND_EXEC_MODE PERMISSION_MODE PROGRAMMER_REVIEW PROGRAMMER_REVIEW_ROUNDS REFLEXIVE_KNOWLEDGE SELF_ACTUATION [ATTACHMENT_IDS] [REASONING_EFFORT] [ASSISTANT_MODE_ID]
   draft-get WORKSPACE_ID
   draft-save WORKSPACE_ID DRAFT
   conversation-draft-save WORKSPACE_ID CONVERSATION_ID DRAFT
@@ -843,12 +843,14 @@ case "$action" in
     self_actuation=${11:-0}
     attachments=${12:-}
     reasoning_effort=${13:-}
+    assistant_mode_id=${14:-}
     runtime_client session message \
       --workspace-id "$workspace_id" \
       --conversation-id "$conversation_id" \
       --prompt "$prompt" \
       --attachments "$attachments" \
       --run-mode "$run_mode" \
+      --assistant-mode-id "$assistant_mode_id" \
       --compute-budget "$compute_budget" \
       --reasoning-effort "$reasoning_effort" \
       --command-exec-mode "$command_exec_mode" \
