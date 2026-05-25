@@ -232,7 +232,7 @@ voice_automation_llm_prompts=0
 voice_automation_llm_actions=0
 voice_local_action_1_name=Latency check
 voice_local_action_1_command=$bin_dir/local-latency-action
-voice_local_action_1_phrases=latency check, main screen turn on
+voice_local_action_1_phrases=latency check, main screen turn on, mainscreen turn on
 EOF
 : > "$log_file"
 run_voice "latency check" >/dev/null

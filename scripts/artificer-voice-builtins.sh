@@ -32,7 +32,6 @@ import sys
 
 text = sys.argv[1] if len(sys.argv) > 1 else ""
 text = text.lower()
-text = re.sub(r"\bmainscreen\b", "main screen", text)
 text = re.sub(r"\bcode\s+x\b", "codex", text)
 text = re.sub(r"\bthe\b", " ", text)
 text = re.sub(r"[^a-z0-9 ]+", " ", text)

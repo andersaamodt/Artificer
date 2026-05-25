@@ -92,7 +92,6 @@ items = sys.argv[2] if len(sys.argv) > 2 else ""
 
 def normalize(text):
     text = text.lower()
-    text = re.sub(r"\bmainscreen\b", "main screen", text)
     text = re.sub(r"\bcode\s+x\b", "codex", text)
     text = re.sub(r"\bthe\b", " ", text)
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
