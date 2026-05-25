@@ -237,6 +237,31 @@ case "$first_feedback_lines" in
     ;;
 esac
 
+: > "$log_file"
+run_voice "uh latency check now" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "local action phrases should tolerate extra recognized words around the command" >&2
+  exit 1
+}
+grep -q '^local-action$' "$log_file" || {
+  printf '%s\n' "noisy local action phrase should run the configured command" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "you" | grep -q '"status":"listening"' || {
+  printf '%s\n' "short stray recognition should not trigger a local action" >&2
+  exit 1
+}
+if grep -q '^local-action$' "$log_file"; then
+  printf '%s\n' "short stray recognition should not run the local action" >&2
+  exit 1
+fi
+
+run_voice "" | grep -q '"last_phrase":""' || {
+  printf '%s\n' "empty listener text should clear stale last phrase status" >&2
+  exit 1
+}
+
 grep -q 'voice_builtin_commands' "$repo_root/scripts/artificer-native-backend.sh" || {
   printf '%s\n' "native backend should persist built-in voice command preference" >&2
   exit 1
@@ -247,8 +272,18 @@ grep -q 'voice_dictation_commands' "$repo_root/templates/macos/App.swift.templat
   exit 1
 }
 
-grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 2.2' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should use shorter capture windows for lower command latency" >&2
+grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 12.0' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should use longer continuous capture windows to avoid mic restart churn" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -35.0' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should avoid treating quiet room noise as speech" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.25' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should require sustained speech before closing a capture window" >&2
   exit 1
 }
 
@@ -267,6 +302,11 @@ grep -q 'recorder.isMeteringEnabled = true' "$repo_root/templates/macos/App.swif
   exit 1
 }
 
+grep -q 'native recorder heard no speech' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should skip transcription for silent capture windows" >&2
+  exit 1
+}
+
 grep -q 'voiceAutomationProcessingLockIsStale' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should recover from stale transcription locks" >&2
   exit 1
@@ -279,6 +319,16 @@ grep -q 'owner.txt' "$repo_root/templates/macos/App.swift.template" || {
 
 grep -q 'voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should clear dead transcription locks promptly" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 35' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should time out stuck transcription helpers" >&2
+  exit 1
+}
+
+grep -q 'terminateProcessTree' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native backend timeout should clear child helper processes" >&2
   exit 1
 }
 

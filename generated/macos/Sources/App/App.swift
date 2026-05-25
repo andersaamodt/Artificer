@@ -2,23 +2,32 @@
 import AppKit
 import AVFoundation
 import Combine
+import Darwin
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
 private let fallbackProjectDir = "/Users/andersaamodt/git/artificer"
 private let appDisplayName = "Artificer"
-private let voiceAutomationCaptureSeconds: TimeInterval = 2.2
+private let voiceAutomationCaptureSeconds: TimeInterval = 12.0
 private let voiceAutomationLoopPauseNanoseconds: UInt64 = 80_000_000
 private let voiceAutomationMeterPollNanoseconds: UInt64 = 50_000_000
-private let voiceAutomationSpeechThresholdDecibels: Float = -45.0
-private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
-private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.7
+private let voiceAutomationSpeechThresholdDecibels: Float = -35.0
+private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.25
+private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.75
+private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 1.0
 private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
+private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 35
 
-private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> TimeInterval {
+private struct VoiceAutomationCaptureWindow {
+  let elapsed: TimeInterval
+  let heardSpeech: Bool
+}
+
+private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> VoiceAutomationCaptureWindow {
   let startedAt = Date()
   var heardSpeech = false
+  var speechRunStartedAt: Date?
   var lastSpeechAt = startedAt
   let maxDuration = max(1.0, maxSeconds)
   while !Task.isCancelled {
@@ -26,20 +35,28 @@ private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, ma
     let now = Date()
     let elapsed = now.timeIntervalSince(startedAt)
     if recorder.averagePower(forChannel: 0) > voiceAutomationSpeechThresholdDecibels {
-      heardSpeech = true
-      lastSpeechAt = now
+      if speechRunStartedAt == nil {
+        speechRunStartedAt = now
+      }
+      if let runStartedAt = speechRunStartedAt,
+         now.timeIntervalSince(runStartedAt) >= voiceAutomationSpeechConfirmationSeconds {
+        heardSpeech = true
+        lastSpeechAt = now
+      }
+    } else {
+      speechRunStartedAt = nil
     }
     if heardSpeech,
        elapsed >= voiceAutomationMinimumCaptureSeconds,
        now.timeIntervalSince(lastSpeechAt) >= voiceAutomationTrailingSilenceSeconds {
-      return elapsed
+      return VoiceAutomationCaptureWindow(elapsed: elapsed, heardSpeech: heardSpeech)
     }
     if elapsed >= maxDuration {
-      return elapsed
+      return VoiceAutomationCaptureWindow(elapsed: elapsed, heardSpeech: heardSpeech)
     }
     try? await Task.sleep(nanoseconds: voiceAutomationMeterPollNanoseconds)
   }
-  return Date().timeIntervalSince(startedAt)
+  return VoiceAutomationCaptureWindow(elapsed: Date().timeIntervalSince(startedAt), heardSpeech: heardSpeech)
 }
 
 private func plainText(from item: Any?) -> String? {
@@ -5057,6 +5074,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var reflexiveKnowledge = false
   private var voiceAutomationLoopTask: Task<Void, Never>?
   private var voiceAutomationRecorder: AVAudioRecorder?
+  private var voiceAutomationMicrophoneAccessGranted = false
   private var draftSaveTask: Task<Void, Never>?
   private var sidebarOrderSaveTask: Task<Void, Never>?
 
@@ -7221,10 +7239,14 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func requestMicrophoneAccessForVoiceAutomations() async -> Bool {
+    if voiceAutomationMicrophoneAccessGranted {
+      return true
+    }
     appendVoiceAutomationLog("native microphone authorization check")
     if #available(macOS 14.0, *) {
       switch AVAudioApplication.shared.recordPermission {
       case .granted:
+        voiceAutomationMicrophoneAccessGranted = true
         appendVoiceAutomationLog("native microphone already authorized")
         return true
       case .undetermined:
@@ -7232,6 +7254,11 @@ private final class ArtificerModel: ObservableObject {
         return await withCheckedContinuation { continuation in
           AVAudioApplication.requestRecordPermission { [weak self] granted in
             self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+            if granted {
+              Task { @MainActor in
+                self?.voiceAutomationMicrophoneAccessGranted = true
+              }
+            }
             continuation.resume(returning: granted)
           }
         }
@@ -7242,6 +7269,7 @@ private final class ArtificerModel: ObservableObject {
     }
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized:
+      voiceAutomationMicrophoneAccessGranted = true
       appendVoiceAutomationLog("native microphone already authorized")
       return true
     case .notDetermined:
@@ -7249,6 +7277,11 @@ private final class ArtificerModel: ObservableObject {
       return await withCheckedContinuation { continuation in
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
           self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+          if granted {
+            Task { @MainActor in
+              self?.voiceAutomationMicrophoneAccessGranted = true
+            }
+          }
           continuation.resume(returning: granted)
         }
       }
@@ -7354,7 +7387,11 @@ private final class ArtificerModel: ObservableObject {
       try? FileManager.default.removeItem(at: audioURL)
       releaseVoiceAutomationProcessingLock(processingLockURL)
     }
-    let transcribeResult = await Backend.run(action: "dictation-transcribe-file", arguments: [audioURL.path, "auto"])
+    let transcribeResult = await Backend.run(
+      action: "dictation-transcribe-file",
+      arguments: [audioURL.path, "auto"],
+      timeoutSeconds: voiceAutomationTranscriptionTimeoutSeconds
+    )
     guard
       transcribeResult.exitCode == 0,
       let transcribeData = transcribeResult.stdout.data(using: .utf8),
@@ -7503,15 +7540,20 @@ private final class ArtificerModel: ObservableObject {
         return nil
       }
       appendVoiceAutomationLog("native recorder started")
-      let elapsed = await waitForVoiceAutomationCaptureWindow(recorder, maxSeconds: seconds)
+      let window = await waitForVoiceAutomationCaptureWindow(recorder, maxSeconds: seconds)
       recorder.stop()
+      guard window.heardSpeech else {
+        try? FileManager.default.removeItem(at: audioURL)
+        appendVoiceAutomationLog("native recorder heard no speech")
+        return nil
+      }
       let size = ((try? FileManager.default.attributesOfItem(atPath: audioURL.path)[.size] as? NSNumber)?.intValue) ?? 0
       guard size > 44 else {
         try? FileManager.default.removeItem(at: audioURL)
         appendVoiceAutomationLog("native recorder captured no audio")
         return nil
       }
-      appendVoiceAutomationLog("native recorder captured \(size) bytes in \(String(format: "%.2f", elapsed))s")
+      appendVoiceAutomationLog("native recorder captured \(size) bytes in \(String(format: "%.2f", window.elapsed))s")
       return audioURL
     } catch {
       try? FileManager.default.removeItem(at: audioURL)
@@ -7569,9 +7611,14 @@ private final class ArtificerModel: ObservableObject {
         return nil
       }
       appendVoiceAutomationLog("native recorder started")
-      let elapsed = await waitForVoiceAutomationCaptureWindow(recorder, maxSeconds: seconds)
+      let window = await waitForVoiceAutomationCaptureWindow(recorder, maxSeconds: seconds)
       recorder.stop()
       voiceAutomationRecorder = nil
+      guard window.heardSpeech else {
+        try? FileManager.default.removeItem(at: audioURL)
+        appendVoiceAutomationLog("native recorder heard no speech")
+        return nil
+      }
       let size = ((try? FileManager.default.attributesOfItem(atPath: audioURL.path)[.size] as? NSNumber)?.intValue) ?? 0
       guard size > 44 else {
         try? FileManager.default.removeItem(at: audioURL)
@@ -7579,7 +7626,7 @@ private final class ArtificerModel: ObservableObject {
         lastError = "Voice automation recording captured no audio."
         return nil
       }
-      appendVoiceAutomationLog("native recorder captured \(size) bytes in \(String(format: "%.2f", elapsed))s")
+      appendVoiceAutomationLog("native recorder captured \(size) bytes in \(String(format: "%.2f", window.elapsed))s")
       return audioURL
     } catch {
       voiceAutomationRecorder = nil
@@ -8310,6 +8357,10 @@ private final class ArtificerModel: ObservableObject {
 
 private enum Backend {
   static func run(action: String, arguments: [String]) async -> CommandResult {
+    await run(action: action, arguments: arguments, timeoutSeconds: nil)
+  }
+
+  static func run(action: String, arguments: [String], timeoutSeconds: TimeInterval?) async -> CommandResult {
     await Task.detached(priority: .userInitiated) {
       guard let script = scriptURL() else {
         return CommandResult(exitCode: 127, stdout: "", stderr: "artificer-native-backend.sh was not found.")
@@ -8323,17 +8374,70 @@ private enum Backend {
       process.standardOutput = outputPipe
       process.standardError = errorPipe
 
+      var didTimeOut = false
+      let timeoutTimer: DispatchSourceTimer?
+      if let timeoutSeconds, timeoutSeconds > 0 {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now() + timeoutSeconds)
+        timer.setEventHandler {
+          didTimeOut = true
+          terminateProcessTree(rootPID: process.processIdentifier, signal: SIGTERM)
+          process.terminate()
+          DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.0) {
+            if process.isRunning {
+              terminateProcessTree(rootPID: process.processIdentifier, signal: SIGKILL)
+            }
+          }
+        }
+        timer.resume()
+        timeoutTimer = timer
+      } else {
+        timeoutTimer = nil
+      }
+
       do {
         try process.run()
         process.waitUntilExit()
       } catch {
+        timeoutTimer?.cancel()
         return CommandResult(exitCode: 127, stdout: "", stderr: "Failed to run backend: \(error.localizedDescription)")
       }
+      timeoutTimer?.cancel()
 
       let stdout = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
       let stderr = String(data: errorPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+      if didTimeOut {
+        return CommandResult(exitCode: 124, stdout: stdout, stderr: "Backend command timed out after \(Int(timeoutSeconds ?? 0))s.")
+      }
       return CommandResult(exitCode: process.terminationStatus, stdout: stdout, stderr: stderr)
     }.value
+  }
+
+  private static func terminateProcessTree(rootPID: Int32, signal: Int32) {
+    guard rootPID > 1 else { return }
+    for childPID in childProcessIDs(of: rootPID) {
+      terminateProcessTree(rootPID: childPID, signal: signal)
+    }
+    kill(rootPID, signal)
+  }
+
+  private static func childProcessIDs(of parentPID: Int32) -> [Int32] {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+    process.arguments = ["-P", "\(parentPID)"]
+    let outputPipe = Pipe()
+    process.standardOutput = outputPipe
+    process.standardError = Pipe()
+    do {
+      try process.run()
+      process.waitUntilExit()
+    } catch {
+      return []
+    }
+    let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    return output
+      .split(whereSeparator: { $0 == "\n" || $0 == " " || $0 == "\t" })
+      .compactMap { Int32($0) }
   }
 
   private static func scriptURL() -> URL? {

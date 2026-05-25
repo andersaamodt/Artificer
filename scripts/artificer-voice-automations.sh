@@ -96,7 +96,15 @@ def normalize(text):
     return text
 
 allowed = {normalize(item) for item in re.split(r"[,;|]", items) if normalize(item)}
-raise SystemExit(0 if phrase in allowed else 1)
+phrase = normalize(phrase)
+for item in allowed:
+    if phrase == item:
+        raise SystemExit(0)
+    token_count = len(item.split())
+    if token_count >= 2 and len(item) >= 8:
+        if re.search(r"(^| )" + re.escape(item) + r"( |$)", phrase):
+            raise SystemExit(0)
+raise SystemExit(1)
 PY
 }
 
@@ -145,12 +153,12 @@ write_status() {
   ensure_dirs
   status=$1
   message=$2
-  phrase=$3
-  action=$4
-  if [ -z "$phrase" ]; then
+  phrase=${3-}
+  action=${4-}
+  if [ "$#" -lt 3 ]; then
     phrase=$(status_value last_phrase 2>/dev/null || printf '')
   fi
-  if [ -z "$action" ]; then
+  if [ "$#" -lt 4 ]; then
     action=$(status_value last_action 2>/dev/null || printf '')
   fi
   now=$(date +%s 2>/dev/null || printf '0')
