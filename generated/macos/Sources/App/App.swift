@@ -398,7 +398,7 @@ private func artificerMenuBarImage() -> NSImage? {
 
 @MainActor
 private func applyApplicationIcon() {
-  if let iconURL = Bundle.module.url(forResource: "menu-bar-icon", withExtension: "png"),
+  if let iconURL = Bundle.module.url(forResource: "app-icon", withExtension: "png"),
      let appIcon = NSImage(contentsOf: iconURL) {
     NSApplication.shared.applicationIconImage = appIcon
   }

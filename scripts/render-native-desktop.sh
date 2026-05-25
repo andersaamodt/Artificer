@@ -40,6 +40,7 @@ render_template() {
 
 mkdir -p "$macos_dir/Sources/App" "$linux_dir/src"
 mkdir -p "$macos_dir/Sources/App/Resources"
+cp "$project_dir/assets/forge-icon.png" "$macos_dir/Sources/App/Resources/app-icon.png"
 cp "$project_dir/assets/menu-bar-icon.png" "$macos_dir/Sources/App/Resources/menu-bar-icon.png"
 
 cat > "$macos_dir/Package.swift" <<EOF

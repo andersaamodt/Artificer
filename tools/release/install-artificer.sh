@@ -100,7 +100,7 @@ set -eu
 exec "$shim" "\$@"
 APP
   chmod +x "$macos_dir/Artificer"
-  cp "$root/assets/menu-bar-icon.png" "$resources_dir/ArtificerIcon.png"
+  cp "$root/assets/icons/macos/forge.icns" "$resources_dir/ArtificerIcon.icns"
   cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -112,7 +112,7 @@ APP
 <key>CFBundleVersion</key><string>$version</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>Artificer</string>
-<key>CFBundleIconFile</key><string>ArtificerIcon.png</string>
+<key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
 </dict></plist>
 PLIST
   mkdir -p "$parent"

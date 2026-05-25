@@ -165,7 +165,9 @@ require_text "$backend" "project-delete WORKSPACE_ID" "native project delete bri
 
 require_text "$repo_root/tools/release/build-macos-app.sh" "CFBundleIconFile" "release bundle app icon metadata"
 require_text "$repo_root/tools/release/install-artificer.sh" "CFBundleIconFile" "installed bundle app icon metadata"
-require_text "$repo_root/tools/release/build-macos-app.sh" "ArtificerIcon.png" "release bundle app icon resource"
-require_text "$repo_root/tools/release/install-artificer.sh" "ArtificerIcon.png" "installed bundle app icon resource"
+require_text "$repo_root/tools/release/build-macos-app.sh" "assets/icons/macos/forge.icns" "release bundle app icon source"
+require_text "$repo_root/tools/release/install-artificer.sh" "assets/icons/macos/forge.icns" "installed bundle app icon source"
+require_text "$repo_root/tools/release/build-macos-app.sh" "ArtificerIcon.icns" "release bundle app icon resource"
+require_text "$repo_root/tools/release/install-artificer.sh" "ArtificerIcon.icns" "installed bundle app icon resource"
 
 printf '%s\n' "native UI parity contract ok"

@@ -7,6 +7,7 @@ render_script="$root/scripts/render-native-desktop.sh"
 package="$root/generated/macos/Package.swift"
 generated_swift="$root/generated/macos/Sources/App/App.swift"
 generated_asset="$root/generated/macos/Sources/App/Resources/menu-bar-icon.png"
+generated_app_icon="$root/generated/macos/Sources/App/Resources/app-icon.png"
 
 for file in "$template" "$generated_swift"; do
   grep -q 'ArtificerStatusItemController(model: launchModel)' "$file" || {
@@ -53,11 +54,24 @@ for file in "$template" "$generated_swift"; do
     printf '%s\n' "native app should load menu_bar_icon before a window task runs: $file" >&2
     exit 1
   }
+  grep -q 'Bundle.module.url(forResource: "app-icon", withExtension: "png")' "$file" || {
+    printf '%s\n' "native app should use the full-color Artificer app icon at runtime: $file" >&2
+    exit 1
+  }
+  if grep -q 'applicationIconImage =.*menu-bar-icon' "$file"; then
+    printf '%s\n' "native app icon must not use the monochrome menu bar icon at runtime: $file" >&2
+    exit 1
+  fi
   if grep -q 'isTemplate = false' "$file"; then
     printf '%s\n' "native menu bar icon must not opt out of monochrome template rendering: $file" >&2
     exit 1
   fi
 done
+
+grep -q 'cp "$project_dir/assets/forge-icon.png" "$macos_dir/Sources/App/Resources/app-icon.png"' "$render_script" || {
+  printf '%s\n' "renderer should stage the full-color Artificer app icon resource" >&2
+  exit 1
+}
 
 grep -q 'cp "$project_dir/assets/menu-bar-icon.png" "$macos_dir/Sources/App/Resources/menu-bar-icon.png"' "$render_script" || {
   printf '%s\n' "renderer should stage the menu bar icon resource" >&2
@@ -71,6 +85,11 @@ grep -q '.process("Resources")' "$package" || {
 
 cmp "$root/assets/menu-bar-icon.png" "$generated_asset" || {
   printf '%s\n' "generated menu bar icon should match source asset" >&2
+  exit 1
+}
+
+cmp "$root/assets/forge-icon.png" "$generated_app_icon" || {
+  printf '%s\n' "generated app icon should match the non-native Artificer icon source asset" >&2
   exit 1
 }
 
