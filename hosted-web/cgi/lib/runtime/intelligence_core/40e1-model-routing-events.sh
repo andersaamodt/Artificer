@@ -382,8 +382,281 @@ model_preference_score_for_mode() {
   printf '%s' "$score"
 }
 
+programming_model_is_code_specialist() {
+  lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    *coder*|*code*|starcoder*|*starcoder*|codellama*|*codellama*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+programming_model_parameter_billions_hint() {
+  lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  parsed=$(printf '%s' "$lower" | sed -n 's/.*[^0-9]\([0-9][0-9]*\)[[:space:]]*b\([^a-z0-9].*\|$\)/\1/p' | sed -n '1p')
+  case "$parsed" in
+    ""|*[!0-9]*)
+      printf '%s' "0"
+      ;;
+    *)
+      printf '%s' "$parsed"
+      ;;
+  esac
+}
+
+programming_model_context_tokens_hint() {
+  model_name=$1
+  if command -v model_context_tokens_for >/dev/null 2>&1; then
+    hinted=$(trim "$(model_context_tokens_for "$model_name" 2>/dev/null || true)")
+    case "$hinted" in
+      ""|*[!0-9]*)
+        ;;
+      *)
+        printf '%s' "$hinted"
+        return 0
+        ;;
+    esac
+  fi
+
+  lower=$(printf '%s' "$model_name" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    *deepseek-coder-v2:16b*) printf '%s' "163840" ;;
+    *qwen2.5-coder:7b*|*qwen-coder*|*qwen2.5-coder*) printf '%s' "32768" ;;
+    *starcoder2:7b*|*codellama:13b*) printf '%s' "16384" ;;
+    *)
+      printf '%s' "0"
+      ;;
+  esac
+}
+
+programming_model_tool_use_hint() {
+  lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+    *qwen2.5-coder*|*qwen-coder*)
+      printf '%s' "1"
+      ;;
+    *)
+      printf '%s' "0"
+      ;;
+  esac
+}
+
+programming_model_lane_score() {
+  model_name=$1
+  lane_name=$2
+  if ! programming_model_is_code_specialist "$model_name"; then
+    printf '%s' "-9999"
+    return 0
+  fi
+
+  base_score=$(model_preference_score_for_mode "$model_name" "programming")
+  case "$base_score" in
+    ""|*[!0-9-]*)
+      base_score=0
+      ;;
+  esac
+  params_b=$(programming_model_parameter_billions_hint "$model_name")
+  context_tokens=$(programming_model_context_tokens_hint "$model_name")
+  tool_use_hint=$(programming_model_tool_use_hint "$model_name")
+  score=$base_score
+
+  case "$lane_name" in
+    deep)
+      case "$params_b" in
+        ""|*[!0-9]*)
+          ;;
+        *)
+          if [ "$params_b" -ge 30 ]; then
+            score=$((score + 28))
+          elif [ "$params_b" -ge 15 ]; then
+            score=$((score + 20))
+          elif [ "$params_b" -ge 8 ]; then
+            score=$((score + 8))
+          fi
+          ;;
+      esac
+      case "$context_tokens" in
+        ""|*[!0-9]*)
+          ;;
+        *)
+          if [ "$context_tokens" -ge 131072 ]; then
+            score=$((score + 22))
+          elif [ "$context_tokens" -ge 65536 ]; then
+            score=$((score + 14))
+          elif [ "$context_tokens" -ge 32768 ]; then
+            score=$((score + 6))
+          fi
+          ;;
+      esac
+      ;;
+    *)
+      if [ "$tool_use_hint" -eq 1 ]; then
+        score=$((score + 12))
+      fi
+      case "$params_b" in
+        ""|*[!0-9]*)
+          ;;
+        *)
+          if [ "$params_b" -le 8 ] && [ "$params_b" -gt 0 ]; then
+            score=$((score + 18))
+          elif [ "$params_b" -le 10 ] && [ "$params_b" -gt 0 ]; then
+            score=$((score + 14))
+          elif [ "$params_b" -le 16 ] && [ "$params_b" -gt 0 ]; then
+            score=$((score + 4))
+          elif [ "$params_b" -ge 30 ]; then
+            score=$((score - 8))
+          fi
+          ;;
+      esac
+      case "$context_tokens" in
+        ""|*[!0-9]*)
+          ;;
+        *)
+          if [ "$context_tokens" -ge 131072 ]; then
+            score=$((score - 6))
+          elif [ "$context_tokens" -ge 65536 ]; then
+            score=$((score - 2))
+          fi
+          ;;
+      esac
+      ;;
+  esac
+
+  printf '%s' "$score"
+}
+
+best_programming_model_for_lane() {
+  lane_name=$(trim "$1")
+  [ -n "$lane_name" ] || lane_name="quick"
+  models=$(list_models_raw || true)
+  if [ -z "$(trim "$models")" ]; then
+    models=$(list_models_from_workspace_data || true)
+  fi
+  [ -n "$(trim "$models")" ] || return 0
+
+  best_model=""
+  best_score=-9999
+  while IFS= read -r model_name; do
+    model_name=$(trim "$model_name")
+    [ -n "$model_name" ] || continue
+    score=$(programming_model_lane_score "$model_name" "$lane_name")
+    case "$score" in
+      ""|*[!0-9-]*)
+        score=-9999
+        ;;
+    esac
+    if [ "$score" -le -9999 ]; then
+      continue
+    fi
+    if [ -z "$best_model" ] || [ "$score" -gt "$best_score" ]; then
+      best_model=$model_name
+      best_score=$score
+    fi
+  done <<EOF
+$models
+EOF
+
+  printf '%s' "$best_model"
+}
+
+programming_prompt_prefers_deep_coder() {
+  prompt_text=$1
+  reasoning_effort=${2-}
+  max_iterations=${3-}
+  trace_json=${4-}
+
+  case "$max_iterations" in
+    ""|*[!0-9]*)
+      max_iterations=0
+      ;;
+  esac
+  if [ "$max_iterations" -ge 8 ]; then
+    return 0
+  fi
+
+  case "$(printf '%s' "$reasoning_effort" | tr '[:upper:]' '[:lower:]')" in
+    extra-high)
+      if [ "$max_iterations" -ge 6 ]; then
+        return 0
+      fi
+      ;;
+  esac
+
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$prompt_lower" | grep -Eq 'large[ -]?context|large[ -]?scale|monorepo|multi[- ]module|multi[- ]service|architecture|refactor|migration|distributed|codebase[- ]wide|repo[- ]wide|cross[- ]cutting|across multiple files|multiple modules|whole repo|carry the migration'; then
+    return 0
+  fi
+
+  while IFS= read -r family_id; do
+    case "$(trim "$family_id")" in
+      planning_architecture)
+        return 0
+        ;;
+    esac
+  done <<EOF
+$(capability_guidance_trace_family_ids "$trace_json")
+EOF
+
+  return 1
+}
+
+programming_model_lane_for_prompt() {
+  if programming_prompt_prefers_deep_coder "$1" "${2-}" "${3-}" "${4-}"; then
+    printf '%s' "deep"
+  else
+    printf '%s' "quick"
+  fi
+}
+
+programming_autoroute_model() {
+  current_model=$(trim "$1")
+  prompt_text=$2
+  reasoning_effort=${3-}
+  max_iterations=${4-}
+  trace_json=${5-}
+  [ -n "$current_model" ] || return 0
+
+  lane_name=$(programming_model_lane_for_prompt "$prompt_text" "$reasoning_effort" "$max_iterations" "$trace_json")
+  preferred_model=$(best_programming_model_for_lane "$lane_name")
+  [ -n "$preferred_model" ] || return 0
+  if [ "$preferred_model" = "$current_model" ]; then
+    return 0
+  fi
+
+  current_score=$(programming_model_lane_score "$current_model" "$lane_name")
+  preferred_score=$(programming_model_lane_score "$preferred_model" "$lane_name")
+  case "$current_score" in ""|*[!0-9-]*) current_score=-9999 ;; esac
+  case "$preferred_score" in ""|*[!0-9-]*) preferred_score=-9999 ;; esac
+  score_gap=$((preferred_score - current_score))
+
+  current_coder_like=0
+  if programming_model_is_code_specialist "$current_model"; then
+    current_coder_like=1
+  fi
+
+  case "$lane_name" in
+    deep)
+      if [ "$score_gap" -ge 10 ]; then
+        printf '%s' "$preferred_model"
+        return 0
+      fi
+      ;;
+    *)
+      if [ "$current_coder_like" -eq 0 ] && [ "$score_gap" -ge 8 ]; then
+        printf '%s' "$preferred_model"
+        return 0
+      fi
+      ;;
+  esac
+}
+
 best_model_for_mode() {
   mode_name=$1
+  if [ "$mode_name" = "programming" ]; then
+    best_programming_model_for_lane "quick"
+    return 0
+  fi
   models=$(list_models_raw || true)
   if [ -z "$(trim "$models")" ]; then
     models=$(list_models_from_workspace_data || true)

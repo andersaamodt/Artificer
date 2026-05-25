@@ -55,8 +55,8 @@ model_context_tokens_for() {
   model_name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   case "$model_name" in
     *llama3.1:8b*) printf '%s' "128000" ;;
-    *deepseek-coder-v2:16b*) printf '%s' "32000" ;;
-    *qwen2.5-coder:7b*) printf '%s' "32000" ;;
+    *deepseek-coder-v2:16b*) printf '%s' "163840" ;;
+    *qwen2.5-coder:7b*) printf '%s' "32768" ;;
     *starcoder2:7b*) printf '%s' "16000" ;;
     *codellama:13b*) printf '%s' "16000" ;;
     *phi3:mini*) printf '%s' "8000" ;;

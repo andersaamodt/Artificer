@@ -847,7 +847,13 @@ EOF
       printf '%s\n' "$model" > "$conv_dir/model"
     fi
     routed_model=""
-    if command -v run_capability_autoroute_model >/dev/null 2>&1; then
+    programming_model_lane=""
+    if [ "$run_mode" = "programming" ] && command -v programming_model_lane_for_prompt >/dev/null 2>&1; then
+      programming_model_lane=$(programming_model_lane_for_prompt "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json")
+    fi
+    if [ "$run_mode" = "programming" ] && command -v programming_autoroute_model >/dev/null 2>&1; then
+      routed_model=$(programming_autoroute_model "$model" "$user_prompt" "$reasoning_effort" "$max_iterations" "$run_capability_guidance_seed_trace_json")
+    elif command -v run_capability_autoroute_model >/dev/null 2>&1; then
       routed_model=$(run_capability_autoroute_model "$model" "$run_mode" "$run_capability_guidance_seed_trace_json")
     fi
     if [ -z "$routed_model" ] && [ "$run_mode" = "chat" ]; then
@@ -857,7 +863,9 @@ EOF
       prior_model=$model
       model=$routed_model
       printf '%s\n' "$model" > "$conv_dir/model"
-      if [ -n "$(trim "$run_capability_guidance_seed_summary")" ]; then
+      if [ "$run_mode" = "programming" ] && [ -n "$programming_model_lane" ]; then
+        stream_emit_line "$stream_output_file" "Auto-selected programming model ($programming_model_lane coder): $prior_model -> $model."
+      elif [ -n "$(trim "$run_capability_guidance_seed_summary")" ]; then
         stream_emit_line "$stream_output_file" "Auto-selected model for capability focus ($run_capability_guidance_seed_summary): $prior_model -> $model."
       elif [ "$run_mode" = "chat" ]; then
         stream_emit_line "$stream_output_file" "Auto-selected conversational model: $prior_model -> $model."
