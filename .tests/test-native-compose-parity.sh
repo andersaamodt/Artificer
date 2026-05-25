@@ -49,6 +49,18 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should render the control row inside the composer surface: $file" >&2
     exit 1
   }
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct ComposerOptionsBar: View/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
+    printf '%s\n' "Native context-window indicator should stay visible on the bottom composer control row: $file" >&2
+    exit 1
+  fi
+  if sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
+    printf '%s\n' "Native context-window indicator should not be buried after all composer options: $file" >&2
+    exit 1
+  fi
+  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.fixedSize(horizontal: true, vertical: true)'; then
+    printf '%s\n' "Native context-window indicator should keep its label visible under compression: $file" >&2
+    exit 1
+  fi
   grep -q 'private var editorHeight: CGFloat' "$file" || {
     printf '%s\n' "Native composer text area should grow instead of relying on a fixed scroller: $file" >&2
     exit 1

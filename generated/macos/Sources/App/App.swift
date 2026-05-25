@@ -3472,6 +3472,8 @@ private struct ComposerControlRow: View {
         model.chooseAttachments()
       }
 
+      ComposerContextBadge(model: model)
+
       ComposerOptionsBar(model: model)
 
       Spacer(minLength: 6)
@@ -3522,7 +3524,6 @@ private struct ComposerOptionsBar: View {
       ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
       ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
       ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
-      ComposerContextBadge(model: model)
     }
     .padding(.vertical, 2)
     .fixedSize(horizontal: true, vertical: true)
@@ -3532,6 +3533,7 @@ private struct ComposerOptionsBar: View {
 
 private struct ComposerContextBadge: View {
   @ObservedObject var model: ArtificerModel
+  @State private var isHovering = false
 
   var body: some View {
     HStack(spacing: 5) {
@@ -3544,6 +3546,13 @@ private struct ComposerContextBadge: View {
     .foregroundStyle(.secondary)
     .padding(.horizontal, 6)
     .frame(height: 28)
+    .fixedSize(horizontal: true, vertical: true)
+    .contentShape(Capsule())
+    .background {
+      Capsule()
+        .fill(isHovering ? Color(nsColor: .controlBackgroundColor).opacity(0.92) : Color.clear)
+    }
+    .onHover { isHovering = $0 }
     .help("Context window")
   }
 }
