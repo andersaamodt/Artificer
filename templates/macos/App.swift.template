@@ -502,19 +502,18 @@ private final class ArtificerStatusItemController: NSObject {
 
 private struct RootView: View {
   @ObservedObject var model: ArtificerModel
+  private let sidebarColumnWidth: CGFloat = 280
 
   var body: some View {
-    NavigationSplitView {
+    HStack(spacing: 0) {
       WorkspaceSidebar(model: model)
-        .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 460)
-    } detail: {
-      if model.showingTriage {
-        TriageDetailView(model: model)
-      } else if model.showingAutomations {
-        AutomationsDetailView(model: model)
-      } else {
-        SessionDetailView(model: model)
-      }
+        .frame(width: sidebarColumnWidth, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+      Divider()
+      detailContent
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        .layoutPriority(0)
     }
     .toolbar {
       ToolbarItem(placement: .navigation) {
@@ -585,6 +584,17 @@ private struct RootView: View {
         TerminalDockView(model: model)
           .frame(minHeight: 210, idealHeight: 260, maxHeight: 310)
       }
+    }
+  }
+
+  @ViewBuilder
+  private var detailContent: some View {
+    if model.showingTriage {
+      TriageDetailView(model: model)
+    } else if model.showingAutomations {
+      AutomationsDetailView(model: model)
+    } else {
+      SessionDetailView(model: model)
     }
   }
 }
@@ -982,6 +992,7 @@ private struct SidebarSessionEntry: Identifiable, Hashable {
 
 private struct WorkspaceSidebar: View {
   @ObservedObject var model: ArtificerModel
+  private let columnWidth: CGFloat = 280
 
   var body: some View {
     VStack(spacing: 0) {
@@ -1072,7 +1083,7 @@ private struct WorkspaceSidebar: View {
       .padding(.vertical, 7)
       .padding(.bottom, 10)
     }
-    .frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+    .frame(width: columnWidth, alignment: .leading)
     .background(model.isWorkspaceDropTargeted ? Color.accentColor.opacity(0.05) : Color.clear)
     .overlay {
       RoundedRectangle(cornerRadius: 10)
