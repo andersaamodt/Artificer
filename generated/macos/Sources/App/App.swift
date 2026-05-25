@@ -3410,10 +3410,14 @@ private struct ComposerView: View {
     VStack(alignment: .leading, spacing: 9) {
       VStack(spacing: 0) {
         ZStack(alignment: .topLeading) {
-          TextEditor(text: $model.prompt)
-            .font(.body)
+          PromptTextEditor(
+            text: $model.prompt,
+            canSend: model.canSendPrompt,
+            onSend: {
+              Task { await model.sendPrompt(runAfterQueue: true) }
+            }
+          )
             .frame(minHeight: editorHeight, idealHeight: editorHeight, maxHeight: editorHeight)
-            .scrollContentBackground(.hidden)
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .animation(.easeInOut(duration: 0.18), value: editorHeight)
@@ -3446,6 +3450,7 @@ private struct ComposerView: View {
 
         ComposerControlRow(model: model)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .background(model.isComposerDropTargeted ? Color.accentColor.opacity(0.06) : Color(nsColor: .textBackgroundColor))
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay {
@@ -3461,6 +3466,7 @@ private struct ComposerView: View {
         DictationWaveView(levels: model.dictationLevels, elapsed: model.dictationElapsedText)
       }
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
     .padding(.bottom, 28)
     .onChange(of: model.prompt) { nextPrompt in
@@ -3473,44 +3479,126 @@ private struct ComposerControlRow: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    HStack(alignment: .center, spacing: 8) {
-      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
-        model.chooseAttachments()
-      }
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .center, spacing: 8) {
+        FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
+          model.chooseAttachments()
+        }
 
-      ComposerContextBadge(model: model)
+        ComposerContextBadge(model: model)
+
+        Spacer(minLength: 6)
+
+        FloatingIconButton(
+          title: model.isDictating ? "Stop dictation" : "Dictate prompt",
+          systemImage: model.isDictating ? "stop.fill" : "mic.fill",
+          disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
+        ) {
+          Task { await model.toggleDictation() }
+        }
+
+        FloatingIconButton(title: "Queue prompt", systemImage: "tray.and.arrow.down", disabled: !model.canSendPrompt) {
+          Task { await model.sendPrompt(runAfterQueue: false) }
+        }
+
+        FloatingIconButton(
+          title: "Send and run",
+          systemImage: "arrow.up",
+          disabled: !model.canSendPrompt,
+          prominence: .accent,
+          size: 34
+        ) {
+          Task { await model.sendPrompt(runAfterQueue: true) }
+        }
+        .keyboardShortcut(.return, modifiers: [.command])
+        .keyboardShortcut(.defaultAction)
+      }
 
       ComposerOptionsBar(model: model)
-
-      Spacer(minLength: 6)
-
-      FloatingIconButton(
-        title: model.isDictating ? "Stop dictation" : "Dictate prompt",
-        systemImage: model.isDictating ? "stop.fill" : "mic.fill",
-        disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
-      ) {
-        Task { await model.toggleDictation() }
-      }
-
-      FloatingIconButton(title: "Queue prompt", systemImage: "tray.and.arrow.down", disabled: !model.canSendPrompt) {
-        Task { await model.sendPrompt(runAfterQueue: false) }
-      }
-
-      FloatingIconButton(
-        title: "Send and run",
-        systemImage: "arrow.up",
-        disabled: !model.canSendPrompt,
-        prominence: .accent,
-        size: 34
-      ) {
-        Task { await model.sendPrompt(runAfterQueue: true) }
-      }
-      .keyboardShortcut(.return, modifiers: [.command])
     }
-    .frame(minHeight: 40)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 8)
-    .padding(.vertical, 5)
+    .padding(.vertical, 6)
     .background(Color(nsColor: .textBackgroundColor))
+  }
+}
+
+private struct PromptTextEditor: NSViewRepresentable {
+  @Binding var text: String
+  let canSend: Bool
+  let onSend: () -> Void
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(self)
+  }
+
+  func makeNSView(context: Context) -> NSScrollView {
+    let scrollView = NSScrollView()
+    scrollView.drawsBackground = false
+    scrollView.hasVerticalScroller = true
+    scrollView.hasHorizontalScroller = false
+    scrollView.borderType = .noBorder
+    scrollView.autohidesScrollers = true
+
+    let textView = PromptNSTextView()
+    textView.delegate = context.coordinator
+    textView.onSend = {
+      if context.coordinator.parent.canSend {
+        context.coordinator.parent.onSend()
+      }
+    }
+    textView.string = text
+    textView.font = NSFont.preferredFont(forTextStyle: .body)
+    textView.drawsBackground = false
+    textView.isRichText = false
+    textView.isAutomaticQuoteSubstitutionEnabled = false
+    textView.isAutomaticDashSubstitutionEnabled = false
+    textView.allowsUndo = true
+    textView.textContainerInset = NSSize(width: 0, height: 4)
+    textView.textContainer?.widthTracksTextView = true
+    textView.textContainer?.containerSize = NSSize(width: scrollView.contentSize.width, height: CGFloat.greatestFiniteMagnitude)
+    scrollView.documentView = textView
+    return scrollView
+  }
+
+  func updateNSView(_ scrollView: NSScrollView, context: Context) {
+    context.coordinator.parent = self
+    guard let textView = scrollView.documentView as? PromptNSTextView else { return }
+    textView.onSend = {
+      if context.coordinator.parent.canSend {
+        context.coordinator.parent.onSend()
+      }
+    }
+    if textView.string != text {
+      textView.string = text
+    }
+  }
+
+  final class Coordinator: NSObject, NSTextViewDelegate {
+    var parent: PromptTextEditor
+
+    init(_ parent: PromptTextEditor) {
+      self.parent = parent
+    }
+
+    func textDidChange(_ notification: Notification) {
+      guard let textView = notification.object as? NSTextView else { return }
+      parent.text = textView.string
+    }
+  }
+}
+
+private final class PromptNSTextView: NSTextView {
+  var onSend: (() -> Void)?
+
+  override func keyDown(with event: NSEvent) {
+    let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    let isReturn = event.keyCode == 36 || event.keyCode == 76
+    if isReturn && (relevantModifiers.isEmpty || relevantModifiers == .command) {
+      onSend?()
+      return
+    }
+    super.keyDown(with: event)
   }
 }
 
@@ -3518,22 +3606,28 @@ private struct ComposerOptionsBar: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    HStack(spacing: 7) {
-      ComposerModelMenu(model: model)
-      ComposerRunModePicker(model: model)
-      ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
-      ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
-      ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
-      ComposerOptionMenu(systemImage: "shield", title: "Permission mode", selection: $model.permissionMode, values: model.permissionModes)
-      ComposerToggleIconButton(title: "Network access", systemImage: "network", isOn: $model.networkAccessEnabled)
-      ComposerToggleIconButton(title: "Web access", systemImage: "globe", isOn: $model.webAccessEnabled)
-      ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
-      ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
-      ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 7) {
+        ComposerModelMenu(model: model)
+        ComposerRunModePicker(model: model)
+        ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
+        ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
+      }
+      .fixedSize(horizontal: true, vertical: true)
+
+      HStack(spacing: 7) {
+        ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
+        ComposerOptionMenu(systemImage: "shield", title: "Permission mode", selection: $model.permissionMode, values: model.permissionModes)
+        ComposerToggleIconButton(title: "Network access", systemImage: "network", isOn: $model.networkAccessEnabled)
+        ComposerToggleIconButton(title: "Web access", systemImage: "globe", isOn: $model.webAccessEnabled)
+        ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
+        ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
+        ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
+      }
+      .fixedSize(horizontal: true, vertical: true)
     }
     .padding(.vertical, 2)
-    .fixedSize(horizontal: true, vertical: true)
-    .frame(minHeight: 34)
+    .frame(minHeight: 62, alignment: .leading)
   }
 }
 

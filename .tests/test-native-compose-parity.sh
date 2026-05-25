@@ -73,6 +73,18 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer options should not use a horizontal scrollbar: $file" >&2
     exit 1
   fi
+  if ! sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'VStack(alignment: .leading, spacing: 4)'; then
+    printf '%s\n' "Native composer options should wrap into compact rows instead of forcing the composer wider than the detail pane: $file" >&2
+    exit 1
+  fi
+  grep -q 'private struct PromptTextEditor: NSViewRepresentable' "$file" || {
+    printf '%s\n' "Native composer should use the AppKit prompt editor so Return can send while Shift-Return inserts a newline: $file" >&2
+    exit 1
+  }
+  grep -q 'event.keyCode == 36 || event.keyCode == 76' "$file" || {
+    printf '%s\n' "Native composer should handle Return and keypad Enter in the prompt editor: $file" >&2
+    exit 1
+  }
   grep -q 'Capsule()' "$file" || {
     printf '%s\n' "Native composer controls should use pill-shaped hover affordances: $file" >&2
     exit 1
