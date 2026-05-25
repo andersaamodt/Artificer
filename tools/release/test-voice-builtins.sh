@@ -273,7 +273,17 @@ grep -q 'voice_dictation_commands' "$repo_root/templates/macos/App.swift.templat
 }
 
 grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 12.0' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should use longer continuous capture windows to avoid mic restart churn" >&2
+  printf '%s\n' "native voice listener should rotate longer capture windows from a continuous mic session" >&2
+  exit 1
+}
+
+grep -q 'VoiceAutomationContinuousCaptureSession' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should keep one continuous audio capture session open" >&2
+  exit 1
+}
+
+grep -q 'AVAudioEngine' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should use AVAudioEngine for continuous microphone listening" >&2
   exit 1
 }
 
@@ -307,6 +317,11 @@ grep -q 'native recorder heard no speech' "$repo_root/templates/macos/App.swift.
   exit 1
 }
 
+grep -q 'native continuous recorder heard no speech' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "continuous native voice listener should skip transcription for silent capture windows" >&2
+  exit 1
+}
+
 grep -q 'voiceAutomationProcessingLockIsStale' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should recover from stale transcription locks" >&2
   exit 1
@@ -332,8 +347,13 @@ grep -q 'terminateProcessTree' "$repo_root/templates/macos/App.swift.template" |
   exit 1
 }
 
-grep -q 'AVAudioApplication.requestRecordPermission' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should use the macOS 14 microphone permission API" >&2
+grep -q 'AVCaptureDevice.authorizationStatus(for: .audio)' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should trust the system microphone authorization state before requesting" >&2
+  exit 1
+}
+
+grep -q 'AVCaptureDevice.requestAccess(for: .audio)' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should request microphone access without hanging on macOS 14 callbacks" >&2
   exit 1
 }
 

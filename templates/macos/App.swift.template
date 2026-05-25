@@ -19,12 +19,18 @@ private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 1.0
 private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
 private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 35
 
-private struct VoiceAutomationCaptureWindow {
+private struct VoiceAutomationCaptureWindow: Sendable {
+  let url: URL
   let elapsed: TimeInterval
   let heardSpeech: Bool
 }
 
-private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> VoiceAutomationCaptureWindow {
+private struct VoiceAutomationRecorderWindow {
+  let elapsed: TimeInterval
+  let heardSpeech: Bool
+}
+
+private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> VoiceAutomationRecorderWindow {
   let startedAt = Date()
   var heardSpeech = false
   var speechRunStartedAt: Date?
@@ -49,14 +55,156 @@ private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, ma
     if heardSpeech,
        elapsed >= voiceAutomationMinimumCaptureSeconds,
        now.timeIntervalSince(lastSpeechAt) >= voiceAutomationTrailingSilenceSeconds {
-      return VoiceAutomationCaptureWindow(elapsed: elapsed, heardSpeech: heardSpeech)
+      return VoiceAutomationRecorderWindow(elapsed: elapsed, heardSpeech: heardSpeech)
     }
     if elapsed >= maxDuration {
-      return VoiceAutomationCaptureWindow(elapsed: elapsed, heardSpeech: heardSpeech)
+      return VoiceAutomationRecorderWindow(elapsed: elapsed, heardSpeech: heardSpeech)
     }
     try? await Task.sleep(nanoseconds: voiceAutomationMeterPollNanoseconds)
   }
-  return VoiceAutomationCaptureWindow(elapsed: Date().timeIntervalSince(startedAt), heardSpeech: heardSpeech)
+  return VoiceAutomationRecorderWindow(elapsed: Date().timeIntervalSince(startedAt), heardSpeech: heardSpeech)
+}
+
+private final class VoiceAutomationContinuousCaptureSession: @unchecked Sendable {
+  private let engine = AVAudioEngine()
+  private let captureDir: URL
+  private let lock = NSLock()
+  private var currentFile: AVAudioFile?
+  private var currentURL: URL?
+  private var currentStartedAt = Date()
+  private var heardSpeech = false
+  private var speechRunStartedAt: Date?
+  private var lastSpeechAt = Date()
+  private var finishedWindow: VoiceAutomationCaptureWindow?
+
+  init(captureDir: URL) {
+    self.captureDir = captureDir
+  }
+
+  func start() throws {
+    let input = engine.inputNode
+    let format = input.outputFormat(forBus: 0)
+    try startNewWindowLocked(format: format)
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      self?.handle(buffer: buffer, format: format)
+    }
+    engine.prepare()
+    try engine.start()
+  }
+
+  func stop() {
+    engine.inputNode.removeTap(onBus: 0)
+    engine.stop()
+    lock.lock()
+    currentFile = nil
+    if let currentURL {
+      try? FileManager.default.removeItem(at: currentURL)
+    }
+    currentURL = nil
+    lock.unlock()
+  }
+
+  func nextWindow(maxSeconds: TimeInterval) async -> VoiceAutomationCaptureWindow? {
+    while !Task.isCancelled {
+      if let window = pollFinishedWindow(maxSeconds: maxSeconds) {
+        return window
+      }
+      try? await Task.sleep(nanoseconds: voiceAutomationMeterPollNanoseconds)
+    }
+    return nil
+  }
+
+  private func pollFinishedWindow(maxSeconds: TimeInterval) -> VoiceAutomationCaptureWindow? {
+    lock.lock()
+    defer { lock.unlock() }
+    if let window = finishedWindow {
+      finishedWindow = nil
+      let format = engine.inputNode.outputFormat(forBus: 0)
+      try? startNewWindowLocked(format: format)
+      return window
+    }
+    let elapsed = Date().timeIntervalSince(currentStartedAt)
+    if elapsed >= max(1.0, maxSeconds) {
+      finishCurrentWindowLocked(elapsed: elapsed)
+    }
+    return nil
+  }
+
+  private func startNewWindowLocked(format: AVAudioFormat) throws {
+    try FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
+    let url = captureDir.appendingPathComponent("voice-\(UUID().uuidString).wav")
+    currentFile = try AVAudioFile(forWriting: url, settings: format.settings)
+    currentURL = url
+    currentStartedAt = Date()
+    heardSpeech = false
+    speechRunStartedAt = nil
+    lastSpeechAt = currentStartedAt
+  }
+
+  private func handle(buffer: AVAudioPCMBuffer, format: AVAudioFormat) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let file = currentFile else {
+      return
+    }
+    do {
+      try file.write(from: buffer)
+    } catch {
+      finishCurrentWindowLocked(elapsed: Date().timeIntervalSince(currentStartedAt))
+      return
+    }
+    let now = Date()
+    let elapsed = now.timeIntervalSince(currentStartedAt)
+    if averagePowerDecibels(buffer: buffer) > voiceAutomationSpeechThresholdDecibels {
+      if speechRunStartedAt == nil {
+        speechRunStartedAt = now
+      }
+      if let runStartedAt = speechRunStartedAt,
+         now.timeIntervalSince(runStartedAt) >= voiceAutomationSpeechConfirmationSeconds {
+        heardSpeech = true
+        lastSpeechAt = now
+      }
+    } else {
+      speechRunStartedAt = nil
+    }
+    if heardSpeech,
+       elapsed >= voiceAutomationMinimumCaptureSeconds,
+       now.timeIntervalSince(lastSpeechAt) >= voiceAutomationTrailingSilenceSeconds {
+      finishCurrentWindowLocked(elapsed: elapsed)
+    } else if elapsed >= voiceAutomationCaptureSeconds {
+      finishCurrentWindowLocked(elapsed: elapsed)
+    }
+  }
+
+  private func finishCurrentWindowLocked(elapsed: TimeInterval) {
+    guard let url = currentURL else {
+      return
+    }
+    currentFile = nil
+    currentURL = nil
+    finishedWindow = VoiceAutomationCaptureWindow(url: url, elapsed: elapsed, heardSpeech: heardSpeech)
+  }
+
+  private func averagePowerDecibels(buffer: AVAudioPCMBuffer) -> Float {
+    guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else {
+      return -160.0
+    }
+    let channelCount = max(1, Int(buffer.format.channelCount))
+    let frameCount = Int(buffer.frameLength)
+    var sumSquares: Float = 0
+    for channel in 0..<channelCount {
+      let samples = channels[channel]
+      for frame in 0..<frameCount {
+        let sample = samples[frame]
+        sumSquares += sample * sample
+      }
+    }
+    let meanSquare = sumSquares / Float(channelCount * frameCount)
+    guard meanSquare > 0 else {
+      return -160.0
+    }
+    return 10.0 * log10(meanSquare)
+  }
 }
 
 private func plainText(from item: Any?) -> String? {
@@ -7190,11 +7338,7 @@ private final class ArtificerModel: ObservableObject {
       guard voiceAutomationLoopTask == nil else { return }
       appendVoiceAutomationLog("native loop starting")
       voiceAutomationLoopTask = Task.detached { [weak self] in
-        while !Task.isCancelled {
-          guard let self else { return }
-          await self.runVoiceAutomationLoopTickDetached()
-          try? await Task.sleep(nanoseconds: voiceAutomationLoopPauseNanoseconds)
-        }
+        await self?.runVoiceAutomationContinuousLoopDetached()
       }
     } else {
       appendVoiceAutomationLog("native loop stopping")
@@ -7243,6 +7387,19 @@ private final class ArtificerModel: ObservableObject {
       return true
     }
     appendVoiceAutomationLog("native microphone authorization check")
+    switch AVCaptureDevice.authorizationStatus(for: .audio) {
+    case .authorized:
+      voiceAutomationMicrophoneAccessGranted = true
+      appendVoiceAutomationLog("native microphone already authorized")
+      return true
+    case .denied, .restricted:
+      appendVoiceAutomationLog("native microphone authorization not allowed")
+      return false
+    case .notDetermined:
+      break
+    @unknown default:
+      break
+    }
     if #available(macOS 14.0, *) {
       switch AVAudioApplication.shared.recordPermission {
       case .granted:
@@ -7250,44 +7407,23 @@ private final class ArtificerModel: ObservableObject {
         appendVoiceAutomationLog("native microphone already authorized")
         return true
       case .undetermined:
-        appendVoiceAutomationLog("native microphone authorization requesting on main actor")
-        return await withCheckedContinuation { continuation in
-          AVAudioApplication.requestRecordPermission { [weak self] granted in
-            self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
-            if granted {
-              Task { @MainActor in
-                self?.voiceAutomationMicrophoneAccessGranted = true
-              }
-            }
-            continuation.resume(returning: granted)
-          }
-        }
+        break
       default:
         appendVoiceAutomationLog("native microphone authorization not allowed")
         return false
       }
     }
-    switch AVCaptureDevice.authorizationStatus(for: .audio) {
-    case .authorized:
-      voiceAutomationMicrophoneAccessGranted = true
-      appendVoiceAutomationLog("native microphone already authorized")
-      return true
-    case .notDetermined:
-      appendVoiceAutomationLog("native microphone authorization requesting on main actor")
-      return await withCheckedContinuation { continuation in
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-          self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
-          if granted {
-            Task { @MainActor in
-              self?.voiceAutomationMicrophoneAccessGranted = true
-            }
+    appendVoiceAutomationLog("native microphone authorization requesting on main actor")
+    return await withCheckedContinuation { continuation in
+      AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+        self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+        if granted {
+          Task { @MainActor in
+            self?.voiceAutomationMicrophoneAccessGranted = true
           }
-          continuation.resume(returning: granted)
         }
+        continuation.resume(returning: granted)
       }
-    default:
-      appendVoiceAutomationLog("native microphone authorization not allowed")
-      return false
     }
   }
 
@@ -7300,6 +7436,51 @@ private final class ArtificerModel: ObservableObject {
       return
     }
     startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: audioURL)
+  }
+
+  nonisolated func runVoiceAutomationContinuousLoopDetached() async {
+    guard voiceAutomationEnabledFromDisk() else {
+      return
+    }
+    writeVoiceAutomationAppHostedHeartbeat()
+    let allowed = await requestMicrophoneAccessDetached()
+    guard allowed else {
+      appendVoiceAutomationLog("native microphone access denied")
+      return
+    }
+
+    let session = VoiceAutomationContinuousCaptureSession(captureDir: voiceAutomationCaptureDirectoryURL())
+    do {
+      try session.start()
+    } catch {
+      appendVoiceAutomationLog("native continuous recorder failed: \(error.localizedDescription)")
+      return
+    }
+    appendVoiceAutomationLog("native continuous recorder started")
+    defer {
+      session.stop()
+      appendVoiceAutomationLog("native continuous recorder stopped")
+    }
+
+    while !Task.isCancelled && voiceAutomationEnabledFromDisk() {
+      writeVoiceAutomationAppHostedHeartbeat()
+      guard let window = await session.nextWindow(maxSeconds: voiceAutomationCaptureSeconds) else {
+        break
+      }
+      guard window.heardSpeech else {
+        try? FileManager.default.removeItem(at: window.url)
+        appendVoiceAutomationLog("native continuous recorder heard no speech")
+        continue
+      }
+      let size = ((try? FileManager.default.attributesOfItem(atPath: window.url.path)[.size] as? NSNumber)?.intValue) ?? 0
+      guard size > 44 else {
+        try? FileManager.default.removeItem(at: window.url)
+        appendVoiceAutomationLog("native continuous recorder captured no audio")
+        continue
+      }
+      appendVoiceAutomationLog("native continuous recorder captured \(size) bytes in \(String(format: "%.2f", window.elapsed))s")
+      startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: window.url)
+    }
   }
 
   nonisolated func writeVoiceAutomationAppHostedHeartbeat() {
