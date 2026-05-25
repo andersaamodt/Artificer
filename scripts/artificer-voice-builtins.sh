@@ -17,7 +17,7 @@ Usage: artificer-voice-builtins.sh handle PHRASE
        artificer-voice-builtins.sh cache-notification
        artificer-voice-builtins.sh dictation-active
 
-Handles Artificer's built-in macOS-style voice commands.
+Handles Artificer's Mac control command actions.
 USAGE
 }
 

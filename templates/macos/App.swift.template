@@ -4376,13 +4376,13 @@ private struct VoiceControlPreferencesTab: View {
           }
           .fixedSize()
           .disabled(!model.voiceRecognitionSoundEnabled)
-          Toggle("Use built-in Mac voice commands", isOn: Binding(
+          Toggle("Enable Artificer Mac control commands", isOn: Binding(
             get: { model.voiceBuiltinCommandsEnabled },
             set: { nextValue in
               Task { await model.setDesktopPref("voice_builtin_commands", enabled: nextValue) }
             }
           ))
-          Text("Includes app switching, window controls, keyboard shortcuts, scrolling, numbered targets, pointer movement, and reading the current notification aloud.")
+          Text("Artificer's local voice recognizer maps spoken commands to Mac actions: app switching, window controls, shortcuts, scrolling, numbered targets, pointer movement, and reading the current notification aloud.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

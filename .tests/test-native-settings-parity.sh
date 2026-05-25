@@ -47,8 +47,12 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should load command approval rules through the backend: $file" >&2
     exit 1
   }
-  grep -q 'Use built-in Mac voice commands' "$file" || {
-    printf '%s\n' "Native Settings should expose built-in Mac voice commands: $file" >&2
+  grep -q 'Enable Artificer Mac control commands' "$file" || {
+    printf '%s\n' "Native Settings should expose Artificer Mac control commands without implying Apple speech recognition: $file" >&2
+    exit 1
+  }
+  grep -q "Artificer's local voice recognizer maps spoken commands to Mac actions" "$file" || {
+    printf '%s\n' "Native Settings should explain the local recognizer owns Mac control commands: $file" >&2
     exit 1
   }
   grep -q 'Allow dictation into the frontmost app' "$file" || {
