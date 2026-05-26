@@ -255,8 +255,11 @@ struct ArtificerNativeApp: App {
       RootView(model: model)
         .frame(minWidth: 1120, minHeight: 720)
         .font(.system(size: 14))
+        .onAppear {
+          model.bootstrapFromWindowAppear()
+        }
         .task {
-          await model.bootstrap()
+          model.bootstrapFromWindowAppear()
         }
     }
     .commands {
@@ -5797,6 +5800,7 @@ private final class ArtificerModel: ObservableObject {
   private var voiceAutomationLoopTask: Task<Void, Never>?
   private var voiceAutomationRecorder: AVAudioRecorder?
   private var voiceAutomationMicrophoneAccessGranted = false
+  private var bootstrapStarted = false
   private var draftSaveTask: Task<Void, Never>?
   private var sidebarOrderSaveTask: Task<Void, Never>?
 
@@ -6967,10 +6971,18 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func bootstrap() async {
-    syncVoiceAutomationLoop()
     await refreshDoctor()
+    await loadDesktopPrefs()
+    await startVoiceAutomationLoopAfterLaunchIfNeeded()
     await refreshAll()
-    syncVoiceAutomationLoop()
+  }
+
+  func bootstrapFromWindowAppear() {
+    guard !bootstrapStarted else { return }
+    bootstrapStarted = true
+    Task { [weak self] in
+      await self?.bootstrap()
+    }
   }
 
   func refreshAll() async {
@@ -7985,6 +7997,17 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  func startVoiceAutomationLoopAfterLaunchIfNeeded() async {
+    guard voiceAutomationsEnabled else {
+      syncVoiceAutomationLoop()
+      return
+    }
+    if !voiceAutomationMicrophoneAlreadyAuthorized() {
+      _ = await requestMicrophoneAccessForVoiceAutomations()
+    }
+    syncVoiceAutomationLoop()
+  }
+
   func voiceAutomationMicrophoneAlreadyAuthorized() -> Bool {
     if voiceAutomationMicrophoneAccessGranted {
       return true
@@ -8153,7 +8176,6 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: URL) {
-    pruneVoiceAutomationCaptureBacklog(keeping: preferredAudioURL)
     guard let processingLockURL = acquireVoiceAutomationProcessingLock() else {
       return
     }

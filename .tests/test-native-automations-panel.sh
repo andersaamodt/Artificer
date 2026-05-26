@@ -227,6 +227,33 @@ grep -q 'native loop waiting for explicit microphone authorization' "$template" 
   exit 1
 }
 
+grep -q 'startVoiceAutomationLoopAfterLaunchIfNeeded' "$template" || {
+  printf '%s\n' "Native app should request microphone access after launch when saved voice automations need it" >&2
+  exit 1
+}
+
+grep -q 'bootstrapFromWindowAppear' "$template" || {
+  printf '%s\n' "Native app should bootstrap voice startup when the window appears" >&2
+  exit 1
+}
+
+python3 - "$template" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+match = re.search(r"func bootstrap\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not match:
+    raise SystemExit("Native app should define bootstrap")
+body = match.group("body")
+prefs_index = body.find("await loadDesktopPrefs()")
+voice_index = body.find("await startVoiceAutomationLoopAfterLaunchIfNeeded()")
+refresh_index = body.find("await refreshAll()")
+if prefs_index == -1 or voice_index == -1 or refresh_index == -1 or not (prefs_index < voice_index < refresh_index):
+    raise SystemExit("Native app should start saved-on voice before broad startup refresh work")
+PY
+
 grep -q 'AVAudioRecorder' "$template" || {
   printf '%s\n' "Native app should capture voice automation audio itself" >&2
   exit 1
@@ -246,6 +273,22 @@ grep -q 'scheduleNewestVoiceAutomationCaptureIfNeeded' "$template" || {
   printf '%s\n' "Native voice loop should drain queued captures after a slow transcription" >&2
   exit 1
 }
+
+python3 - "$template" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+match = re.search(r"nonisolated func startVoiceAutomationTranscriptionIfIdle\(preferredAudioURL: URL\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not match:
+    raise SystemExit("Native voice loop should define transcription scheduler")
+body = match.group("body")
+lock_index = body.find("acquireVoiceAutomationProcessingLock()")
+prune_index = body.find("pruneVoiceAutomationCaptureBacklog")
+if lock_index == -1 or prune_index == -1 or prune_index < lock_index:
+    raise SystemExit("Native voice loop should not prune captures while another transcription owns the lock")
+PY
 
 grep -q 'native transcription failed:' "$template" || {
   printf '%s\n' "Native voice loop should log transcription failures" >&2

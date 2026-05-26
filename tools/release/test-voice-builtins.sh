@@ -399,10 +399,25 @@ if not init_match:
     raise SystemExit("native app should define an init body")
 if "syncVoiceAutomationLoop()" in init_match.group("body"):
     raise SystemExit("native voice listener should start after the app window exists, not during app init")
+if ".onAppear" not in source or "bootstrapFromWindowAppear()" not in source:
+    raise SystemExit("native app should bootstrap voice startup from visible window appearance")
 if "voiceAutomationMicrophoneAlreadyAuthorized()" not in source:
     raise SystemExit("native launch should check existing microphone authorization without prompting")
+if "startVoiceAutomationLoopAfterLaunchIfNeeded()" not in source:
+    raise SystemExit("native launch should request microphone access after the app window exists when saved-on voice automations need it")
+bootstrap_match = re.search(r"func bootstrap\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not bootstrap_match:
+    raise SystemExit("native app should define bootstrap")
+bootstrap_body = bootstrap_match.group("body")
+prefs_index = bootstrap_body.find("await loadDesktopPrefs()")
+voice_index = bootstrap_body.find("await startVoiceAutomationLoopAfterLaunchIfNeeded()")
+refresh_index = bootstrap_body.find("await refreshAll()")
+if prefs_index == -1 or voice_index == -1 or refresh_index == -1:
+    raise SystemExit("native bootstrap should load prefs, start voice, then refresh the rest")
+if not (prefs_index < voice_index < refresh_index):
+    raise SystemExit("native bootstrap should start saved-on voice before broad refresh work can block it")
 if "native loop waiting for explicit microphone authorization" not in source:
-    raise SystemExit("native launch should not prompt for microphone access just because voice automations were saved on")
+    raise SystemExit("native launch should surface waiting state when microphone access is not granted")
 loop_match = re.search(r"nonisolated func runVoiceAutomationLoopTickDetached\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
 if not loop_match:
     raise SystemExit("native voice listener should define detached loop ticks")
@@ -415,6 +430,16 @@ if "writeVoiceAutomationAppHostedHeartbeat()" not in loop_body:
     raise SystemExit("native voice listener should publish an app-hosted status heartbeat")
 if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in source:
     raise SystemExit("native voice listener should drain queued captures after slow transcription releases the lock")
+scheduler_match = re.search(r"nonisolated func startVoiceAutomationTranscriptionIfIdle\(preferredAudioURL: URL\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not scheduler_match:
+    raise SystemExit("native voice listener should define transcription scheduler")
+scheduler_body = scheduler_match.group("body")
+lock_index = scheduler_body.find("acquireVoiceAutomationProcessingLock()")
+prune_index = scheduler_body.find("pruneVoiceAutomationCaptureBacklog")
+if lock_index == -1 or prune_index == -1:
+    raise SystemExit("native voice listener should lock before pruning queued captures")
+if prune_index < lock_index:
+    raise SystemExit("native voice listener must not prune captures while another transcription owns the lock")
 PY
 
 grep -q 'app-hosted-heartbeat' "$repo_root/scripts/artificer-voice-automations.sh" || {
