@@ -3515,7 +3515,6 @@ private struct ComposerControlRow: View {
       ComposerRunModePicker(model: model)
       ComposerEffortBudgetPicker(model: model)
       ComposerPermissionsPicker(model: model)
-      ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
 
       Spacer(minLength: 6)
 

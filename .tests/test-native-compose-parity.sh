@@ -73,6 +73,15 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should not expose a separate Queue Prompt button: $file" >&2
     exit 1
   fi
+  composer_row_block="$(sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file")"
+  if printf '%s\n' "$composer_row_block" | grep -q 'Programmer review\|checkmark.seal\|programmerReview'; then
+    printf '%s\n' "Native composer should leave programmer review control in Preferences, not under the compose box: $file" >&2
+    exit 1
+  fi
+  grep -q 'Toggle("Programmer does code reviews", isOn: $model.programmerReview)' "$file" || {
+    printf '%s\n' "Native Preferences should retain the programmer review setting: $file" >&2
+    exit 1
+  }
   python3 - "$file" <<'PY'
 import re
 import sys
@@ -144,7 +153,6 @@ PY
     printf '%s\n' "Native composer should route Command/Control-Enter to immediate steer: $file" >&2
     exit 1
   }
-  composer_row_block="$(sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file")"
   if printf '%s\n' "$composer_row_block" | grep -Fq '.keyboardShortcut(.return, modifiers: [.command])' || printf '%s\n' "$composer_row_block" | grep -Fq '.keyboardShortcut(.return, modifiers: [.control])'; then
     printf '%s\n' "Native composer should not bind Command/Control-Enter to the normal send button: $file" >&2
     exit 1
