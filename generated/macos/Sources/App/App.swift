@@ -3438,7 +3438,10 @@ private struct ComposerView: View {
             text: $model.prompt,
             canSend: model.canSendPrompt,
             onSend: {
-              Task { await model.sendPrompt(runAfterQueue: true) }
+              Task { await model.submitPrompt() }
+            },
+            onImmediateSend: {
+              Task { await model.injectPromptImmediately() }
             }
           )
             .frame(minHeight: editorHeight, idealHeight: editorHeight, maxHeight: editorHeight)
@@ -3503,42 +3506,39 @@ private struct ComposerControlRow: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      HStack(alignment: .center, spacing: 8) {
-        FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
-          model.chooseAttachments()
-        }
-
-        ComposerContextBadge(model: model)
-
-        Spacer(minLength: 6)
-
-        FloatingIconButton(
-          title: model.isDictating ? "Stop dictation" : "Dictate prompt",
-          systemImage: model.isDictating ? "stop.fill" : "mic.fill",
-          disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
-        ) {
-          Task { await model.toggleDictation() }
-        }
-
-        FloatingIconButton(title: "Queue prompt", systemImage: "tray.and.arrow.down", disabled: !model.canSendPrompt) {
-          Task { await model.sendPrompt(runAfterQueue: false) }
-        }
-
-        FloatingIconButton(
-          title: "Send and run",
-          systemImage: "arrow.up",
-          disabled: !model.canSendPrompt,
-          prominence: .accent,
-          size: 34
-        ) {
-          Task { await model.sendPrompt(runAfterQueue: true) }
-        }
-        .keyboardShortcut(.return, modifiers: [.command])
-        .keyboardShortcut(.defaultAction)
+    HStack(alignment: .center, spacing: 7) {
+      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
+        model.chooseAttachments()
       }
 
-      ComposerOptionsBar(model: model)
+      ComposerModelMenu(model: model)
+      ComposerRunModePicker(model: model)
+      ComposerEffortBudgetPicker(model: model)
+      ComposerPermissionsPicker(model: model)
+      ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
+
+      Spacer(minLength: 6)
+
+      ComposerContextBadge(model: model)
+
+      FloatingIconButton(
+        title: model.isDictating ? "Stop dictation" : "Dictate prompt",
+        systemImage: model.isDictating ? "stop.fill" : "mic.fill",
+        disabled: (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
+      ) {
+        Task { await model.toggleDictation() }
+      }
+
+      FloatingIconButton(
+        title: "Send prompt",
+        systemImage: "arrow.up",
+        disabled: !model.canSendPrompt,
+        prominence: .accent,
+        size: 34
+      ) {
+        Task { await model.submitPrompt() }
+      }
+      .keyboardShortcut(.defaultAction)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 8)
@@ -3551,6 +3551,7 @@ private struct PromptTextEditor: NSViewRepresentable {
   @Binding var text: String
   let canSend: Bool
   let onSend: () -> Void
+  let onImmediateSend: () -> Void
 
   func makeCoordinator() -> Coordinator {
     Coordinator(self)
@@ -3569,6 +3570,11 @@ private struct PromptTextEditor: NSViewRepresentable {
     textView.onSend = {
       if context.coordinator.parent.canSend {
         context.coordinator.parent.onSend()
+      }
+    }
+    textView.onImmediateSend = {
+      if context.coordinator.parent.canSend {
+        context.coordinator.parent.onImmediateSend()
       }
     }
     textView.string = text
@@ -3593,6 +3599,11 @@ private struct PromptTextEditor: NSViewRepresentable {
         context.coordinator.parent.onSend()
       }
     }
+    textView.onImmediateSend = {
+      if context.coordinator.parent.canSend {
+        context.coordinator.parent.onImmediateSend()
+      }
+    }
     if textView.string != text {
       textView.string = text
     }
@@ -3614,38 +3625,20 @@ private struct PromptTextEditor: NSViewRepresentable {
 
 private final class PromptNSTextView: NSTextView {
   var onSend: (() -> Void)?
+  var onImmediateSend: (() -> Void)?
 
   override func keyDown(with event: NSEvent) {
     let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
     let isReturn = event.keyCode == 36 || event.keyCode == 76
-    if isReturn && (relevantModifiers.isEmpty || relevantModifiers == .command) {
+    if isReturn && (relevantModifiers == .command || relevantModifiers == .control) {
+      onImmediateSend?()
+      return
+    }
+    if isReturn && relevantModifiers.isEmpty {
       onSend?()
       return
     }
     super.keyDown(with: event)
-  }
-}
-
-private struct ComposerOptionsBar: View {
-  @ObservedObject var model: ArtificerModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 7) {
-        ComposerModelMenu(model: model)
-        ComposerRunModePicker(model: model)
-        ComposerEffortBudgetPicker(model: model)
-      }
-      .fixedSize(horizontal: true, vertical: true)
-
-      HStack(spacing: 7) {
-        ComposerPermissionsPicker(model: model)
-        ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
-      }
-      .fixedSize(horizontal: true, vertical: true)
-    }
-    .padding(.vertical, 2)
-    .frame(minHeight: 62, alignment: .leading)
   }
 }
 
@@ -7518,6 +7511,14 @@ private final class ArtificerModel: ObservableObject {
     (selectedSessionID != nil || activeDraftProjectID != nil) && !isBusy && !isDictating && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty)
   }
 
+  var activeSessionHasOngoingWork: Bool {
+    guard let selectedSession else { return false }
+    return selectedSession.queue.running > 0 ||
+      selectedSession.queue.pending > 0 ||
+      selectedSession.queue.lastStatus == "running" ||
+      selectedSession.trace.events.contains(where: { $0.status == "running" })
+  }
+
   var dictationElapsedText: String {
     guard let dictationStartedAt else { return "0:00" }
     let seconds = max(0, Int(Date().timeIntervalSince(dictationStartedAt)))
@@ -8158,7 +8159,15 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func sendPrompt(runAfterQueue: Bool) async {
+  func submitPrompt() async {
+    await sendPrompt(runAfterQueue: !activeSessionHasOngoingWork)
+  }
+
+  func injectPromptImmediately() async {
+    await sendPrompt(runAfterQueue: true)
+  }
+
+  private func sendPrompt(runAfterQueue: Bool) async {
     var text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let projectID = selectedProjectID, !text.isEmpty || !pendingAttachments.isEmpty else { return }
     var sessionID = selectedSessionID

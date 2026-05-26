@@ -37,10 +37,6 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native send button should choose a contrasting icon color: $file" >&2
     exit 1
   }
-  grep -q 'private struct ComposerOptionsBar: View' "$file" || {
-    printf '%s\n' "Native composer should keep LLM options visible below the prompt: $file" >&2
-    exit 1
-  }
   grep -q 'private struct ComposerControlRow: View' "$file" || {
     printf '%s\n' "Native composer controls should live in their own row inside the prompt box: $file" >&2
     exit 1
@@ -49,14 +45,61 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should render the control row inside the composer surface: $file" >&2
     exit 1
   }
-  if ! sed -n '/private struct ComposerControlRow: View/,/private struct ComposerOptionsBar: View/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
     printf '%s\n' "Native context-window indicator should stay visible on the bottom composer control row: $file" >&2
     exit 1
   fi
-  if sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
-    printf '%s\n' "Native context-window indicator should not be buried after all composer options: $file" >&2
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerModelMenu(model: model)'; then
+    printf '%s\n' "Native model picker should sit on the main composer control row: $file" >&2
     exit 1
   fi
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerRunModePicker(model: model)'; then
+    printf '%s\n' "Native run-mode picker should sit on the main composer control row: $file" >&2
+    exit 1
+  fi
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerEffortBudgetPicker(model: model)'; then
+    printf '%s\n' "Native effort/budget picker should sit on the main composer control row: $file" >&2
+    exit 1
+  fi
+  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerPermissionsPicker(model: model)'; then
+    printf '%s\n' "Native permissions picker should sit on the main composer control row: $file" >&2
+    exit 1
+  fi
+  if grep -q 'private struct ComposerOptionsBar: View\|ComposerOptionsBar(model: model)' "$file"; then
+    printf '%s\n' "Native model controls should not live in a second options row: $file" >&2
+    exit 1
+  fi
+  if grep -q 'Queue prompt\|tray.and.arrow.down' "$file"; then
+    printf '%s\n' "Native composer should not expose a separate Queue Prompt button: $file" >&2
+    exit 1
+  fi
+  python3 - "$file" <<'PY'
+import re
+import sys
+source = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(r"private struct ComposerControlRow: View \{(?P<body>.*?)\nprivate struct PromptTextEditor", source, re.S)
+if not match:
+    raise SystemExit("ComposerControlRow block missing")
+body = match.group("body")
+ordered = [
+    "FloatingIconButton(title: \"Attach files\"",
+    "ComposerModelMenu(model: model)",
+    "ComposerRunModePicker(model: model)",
+    "ComposerEffortBudgetPicker(model: model)",
+    "ComposerPermissionsPicker(model: model)",
+    "ComposerContextBadge(model: model)",
+    "title: model.isDictating ? \"Stop dictation\" : \"Dictate prompt\"",
+    "title: \"Send prompt\"",
+]
+positions = []
+for token in ordered:
+    pos = body.find(token)
+    if pos < 0:
+        raise SystemExit("Missing composer row item: " + token)
+    positions.append(pos)
+if positions != sorted(positions):
+    raise SystemExit("Composer row order should be attach, model controls, context ring, mic, send")
+PY
   if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.fixedSize(horizontal: true, vertical: true)'; then
     printf '%s\n' "Native context-window indicator should keep its label visible under compression: $file" >&2
     exit 1
@@ -85,20 +128,37 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer text area height changes should animate smoothly: $file" >&2
     exit 1
   }
-  if sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'ScrollView'; then
-    printf '%s\n' "Native composer options should not use a horizontal scrollbar: $file" >&2
-    exit 1
-  fi
-  if ! sed -n '/private struct ComposerOptionsBar: View/,/private struct ComposerContextBadge: View/p' "$file" | grep -q 'VStack(alignment: .leading, spacing: 4)'; then
-    printf '%s\n' "Native composer options should wrap into compact rows instead of forcing the composer wider than the detail pane: $file" >&2
-    exit 1
-  fi
   grep -q 'private struct PromptTextEditor: NSViewRepresentable' "$file" || {
     printf '%s\n' "Native composer should use the AppKit prompt editor so Return can send while Shift-Return inserts a newline: $file" >&2
     exit 1
   }
   grep -q 'event.keyCode == 36 || event.keyCode == 76' "$file" || {
     printf '%s\n' "Native composer should handle Return and keypad Enter in the prompt editor: $file" >&2
+    exit 1
+  }
+  grep -q 'onImmediateSend' "$file" || {
+    printf '%s\n' "Native composer should support Command/Control-Enter immediate steer: $file" >&2
+    exit 1
+  }
+  grep -q 'relevantModifiers == .command || relevantModifiers == .control' "$file" || {
+    printf '%s\n' "Native composer should route Command/Control-Enter to immediate steer: $file" >&2
+    exit 1
+  }
+  composer_row_block="$(sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file")"
+  if printf '%s\n' "$composer_row_block" | grep -Fq '.keyboardShortcut(.return, modifiers: [.command])' || printf '%s\n' "$composer_row_block" | grep -Fq '.keyboardShortcut(.return, modifiers: [.control])'; then
+    printf '%s\n' "Native composer should not bind Command/Control-Enter to the normal send button: $file" >&2
+    exit 1
+  fi
+  grep -q 'func submitPrompt() async' "$file" || {
+    printf '%s\n' "Native composer should have a normal submit path: $file" >&2
+    exit 1
+  }
+  grep -q 'func injectPromptImmediately() async' "$file" || {
+    printf '%s\n' "Native composer should have an immediate inject/steer path: $file" >&2
+    exit 1
+  }
+  grep -q 'activeSessionHasOngoingWork' "$file" || {
+    printf '%s\n' "Native normal submit should account for ongoing queue work: $file" >&2
     exit 1
   }
   grep -q 'Capsule()' "$file" || {
