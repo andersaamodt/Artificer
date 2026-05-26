@@ -110,6 +110,18 @@ PY
     printf '%s\n' "Native model picker should use the context-window ring as its leading icon: $file" >&2
     exit 1
   fi
+  if ! sed -n '/private struct ComposerModelLabel: View/,/private struct ComposerModelPopover: View/p' "$file" | grep -q 'Text(effortText)'; then
+    printf '%s\n' "Native model picker should render effort as a separate text run: $file" >&2
+    exit 1
+  fi
+  if ! sed -n '/private struct ComposerModelLabel: View/,/private struct ComposerModelPopover: View/p' "$file" | grep -q 'foregroundStyle(.secondary)'; then
+    printf '%s\n' "Native model picker should grey the effort label instead of using a slash separator: $file" >&2
+    exit 1
+  fi
+  if grep -q 'modelDisplayName(selectedModel)) /' "$file"; then
+    printf '%s\n' "Native model picker label should not use slash-separated model and effort text: $file" >&2
+    exit 1
+  fi
   grep -q 'activeContextWindowProgress' "$file" || {
     printf '%s\n' "Native context-window indicator should expose fill progress: $file" >&2
     exit 1

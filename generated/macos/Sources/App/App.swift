@@ -3692,16 +3692,16 @@ private struct ComposerModelMenu: View {
   @ObservedObject var model: ArtificerModel
   @State private var isPresented = false
 
-  private var labelText: String {
+  private var modelLabelText: String {
     let selectedModel = model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel
-    return "\(modelDisplayName(selectedModel)) / \(model.composerEffortLabel)"
+    return modelDisplayName(selectedModel)
   }
 
   var body: some View {
     Button {
       isPresented.toggle()
     } label: {
-      ComposerModelLabel(model: model, text: labelText)
+      ComposerModelLabel(model: model, modelText: modelLabelText, effortText: model.composerEffortLabel)
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
@@ -3717,14 +3717,19 @@ private struct ComposerModelMenu: View {
 
 private struct ComposerModelLabel: View {
   @ObservedObject var model: ArtificerModel
-  let text: String
+  let modelText: String
+  let effortText: String
   @State private var isHovering = false
 
   var body: some View {
     HStack(spacing: 5) {
       ComposerContextRing(model: model)
-      Text(text)
+      Text(modelText)
         .font(.system(size: 12))
+        .lineLimit(1)
+      Text(effortText)
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
         .lineLimit(1)
       Image(systemName: "chevron.down")
         .font(.system(size: 8, weight: .semibold))
