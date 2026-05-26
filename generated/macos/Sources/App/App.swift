@@ -3511,13 +3511,13 @@ private struct ComposerControlRow: View {
         model.chooseAttachments()
       }
 
-      ComposerModelMenu(model: model)
-      ComposerRunModePicker(model: model)
-      ComposerEffortBudgetPicker(model: model)
       ComposerPermissionsPicker(model: model)
+      ComposerEffortBudgetPicker(model: model)
+      ComposerRunModePicker(model: model)
 
       Spacer(minLength: 6)
 
+      ComposerModelMenu(model: model)
       ComposerContextBadge(model: model)
 
       FloatingIconButton(
@@ -3648,21 +3648,21 @@ private struct ComposerContextBadge: View {
   var body: some View {
     ZStack {
       Circle()
-        .stroke(Color.secondary.opacity(0.24), lineWidth: 2.2)
+        .stroke(Color.secondary.opacity(0.24), lineWidth: 1.8)
       if model.activeContextWindowKnown {
         Circle()
           .trim(from: 0, to: model.activeContextWindowProgress)
-          .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+          .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
           .rotationEffect(.degrees(-90))
       } else {
         Circle()
           .trim(from: 0, to: 0.72)
-          .stroke(Color.secondary.opacity(0.48), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [2.2, 3.0]))
+          .stroke(Color.secondary.opacity(0.48), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [1.8, 2.6]))
           .rotationEffect(.degrees(-90))
       }
     }
-    .frame(width: 18, height: 18)
-    .padding(.horizontal, 5)
+    .frame(width: 14, height: 14)
+    .padding(.horizontal, 4)
     .frame(height: 28)
     .fixedSize(horizontal: true, vertical: true)
     .contentShape(Capsule())
@@ -4087,7 +4087,7 @@ private struct ComposerPermissionsPicker: View {
     Button {
       isPresented.toggle()
     } label: {
-      ComposerOptionLabel(systemImage: "shield", text: composerOptionDisplayName(model.permissionMode))
+      ComposerOptionLabel(systemImage: "shield", text: permissionControlLabel(model.permissionMode))
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
@@ -4379,7 +4379,9 @@ private func composerOptionDisplayName(_ value: String) -> String {
   case "ask-some": return "Ask some"
   case "all": return "Ask none"
   case "none": return "None"
-  case "default": return "Default permissions"
+  case "default": return "Runtime default"
+  case "workspace-write": return "Project write"
+  case "read-only": return "Read only"
   case "ask": return "Ask"
   case "never": return "Never"
   default:
@@ -4387,6 +4389,13 @@ private func composerOptionDisplayName(_ value: String) -> String {
       .split(separator: "-")
       .map { part in part.prefix(1).uppercased() + String(part.dropFirst()) }
       .joined(separator: " ")
+  }
+}
+
+private func permissionControlLabel(_ value: String) -> String {
+  switch value {
+  case "default": return "Security"
+  default: return composerOptionDisplayName(value)
   }
 }
 
@@ -4466,11 +4475,15 @@ private func runModeDescription(_ value: String) -> String {
 private func permissionModeDescription(_ value: String) -> String {
   switch value {
   case "default":
-    return "Use the runtime default approval policy for this project."
+    return "Use the runtime default permission policy for this project."
+  case "workspace-write":
+    return "Allow the run to write inside the selected project."
+  case "read-only":
+    return "Keep the run in read-only mode."
   case "ask":
-    return "Ask before elevated or ambiguous actions."
+    return "Legacy approval mode: ask before elevated or ambiguous actions."
   case "never":
-    return "Run without permission prompts where the backend allows it."
+    return "Legacy approval mode: run without permission prompts where the backend allows it."
   default:
     return composerOptionDisplayName(value)
   }
@@ -6283,7 +6296,7 @@ private final class ArtificerModel: ObservableObject {
   let reasoningEfforts = ["low", "medium", "high", "extra-high"]
   let computeBudgets = ["auto", "quick", "standard", "long", "until-complete"]
   let commandExecModes = ["ask-some", "all", "none"]
-  let permissionModes = ["default", "ask", "never"]
+  let permissionModes = ["default", "workspace-write", "read-only"]
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
 
   var activeRunModeLabel: String {

@@ -140,6 +140,8 @@ require_text "$template" "PermissionsToggleRow(title: \"Web access\"" "native we
 require_text "$template" "PermissionsToggleRow(title: \"Reflexive knowledge\"" "native self-knowledge option in permissions menu"
 require_text "$template" "PermissionsToggleRow(title: \"Self-actuation\"" "native self-actuation option in permissions menu"
 require_text "$template" "PermissionsPickerSection(title: \"Command execution\"" "native command execution in permissions menu"
+require_text "$template" "permissionControlLabel" "native concise security control label"
+require_text "$template" "\"default\", \"workspace-write\", \"read-only\"" "native security picker default plus explicit overrides"
 require_text "$template" "ComposerModelPopover" "native described model popover"
 require_text "$template" "modelDescription(for: modelName)" "native model picker row descriptions"
 require_text "$template" "modelDisplayNameSegments" "native model picker title-cases model ids"
@@ -153,6 +155,11 @@ require_text "$template" "ComposerContextBadge" "native context window badge"
 require_text "$template" "activeContextWindowProgress" "native context ring progress"
 require_text "$template" "activeContextWindowEstimatedTokens" "native context ring fill estimate"
 require_text "$template" ".trim(from: 0, to: model.activeContextWindowProgress)" "native context ring fill stroke"
+require_text "$template" ".frame(width: 14, height: 14)" "native smaller context ring"
+if grep -q 'Default permissions' "$template"; then
+  printf '%s\n' "Native security picker should not expose the vague Default permissions label" >&2
+  exit 1
+fi
 if grep -q 'Adaptive budget' "$template"; then
   printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget" >&2
   exit 1
@@ -266,6 +273,8 @@ require_text "$generated" "PermissionsToggleRow(title: \"Network access\"" "rend
 require_text "$generated" "PermissionsToggleRow(title: \"Web access\"" "rendered web option in permissions menu"
 require_text "$generated" "PermissionsToggleRow(title: \"Reflexive knowledge\"" "rendered self-knowledge option in permissions menu"
 require_text "$generated" "PermissionsToggleRow(title: \"Self-actuation\"" "rendered self-actuation option in permissions menu"
+require_text "$generated" "permissionControlLabel" "rendered concise security control label"
+require_text "$generated" "\"default\", \"workspace-write\", \"read-only\"" "rendered security picker default plus explicit overrides"
 require_text "$generated" "ComposerModelPopover" "rendered described model popover"
 require_text "$generated" "modelDescription(for: modelName)" "rendered model picker row descriptions"
 require_text "$generated" "modelDisplayNameSegments" "rendered model picker title-cases model ids"
@@ -278,8 +287,13 @@ require_text "$generated" "title: \"Compute budget\"" "rendered compute budget s
 require_text "$generated" "activeContextWindowProgress" "rendered context ring progress"
 require_text "$generated" "activeContextWindowEstimatedTokens" "rendered context ring fill estimate"
 require_text "$generated" ".trim(from: 0, to: model.activeContextWindowProgress)" "rendered context ring fill stroke"
+require_text "$generated" ".frame(width: 14, height: 14)" "rendered smaller context ring"
 if grep -q 'Adaptive budget' "$generated"; then
   printf '%s\n' "Rendered native compute auto label should be Adaptive, not Adaptive budget" >&2
+  exit 1
+fi
+if grep -q 'Default permissions' "$generated"; then
+  printf '%s\n' "Rendered native security picker should not expose the vague Default permissions label" >&2
   exit 1
 fi
 if sed -n '/private func composerComputeBudgetDisplayName/,/private func reasoningEffortDescription/p' "$generated" | grep -q 'return "Instant"'; then

@@ -92,10 +92,10 @@ if not match:
 body = match.group("body")
 ordered = [
     "FloatingIconButton(title: \"Attach files\"",
-    "ComposerModelMenu(model: model)",
-    "ComposerRunModePicker(model: model)",
-    "ComposerEffortBudgetPicker(model: model)",
     "ComposerPermissionsPicker(model: model)",
+    "ComposerEffortBudgetPicker(model: model)",
+    "ComposerRunModePicker(model: model)",
+    "ComposerModelMenu(model: model)",
     "ComposerContextBadge(model: model)",
     "title: model.isDictating ? \"Stop dictation\" : \"Dictate prompt\"",
     "title: \"Send prompt\"",
@@ -107,8 +107,12 @@ for token in ordered:
         raise SystemExit("Missing composer row item: " + token)
     positions.append(pos)
 if positions != sorted(positions):
-    raise SystemExit("Composer row order should be attach, model controls, context ring, mic, send")
+    raise SystemExit("Composer row order should be attach, security, effort/budget, run mode, model, context ring, mic, send")
 PY
+  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
+    printf '%s\n' "Native context-window indicator should be a smaller compact ring: $file" >&2
+    exit 1
+  fi
   if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.fixedSize(horizontal: true, vertical: true)'; then
     printf '%s\n' "Native context-window indicator should keep its label visible under compression: $file" >&2
     exit 1
@@ -129,6 +133,18 @@ PY
     printf '%s\n' "Native context-window indicator should be the compact ring, not a text badge: $file" >&2
     exit 1
   fi
+  if grep -q 'Default permissions' "$file"; then
+    printf '%s\n' "Native security picker should not expose the vague Default permissions label: $file" >&2
+    exit 1
+  fi
+  grep -q 'permissionControlLabel' "$file" || {
+    printf '%s\n' "Native security picker should use a concise default control label: $file" >&2
+    exit 1
+  }
+  grep -q '"default", "workspace-write", "read-only"' "$file" || {
+    printf '%s\n' "Native security picker should keep default as backend policy and expose explicit write/read-only overrides: $file" >&2
+    exit 1
+  }
   grep -q 'private var editorHeight: CGFloat' "$file" || {
     printf '%s\n' "Native composer text area should grow instead of relying on a fixed scroller: $file" >&2
     exit 1
