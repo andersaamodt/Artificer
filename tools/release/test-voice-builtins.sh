@@ -448,6 +448,22 @@ grep -q 'voice_automation_sound_output' "$repo_root/templates/macos/App.swift.te
   exit 1
 }
 
+for visible_phrase in 'play it' 'pause it' 'skip tracks' 'show all windows' 'show app windows' 'show the desktop'; do
+  grep -q "$visible_phrase" "$repo_root/templates/macos/App.swift.template" || {
+    printf '%s\n' "native Voice Control tab should list built-in phrase: $visible_phrase" >&2
+    exit 1
+  }
+  grep -q "$visible_phrase" "$repo_root/generated/macos/Sources/App/App.swift" || {
+    printf '%s\n' "generated native Voice Control tab should list built-in phrase: $visible_phrase" >&2
+    exit 1
+  }
+done
+
+grep -q 'Media playback' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native Voice Control tab should include a media playback command row" >&2
+  exit 1
+}
+
 grep -q 'voice-audio-outputs' "$repo_root/scripts/artificer-native-backend.sh" || {
   printf '%s\n' "native backend should list voice acknowledgement audio outputs" >&2
   exit 1

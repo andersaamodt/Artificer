@@ -5209,7 +5209,7 @@ private struct VoiceControlPreferencesTab: View {
               Task { await model.setDesktopPref("voice_builtin_commands", enabled: nextValue) }
             }
           ))
-          Text("Artificer's local voice recognizer maps spoken commands to Mac actions: app switching, window controls, shortcuts, scrolling, numbered targets, pointer movement, and reading the current notification aloud.")
+          Text("Artificer's local voice recognizer maps spoken commands to Mac actions: app switching, media playback, window controls, shortcuts, scrolling, numbered targets, pointer movement, and reading the current notification aloud.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -5690,8 +5690,16 @@ private struct VoiceCommandListboxTable: View {
         id: "builtin-windows",
         kind: "Built-in",
         title: "Window controls",
-        phrases: ["close window", "minimize window", "zoom window", "next window"],
-        action: "Controls the frontmost app window.",
+        phrases: ["minimize window", "show all windows", "show app windows", "show the desktop"],
+        action: "Controls windows, Mission Control, App Expose, and Show Desktop.",
+        state: effectiveState(model.voiceBuiltinCommandsEnabled)
+      ),
+      VoiceCommandTableRowData(
+        id: "builtin-media",
+        kind: "Built-in",
+        title: "Media playback",
+        phrases: ["play it", "pause it", "skip tracks", "go to the previous track"],
+        action: "Sends system media keys for playback, tracks, volume, and mute.",
         state: effectiveState(model.voiceBuiltinCommandsEnabled)
       ),
       VoiceCommandTableRowData(
