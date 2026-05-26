@@ -298,8 +298,8 @@ grep -q 'voice-audio-outputs' "$repo_root/scripts/artificer-native-backend.sh" |
   exit 1
 }
 
-grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 12.0' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should rotate longer capture windows from a continuous mic session" >&2
+grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 6.0' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should keep command capture windows short for fast recovery" >&2
   exit 1
 }
 
@@ -318,8 +318,8 @@ grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -35.0' "$repo_root/temp
   exit 1
 }
 
-grep -q 'voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.25' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should require sustained speech before closing a capture window" >&2
+grep -q 'voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should confirm speech quickly enough for command recovery" >&2
   exit 1
 }
 
@@ -440,6 +440,11 @@ if lock_index == -1 or prune_index == -1:
     raise SystemExit("native voice listener should lock before pruning queued captures")
 if prune_index < lock_index:
     raise SystemExit("native voice listener must not prune captures while another transcription owns the lock")
+prune_match = re.search(r"nonisolated func pruneVoiceAutomationCaptureBacklog\(keeping keptURL: URL\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not prune_match:
+    raise SystemExit("native voice listener should define capture backlog pruning")
+if "timeIntervalSince" in prune_match.group("body"):
+    raise SystemExit("native voice listener should discard stale queued captures immediately after locking")
 PY
 
 grep -q 'app-hosted-heartbeat' "$repo_root/scripts/artificer-voice-automations.sh" || {

@@ -288,6 +288,11 @@ lock_index = body.find("acquireVoiceAutomationProcessingLock()")
 prune_index = body.find("pruneVoiceAutomationCaptureBacklog")
 if lock_index == -1 or prune_index == -1 or prune_index < lock_index:
     raise SystemExit("Native voice loop should not prune captures while another transcription owns the lock")
+prune_match = re.search(r"nonisolated func pruneVoiceAutomationCaptureBacklog\(keeping keptURL: URL\) \{(?P<body>.*?)\n  \}", source, re.S)
+if not prune_match:
+    raise SystemExit("Native voice loop should define capture backlog pruning")
+if "timeIntervalSince" in prune_match.group("body"):
+    raise SystemExit("Native voice loop should discard stale queued captures immediately after locking")
 PY
 
 grep -q 'native transcription failed:' "$template" || {

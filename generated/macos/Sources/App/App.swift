@@ -9,13 +9,13 @@ import UniformTypeIdentifiers
 
 private let fallbackProjectDir = "/Users/andersaamodt/git/artificer"
 private let appDisplayName = "Artificer"
-private let voiceAutomationCaptureSeconds: TimeInterval = 12.0
+private let voiceAutomationCaptureSeconds: TimeInterval = 6.0
 private let voiceAutomationLoopPauseNanoseconds: UInt64 = 80_000_000
 private let voiceAutomationMeterPollNanoseconds: UInt64 = 50_000_000
 private let voiceAutomationSpeechThresholdDecibels: Float = -35.0
-private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.25
-private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.75
-private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 1.0
+private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18
+private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
+private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.65
 private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
 private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 90
 
@@ -8226,15 +8226,11 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func pruneVoiceAutomationCaptureBacklog(keeping keptURL: URL) {
-    let now = Date()
     for url in voiceAutomationCaptureURLs() {
       if url == keptURL {
         continue
       }
-      let modifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-      if now.timeIntervalSince(modifiedAt) > 10 {
-        try? FileManager.default.removeItem(at: url)
-      }
+      try? FileManager.default.removeItem(at: url)
     }
   }
 
