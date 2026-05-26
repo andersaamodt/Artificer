@@ -3955,14 +3955,6 @@ private struct ComposerEffortBudgetPopover: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("Effort and budget")
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-
-      Divider()
-
       VStack(alignment: .leading, spacing: 10) {
         ComposerChoiceSection(
           title: "Reasoning effort",
@@ -4362,7 +4354,7 @@ private func composerOptionDisplayName(_ value: String) -> String {
 private func composerComputeBudgetDisplayName(_ value: String) -> String {
   switch value {
   case "auto": return "Adaptive"
-  case "quick": return "Instant"
+  case "quick": return "Quick"
   case "standard": return "Standard"
   case "long": return "Long-term"
   case "until-complete": return "Until Complete"

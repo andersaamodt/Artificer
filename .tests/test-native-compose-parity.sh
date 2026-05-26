@@ -225,6 +225,14 @@ PY
     printf '%s\n' "Native compute auto label should stay brief and differ from Auto/Thinking run mode: $file" >&2
     exit 1
   }
+  grep -q 'case "quick": return "Quick"' "$file" || {
+    printf '%s\n' "Native compute quick label should differ from Instant run mode: $file" >&2
+    exit 1
+  }
+  if sed -n '/private func composerComputeBudgetDisplayName/,/private func reasoningEffortDescription/p' "$file" | grep -q 'return "Instant"'; then
+    printf '%s\n' "Native compute budget labels should not use Instant from the run-mode menu: $file" >&2
+    exit 1
+  fi
   if grep -q 'Adaptive budget' "$file"; then
     printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget: $file" >&2
     exit 1
@@ -241,6 +249,10 @@ PY
     printf '%s\n' "Native combined effort/budget picker should use a two-section popover: $file" >&2
     exit 1
   }
+  if sed -n '/private struct ComposerEffortBudgetPopover: View/,/private struct ComposerChoiceSection: View/p' "$file" | grep -q 'Effort and budget'; then
+    printf '%s\n' "Native combined effort/budget picker should not repeat an Effort and budget heading: $file" >&2
+    exit 1
+  fi
   grep -q 'title: "Reasoning effort"' "$file" || {
     printf '%s\n' "Native combined effort/budget picker should have a reasoning effort section: $file" >&2
     exit 1
