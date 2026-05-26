@@ -50,6 +50,7 @@ require_text "$template" "startupSidebarReady" "native startup sidebar hydration
 require_text "$template" "hydrateStartupSidebar" "native startup sidebar hydration"
 require_text "$template" "await loadProjects()" "native startup loads projects before reveal"
 require_text "$template" "NSApplication.shared.applicationIconImage" "native runtime app icon"
+require_text "$template" ".frame(width: 112, height: 112)" "native splash app icon size"
 require_text "$template" "private let sidebarColumnWidth: CGFloat = 280" "native sidebar explicit desktop width"
 require_text "$template" "HStack(spacing: 0)" "native root split-pane stack"
 require_text "$template" ".fixedSize(horizontal: true, vertical: false)" "native sidebar resists horizontal compression"
@@ -65,6 +66,10 @@ if grep -q 'private struct StatusBar: View\|StatusBar(model: model)' "$template"
 fi
 if grep -q 'Text("Installed models:' "$template"; then
   printf '%s\n' "Native sidebar footer should not stack installed model status text" >&2
+  exit 1
+fi
+if sed -n '/private struct StartupSplashView: View/,/private struct ProjectPathToolbarItem: View/p' "$template" | grep -q 'ProgressView'; then
+  printf '%s\n' "Native startup splash should be icon-only without a spinner" >&2
   exit 1
 fi
 if grep -q 'FloatingIconButton(title: "Refresh", systemImage: "arrow.clockwise".*ToolbarItemGroup' "$template"; then
@@ -206,6 +211,7 @@ require_text "$generated" "StartupSplashView(model: model)" "rendered startup sp
 require_text "$generated" "startupSidebarReady" "rendered startup sidebar hydration gate"
 require_text "$generated" "hydrateStartupSidebar" "rendered startup sidebar hydration"
 require_text "$generated" "NSApplication.shared.applicationIconImage" "rendered runtime app icon"
+require_text "$generated" ".frame(width: 112, height: 112)" "rendered splash app icon size"
 require_text "$generated" "private let sidebarColumnWidth: CGFloat = 280" "rendered sidebar explicit desktop width"
 require_text "$generated" "HStack(spacing: 0)" "rendered root split-pane stack"
 require_text "$generated" ".fixedSize(horizontal: true, vertical: false)" "rendered sidebar resists horizontal compression"
@@ -221,6 +227,10 @@ if grep -q 'private struct StatusBar: View\|StatusBar(model: model)' "$generated
 fi
 if grep -q 'Text("Installed models:' "$generated"; then
   printf '%s\n' "Rendered native sidebar footer should not stack installed model status text" >&2
+  exit 1
+fi
+if sed -n '/private struct StartupSplashView: View/,/private struct ProjectPathToolbarItem: View/p' "$generated" | grep -q 'ProgressView'; then
+  printf '%s\n' "Rendered startup splash should be icon-only without a spinner" >&2
   exit 1
 fi
 if grep -q 'FloatingIconButton(title: "Refresh", systemImage: "arrow.clockwise".*ToolbarItemGroup' "$generated"; then

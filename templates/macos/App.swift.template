@@ -637,18 +637,12 @@ private struct StartupSplashView: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    VStack(spacing: 16) {
-      Image(nsImage: NSApplication.shared.applicationIconImage)
-        .resizable()
-        .scaledToFit()
-        .frame(width: 72, height: 72)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-      ProgressView()
-        .controlSize(.small)
-    }
+    Image(nsImage: NSApplication.shared.applicationIconImage)
+      .resizable()
+      .scaledToFit()
+      .frame(width: 112, height: 112)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Color(nsColor: .windowBackgroundColor))
-    .tint(model.themeAccentColor)
   }
 }
 
