@@ -3635,18 +3635,13 @@ private struct ComposerOptionsBar: View {
         ComposerModelMenu(model: model)
         ComposerRunModePicker(model: model)
         ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
-        ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets)
+        ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets, displayName: composerComputeBudgetDisplayName)
       }
       .fixedSize(horizontal: true, vertical: true)
 
       HStack(spacing: 7) {
-        ComposerOptionMenu(systemImage: "terminal", title: "Command execution", selection: $model.commandExecMode, values: model.commandExecModes)
-        ComposerOptionMenu(systemImage: "shield", title: "Permission mode", selection: $model.permissionMode, values: model.permissionModes)
-        ComposerToggleIconButton(title: "Network access", systemImage: "network", isOn: $model.networkAccessEnabled)
-        ComposerToggleIconButton(title: "Web access", systemImage: "globe", isOn: $model.webAccessEnabled)
+        ComposerPermissionsPicker(model: model)
         ComposerToggleIconButton(title: "Programmer review", systemImage: "checkmark.seal", isOn: $model.programmerReview)
-        ComposerToggleIconButton(title: "Reflexive knowledge", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
-        ComposerToggleIconButton(title: "Self-actuation", systemImage: "wand.and.stars", isOn: $model.selfActuation)
       }
       .fixedSize(horizontal: true, vertical: true)
     }
@@ -3683,34 +3678,118 @@ private struct ComposerContextBadge: View {
 
 private struct ComposerModelMenu: View {
   @ObservedObject var model: ArtificerModel
+  @State private var isPresented = false
 
   var body: some View {
-    Menu {
-      if model.installedModels.isEmpty {
-        Button("Refresh models") {
+    Button {
+      isPresented.toggle()
+    } label: {
+      ComposerOptionLabel(systemImage: "cpu", text: modelDisplayName(model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel))
+    }
+    .buttonStyle(.plain)
+    .fixedSize(horizontal: true, vertical: true)
+    .help(model.activeComposerModelDescription)
+    .disabled(model.selectedSessionID == nil || model.isBusy)
+    .popover(isPresented: $isPresented, arrowEdge: .top) {
+      ComposerModelPopover(model: model) {
+        isPresented = false
+      }
+    }
+  }
+}
+
+private struct ComposerModelPopover: View {
+  @ObservedObject var model: ArtificerModel
+  let dismiss: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 8) {
+        Text("Model")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        Spacer()
+        FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
           Task { await model.loadModelData() }
         }
-      } else {
-        ForEach(model.installedModels, id: \.self) { modelName in
-          Button {
-            Task { await model.setSelectedSessionModel(modelName) }
-          } label: {
-            HStack {
-              Text(modelDisplayName(modelName))
-              if modelName == model.activeComposerModel {
-                Image(systemName: "checkmark")
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 9)
+
+      Divider()
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 2) {
+          if model.installedModels.isEmpty {
+            Text("No installed models found.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .padding(10)
+          } else {
+            ForEach(model.installedModels, id: \.self) { modelName in
+              ComposerModelRow(
+                name: modelName,
+                description: model.modelDescription(for: modelName),
+                isSelected: modelName == model.activeComposerModel
+              ) {
+                Task { await model.setSelectedSessionModel(modelName) }
+                dismiss()
               }
             }
           }
         }
+        .padding(6)
       }
-    } label: {
-      ComposerOptionLabel(systemImage: "cpu", text: modelDisplayName(model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel))
+      .frame(maxHeight: 420)
     }
-    .menuStyle(.borderlessButton)
-    .fixedSize(horizontal: true, vertical: true)
-    .help("Select model")
-    .disabled(model.selectedSessionID == nil || model.isBusy)
+    .frame(width: 344)
+    .task {
+      if model.modelCatalog.isEmpty {
+        await model.loadModelCatalog()
+      }
+    }
+  }
+}
+
+private struct ComposerModelRow: View {
+  let name: String
+  let description: String
+  let isSelected: Bool
+  let action: () -> Void
+  @State private var isHovering = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: "checkmark")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(Color.accentColor)
+          .opacity(isSelected ? 1 : 0)
+          .frame(width: 14, height: 18)
+
+        VStack(alignment: .leading, spacing: 3) {
+          Text(modelDisplayName(name))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+          Text(description)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 7)
+      .contentShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+    .background((isHovering || isSelected) ? Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.95 : 0.72) : Color.clear)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .onHover { isHovering = $0 }
+    .accessibilityLabel(Text(name))
+    .accessibilityValue(Text(description))
   }
 }
 
@@ -3852,6 +3931,15 @@ private struct ComposerOptionMenu: View {
   let title: String
   @Binding var selection: String
   let values: [String]
+  let displayName: (String) -> String
+
+  init(systemImage: String, title: String, selection: Binding<String>, values: [String], displayName: @escaping (String) -> String = composerOptionDisplayName) {
+    self.systemImage = systemImage
+    self.title = title
+    self._selection = selection
+    self.values = values
+    self.displayName = displayName
+  }
 
   var body: some View {
     Menu {
@@ -3860,7 +3948,7 @@ private struct ComposerOptionMenu: View {
           selection = value
         } label: {
           HStack {
-            Text(composerOptionDisplayName(value))
+            Text(displayName(value))
             if selection == value {
               Image(systemName: "checkmark")
             }
@@ -3868,11 +3956,154 @@ private struct ComposerOptionMenu: View {
         }
       }
     } label: {
-      ComposerOptionLabel(systemImage: systemImage, text: composerOptionDisplayName(selection))
+      ComposerOptionLabel(systemImage: systemImage, text: displayName(selection))
     }
     .menuStyle(.borderlessButton)
     .fixedSize(horizontal: true, vertical: true)
     .help(title)
+  }
+}
+
+private struct ComposerPermissionsPicker: View {
+  @ObservedObject var model: ArtificerModel
+  @State private var isPresented = false
+
+  var body: some View {
+    Button {
+      isPresented.toggle()
+    } label: {
+      ComposerOptionLabel(systemImage: "shield", text: composerOptionDisplayName(model.permissionMode))
+    }
+    .buttonStyle(.plain)
+    .fixedSize(horizontal: true, vertical: true)
+    .help(model.permissionsSummary)
+    .popover(isPresented: $isPresented, arrowEdge: .top) {
+      ComposerPermissionsPopover(model: model)
+    }
+  }
+}
+
+private struct ComposerPermissionsPopover: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Permissions")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+
+      Divider()
+
+      ScrollView {
+        VStack(alignment: .leading, spacing: 10) {
+          PermissionsPickerSection(title: "Permission mode", values: model.permissionModes, selection: $model.permissionMode, description: permissionModeDescription)
+          PermissionsPickerSection(title: "Command execution", values: model.commandExecModes, selection: $model.commandExecMode, description: commandExecDescription)
+
+          Divider()
+            .padding(.vertical, 2)
+
+          PermissionsToggleRow(title: "Network access", detail: "Allow outbound network access during the run.", systemImage: "network", isOn: $model.networkAccessEnabled)
+          PermissionsToggleRow(title: "Web access", detail: "Allow web research and browser-backed retrieval when network access is on.", systemImage: "globe", isOn: $model.webAccessEnabled)
+          PermissionsToggleRow(title: "Reflexive knowledge", detail: "Allow Artificer to reason about and explain its own architecture.", systemImage: "brain.head.profile", isOn: $model.reflexiveKnowledge)
+          PermissionsToggleRow(title: "Self-actuation", detail: "Allow mediated in-app creation of projects, threads, and automations.", systemImage: "wand.and.stars", isOn: $model.selfActuation)
+        }
+        .padding(10)
+      }
+      .frame(maxHeight: 480)
+    }
+    .frame(width: 352)
+  }
+}
+
+private struct PermissionsPickerSection: View {
+  let title: String
+  let values: [String]
+  @Binding var selection: String
+  let description: (String) -> String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      ForEach(values, id: \.self) { value in
+        PermissionsChoiceRow(
+          title: composerOptionDisplayName(value),
+          detail: description(value),
+          isSelected: selection == value
+        ) {
+          selection = value
+        }
+      }
+    }
+  }
+}
+
+private struct PermissionsChoiceRow: View {
+  let title: String
+  let detail: String
+  let isSelected: Bool
+  let action: () -> Void
+  @State private var isHovering = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: "checkmark")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(Color.accentColor)
+          .opacity(isSelected ? 1 : 0)
+          .frame(width: 14, height: 18)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary)
+          Text(detail)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6)
+      .contentShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+    .background((isHovering || isSelected) ? Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.95 : 0.72) : Color.clear)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .onHover { isHovering = $0 }
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(Text(detail))
+  }
+}
+
+private struct PermissionsToggleRow: View {
+  let title: String
+  let detail: String
+  let systemImage: String
+  @Binding var isOn: Bool
+
+  var body: some View {
+    Toggle(isOn: $isOn) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: systemImage)
+          .font(.system(size: 13, weight: .semibold))
+          .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+          .frame(width: 18, height: 18)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title)
+            .font(.system(size: 13, weight: .semibold))
+          Text(detail)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    }
+    .toggleStyle(.switch)
   }
 }
 
@@ -4005,6 +4236,18 @@ private func composerOptionDisplayName(_ value: String) -> String {
   }
 }
 
+private func composerComputeBudgetDisplayName(_ value: String) -> String {
+  switch value {
+  case "auto": return "Adaptive budget"
+  case "quick": return "Instant"
+  case "standard": return "Standard"
+  case "long": return "Long-term"
+  case "until-complete": return "Until Complete"
+  default:
+    return composerOptionDisplayName(value)
+  }
+}
+
 private func runModeDescription(_ value: String) -> String {
   switch value {
   case "instant":
@@ -4029,6 +4272,32 @@ private func runModeDescription(_ value: String) -> String {
     return "Hands-on GUI testing mode that drives browser automation, detects UX flow defects, and verifies fixes with reruns. Inline tag: /gui-testing."
   case "assistant":
     return "Global LLM team mode with long-loop initiative within safety and approval constraints. Inline tag: /assistant or /team."
+  default:
+    return composerOptionDisplayName(value)
+  }
+}
+
+private func permissionModeDescription(_ value: String) -> String {
+  switch value {
+  case "default":
+    return "Use the runtime default approval policy for this project."
+  case "ask":
+    return "Ask before elevated or ambiguous actions."
+  case "never":
+    return "Run without permission prompts where the backend allows it."
+  default:
+    return composerOptionDisplayName(value)
+  }
+}
+
+private func commandExecDescription(_ value: String) -> String {
+  switch value {
+  case "ask-some":
+    return "Ask for commands that do not match remembered allow rules."
+  case "all":
+    return "Allow command execution without per-command prompts."
+  case "none":
+    return "Do not execute shell commands for this run."
   default:
     return composerOptionDisplayName(value)
   }
@@ -5846,6 +6115,24 @@ private final class ArtificerModel: ObservableObject {
     return runModeDescription(runMode)
   }
 
+  var activeComposerModelDescription: String {
+    let active = activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !active.isEmpty else { return "Select model" }
+    return modelDescription(for: active)
+  }
+
+  var permissionsSummary: String {
+    let permission = composerOptionDisplayName(permissionMode)
+    let command = composerOptionDisplayName(commandExecMode)
+    var enabled: [String] = []
+    if networkAccessEnabled { enabled.append("network") }
+    if webAccessEnabled { enabled.append("web") }
+    if reflexiveKnowledge { enabled.append("self-knowledge") }
+    if selfActuation { enabled.append("self-actuation") }
+    let enabledText = enabled.isEmpty ? "no extra access" : enabled.joined(separator: ", ")
+    return "\(permission), commands \(command.lowercased()), \(enabledText)"
+  }
+
   var installableCatalogEntries: [ModelCatalogEntry] {
     modelCatalog.filter { entry in
       !installedModels.contains(entry.name)
@@ -7109,6 +7396,34 @@ private final class ArtificerModel: ObservableObject {
 
   func catalogEntry(named modelName: String) -> ModelCatalogEntry? {
     modelCatalog.first { $0.name == modelName }
+  }
+
+  func modelDescription(for modelName: String) -> String {
+    let trimmed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return "No model selected." }
+    if let entry = catalogEntry(named: trimmed), !entry.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      var parts = [entry.description]
+      if !entry.contextK.isEmpty {
+        parts.append("\(entry.contextK)k context")
+      }
+      if !entry.sizeLabel.isEmpty {
+        parts.append(entry.sizeLabel)
+      }
+      return parts.joined(separator: " · ")
+    }
+    if let entry = catalogEntry(named: trimmed) {
+      var parts: [String] = []
+      if !entry.contextK.isEmpty {
+        parts.append("\(entry.contextK)k context")
+      }
+      if !entry.sizeLabel.isEmpty {
+        parts.append(entry.sizeLabel)
+      }
+      if !parts.isEmpty {
+        return parts.joined(separator: " · ")
+      }
+    }
+    return "Installed local model."
   }
 
   func isInstallingModel(_ modelName: String) -> Bool {

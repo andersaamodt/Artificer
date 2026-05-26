@@ -93,6 +93,14 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should expose model selection below the prompt: $file" >&2
     exit 1
   }
+  grep -q 'private struct ComposerModelPopover: View' "$file" || {
+    printf '%s\n' "Native model picker should use a descriptive popover: $file" >&2
+    exit 1
+  }
+  grep -q 'modelDescription(for: modelName)' "$file" || {
+    printf '%s\n' "Native model picker should show a description for each model: $file" >&2
+    exit 1
+  }
   grep -q 'private struct ComposerRunModePopover: View' "$file" || {
     printf '%s\n' "Native run-mode picker should use the descriptive hosted-style popover: $file" >&2
     exit 1
@@ -125,8 +133,24 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native compute menu should match hosted Artificer budgets: $file" >&2
     exit 1
   }
+  grep -q 'composerComputeBudgetDisplayName' "$file" || {
+    printf '%s\n' "Native compute menu should not reuse run-mode labels for budget choices: $file" >&2
+    exit 1
+  }
+  grep -q 'case "auto": return "Adaptive budget"' "$file" || {
+    printf '%s\n' "Native compute auto label should differ from Auto/Thinking run mode: $file" >&2
+    exit 1
+  }
   grep -q '"low", "medium", "high", "extra-high"' "$file" || {
     printf '%s\n' "Native reasoning menu should match hosted Artificer reasoning depths: $file" >&2
+    exit 1
+  }
+  grep -q 'ComposerPermissionsPicker(model: model)' "$file" || {
+    printf '%s\n' "Native permissions menu should contain command and access controls: $file" >&2
+    exit 1
+  }
+  grep -q 'PermissionsToggleRow(title: "Self-actuation"' "$file" || {
+    printf '%s\n' "Native permissions menu should include self-actuation: $file" >&2
     exit 1
   }
   grep -q 'ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth"' "$file" || {
