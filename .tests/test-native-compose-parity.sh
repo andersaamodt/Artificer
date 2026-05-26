@@ -57,10 +57,6 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native run-mode picker should sit on the main composer control row: $file" >&2
     exit 1
   fi
-  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerEffortBudgetPicker(model: model)'; then
-    printf '%s\n' "Native effort/budget picker should sit on the main composer control row: $file" >&2
-    exit 1
-  fi
   if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerPermissionsPicker(model: model)'; then
     printf '%s\n' "Native permissions picker should sit on the main composer control row: $file" >&2
     exit 1
@@ -93,7 +89,6 @@ body = match.group("body")
 ordered = [
     "FloatingIconButton(title: \"Attach files\"",
     "ComposerPermissionsPicker(model: model)",
-    "ComposerEffortBudgetPicker(model: model)",
     "ComposerRunModePicker(model: model)",
     "ComposerModelMenu(model: model)",
     "ComposerContextBadge(model: model)",
@@ -107,7 +102,7 @@ for token in ordered:
         raise SystemExit("Missing composer row item: " + token)
     positions.append(pos)
 if positions != sorted(positions):
-    raise SystemExit("Composer row order should be attach, security, effort/budget, run mode, model, context ring, mic, send")
+    raise SystemExit("Composer row order should be attach, security, run mode, model/effort, context ring, mic, send")
 PY
   if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
     printf '%s\n' "Native context-window indicator should be a smaller compact ring: $file" >&2
@@ -197,8 +192,8 @@ PY
     printf '%s\n' "Native model picker should use a descriptive popover: $file" >&2
     exit 1
   }
-  grep -q 'modelDescription(for: modelName)' "$file" || {
-    printf '%s\n' "Native model picker should show a description for each model: $file" >&2
+  grep -q 'activeComposerModelDescription' "$file" || {
+    printf '%s\n' "Native model picker should expose the selected model description in help text: $file" >&2
     exit 1
   }
   grep -q 'modelDisplayNameSegments' "$file" || {
@@ -257,7 +252,7 @@ PY
     printf '%s\n' "Native compute quick label should differ from Instant run mode: $file" >&2
     exit 1
   }
-  if sed -n '/private func composerComputeBudgetDisplayName/,/private func reasoningEffortDescription/p' "$file" | grep -q 'return "Instant"'; then
+  if sed -n '/private func composerComputeBudgetDisplayName/,/private func composerEffortDisplayName/p' "$file" | grep -q 'return "Instant"'; then
     printf '%s\n' "Native compute budget labels should not use Instant from the run-mode menu: $file" >&2
     exit 1
   fi
@@ -265,28 +260,28 @@ PY
     printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget: $file" >&2
     exit 1
   fi
-  grep -q '"low", "medium", "high", "extra-high"' "$file" || {
-    printf '%s\n' "Native reasoning menu should match hosted Artificer reasoning depths: $file" >&2
+  grep -q '"auto", "low", "medium", "high", "extra-high"' "$file" || {
+    printf '%s\n' "Native reasoning menu should include Auto plus concrete reasoning depths: $file" >&2
     exit 1
   }
-  grep -q 'ComposerEffortBudgetPicker(model: model)' "$file" || {
-    printf '%s\n' "Native reasoning and compute controls should be combined into one picker: $file" >&2
-    exit 1
-  }
-  grep -q 'private struct ComposerEffortBudgetPopover: View' "$file" || {
-    printf '%s\n' "Native combined effort/budget picker should use a two-section popover: $file" >&2
-    exit 1
-  }
-  if sed -n '/private struct ComposerEffortBudgetPopover: View/,/private struct ComposerChoiceSection: View/p' "$file" | grep -q 'Effort and budget'; then
-    printf '%s\n' "Native combined effort/budget picker should not repeat an Effort and budget heading: $file" >&2
+  if grep -q 'ComposerEffortBudgetPicker(model: model)' "$file"; then
+    printf '%s\n' "Native reasoning should be merged into the model picker, not a separate effort picker: $file" >&2
     exit 1
   fi
-  grep -q 'title: "Reasoning effort"' "$file" || {
-    printf '%s\n' "Native combined effort/budget picker should have a reasoning effort section: $file" >&2
+  grep -q 'private struct ComposerModelPopover: View' "$file" || {
+    printf '%s\n' "Native model picker should own effort and model selection: $file" >&2
     exit 1
   }
-  grep -q 'title: "Compute budget"' "$file" || {
-    printf '%s\n' "Native combined effort/budget picker should have a compute budget section: $file" >&2
+  if sed -n '/private struct ComposerModelPopover: View/,/private struct ComposerChoiceSection: View/p' "$file" | grep -q 'Effort and budget'; then
+    printf '%s\n' "Native model picker should not repeat an Effort and budget heading: $file" >&2
+    exit 1
+  fi
+  grep -q 'title: "Effort"' "$file" || {
+    printf '%s\n' "Native model picker should expose the simplified effort section: $file" >&2
+    exit 1
+  }
+  grep -q 'Toggle("Until complete", isOn: $model.untilComplete)' "$file" || {
+    printf '%s\n' "Native model picker should expose Until complete separately from effort: $file" >&2
     exit 1
   }
   if grep -q 'ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth"' "$file"; then
@@ -305,8 +300,8 @@ PY
     printf '%s\n' "Native permissions menu should include self-actuation: $file" >&2
     exit 1
   }
-  grep -q 'reasoningEffortDescription' "$file" || {
-    printf '%s\n' "Native combined effort/budget picker should describe reasoning choices: $file" >&2
+  grep -q 'effortPresetDescription' "$file" || {
+    printf '%s\n' "Native model picker should describe effort choices: $file" >&2
     exit 1
   }
   grep -q 'reasoningEffort' "$file" || {
@@ -343,8 +338,64 @@ grep -q -- '--reasoning-effort "$reasoning_effort"' "$backend" || {
   exit 1
 }
 
+grep -q 'normalize_native_reasoning_effort' "$backend" || {
+  printf '%s\n' "Native backend should normalize Auto reasoning effort before runtime enqueue" >&2
+  exit 1
+}
+
+grep -q 'auto_native_reasoning_effort_for_query' "$backend" || {
+  printf '%s\n' "Native backend should select a concrete reasoning effort for Auto prompts" >&2
+  exit 1
+}
+
 grep -q -- '--reasoning-effort <low|medium|high|extra-high>' "$runtime_client" || {
   printf '%s\n' "Runtime client should document reasoning effort" >&2
+  exit 1
+}
+
+tmp_core=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-auto-reasoning.XXXXXX")
+cleanup_auto_reasoning_tmp() {
+  rm -rf "$tmp_core"
+}
+trap cleanup_auto_reasoning_tmp EXIT INT TERM
+mkdir -p "$tmp_core/hosted-web/scripts" "$tmp_core/hosted-web/cgi"
+cat > "$tmp_core/hosted-web/scripts/artificer-runtime-client" <<'SH'
+#!/bin/sh
+while [ "$#" -gt 0 ]; do
+  printf '%s\n' "$1"
+  shift
+done
+SH
+cat > "$tmp_core/hosted-web/cgi/artificer-api" <<'SH'
+#!/bin/sh
+printf 'Content-Type: application/json\r\n\r\n{"success":true}\n'
+SH
+chmod +x "$tmp_core/hosted-web/scripts/artificer-runtime-client" "$tmp_core/hosted-web/cgi/artificer-api"
+
+native_backend_reasoning_for() {
+  prompt=$1
+  run_mode=$2
+  compute_budget=$3
+  attachments=$4
+  effort=$5
+  ARTIFICER_CORE_ROOT="$tmp_core" "$backend" session-message workspace conversation "$prompt" "$run_mode" "$compute_budget" ask-some default 1 2 0 0 "$attachments" "$effort" |
+    awk 'previous == "--reasoning-effort" { print; exit } { previous = $0 }'
+}
+
+[ "$(native_backend_reasoning_for "thanks" chat auto "" auto)" = "low" ] || {
+  printf '%s\n' "Native Auto reasoning should choose low for lightweight chat" >&2
+  exit 1
+}
+[ "$(native_backend_reasoning_for "fix the failing CI and verify the regression" programming auto "" auto)" = "high" ] || {
+  printf '%s\n' "Native Auto reasoning should choose high for programming/debugging work" >&2
+  exit 1
+}
+[ "$(native_backend_reasoning_for "run a security audit for auth bypasses" auto auto "" auto)" = "extra-high" ] || {
+  printf '%s\n' "Native Auto reasoning should choose extra-high for security audit work" >&2
+  exit 1
+}
+[ "$(native_backend_reasoning_for "ordinary question" auto auto "" medium)" = "medium" ] || {
+  printf '%s\n' "Native explicit reasoning effort should bypass Auto selection" >&2
   exit 1
 }
 

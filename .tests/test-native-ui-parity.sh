@@ -147,14 +147,14 @@ require_text "$template" "PermissionsPickerSection(title: \"Command execution\""
 require_text "$template" "permissionControlLabel" "native concise security control label"
 require_text "$template" "\"default\", \"workspace-write\", \"read-only\"" "native security picker default plus explicit overrides"
 require_text "$template" "ComposerModelPopover" "native described model popover"
-require_text "$template" "modelDescription(for: modelName)" "native model picker row descriptions"
+require_text "$template" "activeComposerModelDescription" "native model picker help description"
 require_text "$template" "modelDisplayNameSegments" "native model picker title-cases model ids"
 require_text "$template" "modelDisplayVersion" "native model picker preserves model version tags"
 require_text "$template" "composerComputeBudgetDisplayName" "native distinct compute budget labels"
 require_text "$template" "case \"quick\": return \"Quick\"" "native compute quick label distinct from instant run mode"
-require_text "$template" "ComposerEffortBudgetPicker(model: model)" "native combined effort and budget picker"
-require_text "$template" "title: \"Reasoning effort\"" "native reasoning effort section"
-require_text "$template" "title: \"Compute budget\"" "native compute budget section"
+require_text "$template" "ComposerModelPopover" "native model picker with effort controls"
+require_text "$template" "title: \"Effort\"" "native simplified effort section"
+require_text "$template" 'Toggle("Until complete", isOn: $model.untilComplete)' "native until-complete effort checkbox"
 require_text "$template" "ComposerContextBadge" "native context window badge"
 require_text "$template" "activeContextWindowProgress" "native context ring progress"
 require_text "$template" "activeContextWindowEstimatedTokens" "native context ring fill estimate"
@@ -168,12 +168,12 @@ if grep -q 'Adaptive budget' "$template"; then
   printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget" >&2
   exit 1
 fi
-if sed -n '/private func composerComputeBudgetDisplayName/,/private func reasoningEffortDescription/p' "$template" | grep -q 'return "Instant"'; then
+if sed -n '/private func composerComputeBudgetDisplayName/,/private func composerEffortDisplayName/p' "$template" | grep -q 'return "Instant"'; then
   printf '%s\n' "Native compute budget labels should not use Instant from the run-mode menu" >&2
   exit 1
 fi
-if sed -n '/private struct ComposerEffortBudgetPopover: View/,/private struct ComposerChoiceSection: View/p' "$template" | grep -q 'Effort and budget'; then
-  printf '%s\n' "Native combined effort/budget picker should not repeat an Effort and budget heading" >&2
+if sed -n '/private struct ComposerModelPopover: View/,/private struct ComposerChoiceSection: View/p' "$template" | grep -q 'Effort and budget'; then
+  printf '%s\n' "Native model picker should not repeat an Effort and budget heading" >&2
   exit 1
 fi
 if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$template" | grep -q 'Text(model.activeContextWindowLabel)'; then
@@ -283,14 +283,14 @@ require_text "$generated" "PermissionsToggleRow(title: \"Self-actuation\"" "rend
 require_text "$generated" "permissionControlLabel" "rendered concise security control label"
 require_text "$generated" "\"default\", \"workspace-write\", \"read-only\"" "rendered security picker default plus explicit overrides"
 require_text "$generated" "ComposerModelPopover" "rendered described model popover"
-require_text "$generated" "modelDescription(for: modelName)" "rendered model picker row descriptions"
+require_text "$generated" "activeComposerModelDescription" "rendered model picker help description"
 require_text "$generated" "modelDisplayNameSegments" "rendered model picker title-cases model ids"
 require_text "$generated" "modelDisplayVersion" "rendered model picker preserves model version tags"
 require_text "$generated" "composerComputeBudgetDisplayName" "rendered distinct compute budget labels"
 require_text "$generated" "case \"quick\": return \"Quick\"" "rendered compute quick label distinct from instant run mode"
-require_text "$generated" "ComposerEffortBudgetPicker(model: model)" "rendered combined effort and budget picker"
-require_text "$generated" "title: \"Reasoning effort\"" "rendered reasoning effort section"
-require_text "$generated" "title: \"Compute budget\"" "rendered compute budget section"
+require_text "$generated" "ComposerModelPopover" "rendered model picker with effort controls"
+require_text "$generated" "title: \"Effort\"" "rendered simplified effort section"
+require_text "$generated" 'Toggle("Until complete", isOn: $model.untilComplete)' "rendered until-complete effort checkbox"
 require_text "$generated" "activeContextWindowProgress" "rendered context ring progress"
 require_text "$generated" "activeContextWindowEstimatedTokens" "rendered context ring fill estimate"
 require_text "$generated" ".trim(from: 0, to: model.activeContextWindowProgress)" "rendered context ring fill stroke"
@@ -303,12 +303,12 @@ if grep -q 'Default permissions' "$generated"; then
   printf '%s\n' "Rendered native security picker should not expose the vague Default permissions label" >&2
   exit 1
 fi
-if sed -n '/private func composerComputeBudgetDisplayName/,/private func reasoningEffortDescription/p' "$generated" | grep -q 'return "Instant"'; then
+if sed -n '/private func composerComputeBudgetDisplayName/,/private func composerEffortDisplayName/p' "$generated" | grep -q 'return "Instant"'; then
   printf '%s\n' "Rendered native compute budget labels should not use Instant from the run-mode menu" >&2
   exit 1
 fi
-if sed -n '/private struct ComposerEffortBudgetPopover: View/,/private struct ComposerChoiceSection: View/p' "$generated" | grep -q 'Effort and budget'; then
-  printf '%s\n' "Rendered native combined effort/budget picker should not repeat an Effort and budget heading" >&2
+if sed -n '/private struct ComposerModelPopover: View/,/private struct ComposerChoiceSection: View/p' "$generated" | grep -q 'Effort and budget'; then
+  printf '%s\n' "Rendered native model picker should not repeat an Effort and budget heading" >&2
   exit 1
 fi
 if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$generated" | grep -q 'Text(model.activeContextWindowLabel)'; then

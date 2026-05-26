@@ -195,6 +195,83 @@ json_error() {
   printf '{"success":false,"error":%s}\n' "$(json_escape "$message")"
 }
 
+normalize_native_reasoning_effort() {
+  value=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
+  case "$value" in
+    low|medium|high|extra-high|auto)
+      printf '%s' "$value"
+      ;;
+    *)
+      printf '%s' "auto"
+      ;;
+  esac
+}
+
+auto_native_reasoning_effort_for_query() {
+  prompt_text=${1-}
+  run_mode_value=$(printf '%s' "${2-auto}" | tr '[:upper:]' '[:lower:]')
+  compute_budget_value=$(printf '%s' "${3-auto}" | tr '[:upper:]' '[:lower:]')
+  attachments_value=${4-}
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  prompt_chars=$(printf '%s' "$prompt_text" | wc -c | tr -d '[:space:]')
+  [ -n "$prompt_chars" ] || prompt_chars=0
+
+  case "$run_mode_value" in
+    pentest|security-audit)
+      printf '%s' "extra-high"
+      return 0
+      ;;
+  esac
+
+  case "$prompt_lower" in
+    *"security audit"*|*"pentest"*|*"threat model"*|*"exploit"*|*"vulnerability"*|*"cve"*|*"adversarial"*|*"auth bypass"*|*"permission model"*|*"data loss"*|*"cryptograph"*|*"prompt injection"*)
+      printf '%s' "extra-high"
+      return 0
+      ;;
+  esac
+
+  case "$run_mode_value" in
+    programming|report|gui-testing|assistant)
+      printf '%s' "high"
+      return 0
+      ;;
+  esac
+
+  case "$compute_budget_value" in
+    long|until-complete)
+      printf '%s' "high"
+      return 0
+      ;;
+  esac
+
+  if [ -n "$attachments_value" ]; then
+    printf '%s' "high"
+    return 0
+  fi
+
+  case "$prompt_lower" in
+    *"architecture"*|*"migration"*|*"refactor"*|*"debug"*|*"investigate"*|*"root cause"*|*"failing ci"*|*"implement"*|*"build"*|*"design"*|*"compare"*|*"analyze"*|*"research"*|*"review"*|*"verify"*|*"regression"*|*"race condition"*|*"concurrency"*|*"native"*|*"frontend"*|*"backend"*)
+      printf '%s' "high"
+      return 0
+      ;;
+  esac
+
+  case "$run_mode_value" in
+    chat|instant|auto|"")
+      if [ "$prompt_chars" -le 140 ]; then
+        case "$prompt_lower" in
+          hi|hello|hey|thanks|thank\ you|ok|okay|yes|no|*" what time"*|*" date"*|*" status"*|*" list "*|*" show "*)
+            printf '%s' "low"
+            return 0
+            ;;
+        esac
+      fi
+      ;;
+  esac
+
+  printf '%s' "medium"
+}
+
 read_pref() {
   key=$1
   file=$(prefs_file)
@@ -842,8 +919,11 @@ case "$action" in
     reflexive_knowledge=${10:-0}
     self_actuation=${11:-0}
     attachments=${12:-}
-    reasoning_effort=${13:-}
+    reasoning_effort=$(normalize_native_reasoning_effort "${13:-auto}")
     assistant_mode_id=${14:-}
+    if [ "$reasoning_effort" = "auto" ]; then
+      reasoning_effort=$(auto_native_reasoning_effort_for_query "$prompt" "$run_mode" "$compute_budget" "$attachments")
+    fi
     runtime_client session message \
       --workspace-id "$workspace_id" \
       --conversation-id "$conversation_id" \

@@ -6296,7 +6296,7 @@ private final class ArtificerModel: ObservableObject {
 
   @Published var runMode = "auto"
   @Published var assistantModeID = ""
-  @Published var reasoningEffort = "medium"
+  @Published var reasoningEffort = "auto"
   @Published var computeBudget = "auto"
   @Published var untilComplete = false
   @Published var commandExecMode = "ask-some"
@@ -6319,13 +6319,10 @@ private final class ArtificerModel: ObservableObject {
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
 
   var effortPreset: String {
-    if computeBudget == "auto", reasoningEffort == "medium" {
-      return "auto"
-    }
     if effortPresets.contains(reasoningEffort) {
       return reasoningEffort
     }
-    return "medium"
+    return "auto"
   }
 
   var effectiveComputeBudget: String {
@@ -6340,7 +6337,7 @@ private final class ArtificerModel: ObservableObject {
   func applyEffortPreset(_ preset: String) {
     switch preset {
     case "auto":
-      reasoningEffort = "medium"
+      reasoningEffort = "auto"
       computeBudget = "auto"
     case "low":
       reasoningEffort = "low"
