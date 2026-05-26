@@ -61,6 +61,22 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native context-window indicator should keep its label visible under compression: $file" >&2
     exit 1
   fi
+  grep -q 'activeContextWindowProgress' "$file" || {
+    printf '%s\n' "Native context-window indicator should expose fill progress: $file" >&2
+    exit 1
+  }
+  grep -q 'activeContextWindowEstimatedTokens' "$file" || {
+    printf '%s\n' "Native context-window indicator should estimate transcript fill: $file" >&2
+    exit 1
+  }
+  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Circle()'; then
+    printf '%s\n' "Native context-window indicator should render as a ring: $file" >&2
+    exit 1
+  fi
+  if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Text(model.activeContextWindowLabel)'; then
+    printf '%s\n' "Native context-window indicator should be the compact ring, not a text badge: $file" >&2
+    exit 1
+  fi
   grep -q 'private var editorHeight: CGFloat' "$file" || {
     printf '%s\n' "Native composer text area should grow instead of relying on a fixed scroller: $file" >&2
     exit 1

@@ -3654,15 +3654,23 @@ private struct ComposerContextBadge: View {
   @State private var isHovering = false
 
   var body: some View {
-    HStack(spacing: 5) {
-      Image(systemName: "rectangle.stack")
-        .font(.system(size: 12, weight: .semibold))
-      Text(model.activeContextWindowLabel)
-        .font(.system(size: 12))
-        .lineLimit(1)
+    ZStack {
+      Circle()
+        .stroke(Color.secondary.opacity(0.24), lineWidth: 2.2)
+      if model.activeContextWindowKnown {
+        Circle()
+          .trim(from: 0, to: model.activeContextWindowProgress)
+          .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+          .rotationEffect(.degrees(-90))
+      } else {
+        Circle()
+          .trim(from: 0, to: 0.72)
+          .stroke(Color.secondary.opacity(0.48), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [2.2, 3.0]))
+          .rotationEffect(.degrees(-90))
+      }
     }
-    .foregroundStyle(.secondary)
-    .padding(.horizontal, 6)
+    .frame(width: 18, height: 18)
+    .padding(.horizontal, 5)
     .frame(height: 28)
     .fixedSize(horizontal: true, vertical: true)
     .contentShape(Capsule())
@@ -3671,7 +3679,9 @@ private struct ComposerContextBadge: View {
         .fill(isHovering ? Color(nsColor: .controlBackgroundColor).opacity(0.92) : Color.clear)
     }
     .onHover { isHovering = $0 }
-    .help("Context window")
+    .help(model.activeContextWindowHelp)
+    .accessibilityLabel(Text("Context window"))
+    .accessibilityValue(Text(model.activeContextWindowHelp))
   }
 }
 
@@ -6464,6 +6474,67 @@ private final class ArtificerModel: ObservableObject {
       return "\(entry.contextK)k"
     }
     return "Context"
+  }
+
+  var activeContextWindowKnown: Bool {
+    activeContextWindowTokenLimit > 0
+  }
+
+  var activeContextWindowProgress: Double {
+    let limit = activeContextWindowTokenLimit
+    guard limit > 0 else { return 0 }
+    let used = activeContextWindowEstimatedTokens
+    guard used > 0 else { return 0.015 }
+    return min(1.0, max(0.015, Double(used) / Double(limit)))
+  }
+
+  var activeContextWindowHelp: String {
+    let limit = activeContextWindowTokenLimit
+    guard limit > 0 else {
+      return "Context window unknown for this model. Auto compaction remains enabled with conservative limits."
+    }
+    let used = activeContextWindowEstimatedTokens
+    let percent = Int((activeContextWindowProgress * 100).rounded())
+    return "Context window: \(activeContextWindowLabel) tokens. Estimated fill: \(percent)% (\(used) of \(limit) tokens). Auto compaction enabled."
+  }
+
+  private var activeContextWindowTokenLimit: Int {
+    let active = activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let entry = catalogEntry(named: active), let contextK = Int(entry.contextK.trimmingCharacters(in: .whitespacesAndNewlines)), contextK > 0 {
+      return contextK * 1000
+    }
+    return inferredContextWindowK(for: active) * 1000
+  }
+
+  private var activeContextWindowEstimatedTokens: Int {
+    var characterCount = prompt.count
+    if let session = selectedSession {
+      characterCount += session.title.count
+      for message in session.messages {
+        characterCount += message.role.count + message.content.count
+      }
+    }
+    if let draft = activeDraftProjectID.flatMap({ workspaceDraftsByProject[$0] }) {
+      characterCount += draft.count
+    }
+    return max(0, Int(ceil(Double(characterCount) / 4.0)))
+  }
+
+  private func inferredContextWindowK(for modelName: String) -> Int {
+    let model = modelName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !model.isEmpty else { return 0 }
+    if let match = model.range(of: #"(^|[^0-9])([0-9]{1,4})\s*k([^a-z0-9]|$)"#, options: .regularExpression) {
+      let matched = String(model[match])
+      let digits = matched.filter(\.isNumber)
+      if let parsed = Int(digits), parsed > 0 {
+        return parsed
+      }
+    }
+    if model.contains("llama3.1:8b") { return 128 }
+    if model.contains("deepseek-coder-v2:16b") || model.contains("qwen2.5-coder:7b") { return 32 }
+    if model.contains("starcoder2:7b") || model.contains("codellama:13b") { return 16 }
+    if model.contains("phi3:mini") || model.contains("mistral:7b") { return 8 }
+    return 0
   }
 
   var automationDraftSessions: [SessionSummary] {

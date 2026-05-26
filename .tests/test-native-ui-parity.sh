@@ -147,8 +147,15 @@ require_text "$template" "ComposerEffortBudgetPicker(model: model)" "native comb
 require_text "$template" "title: \"Reasoning effort\"" "native reasoning effort section"
 require_text "$template" "title: \"Compute budget\"" "native compute budget section"
 require_text "$template" "ComposerContextBadge" "native context window badge"
+require_text "$template" "activeContextWindowProgress" "native context ring progress"
+require_text "$template" "activeContextWindowEstimatedTokens" "native context ring fill estimate"
+require_text "$template" ".trim(from: 0, to: model.activeContextWindowProgress)" "native context ring fill stroke"
 if grep -q 'Adaptive budget' "$template"; then
   printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget" >&2
+  exit 1
+fi
+if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$template" | grep -q 'Text(model.activeContextWindowLabel)'; then
+  printf '%s\n' "Native context window indicator should render as a compact ring, not a text badge" >&2
   exit 1
 fi
 
@@ -254,8 +261,15 @@ require_text "$generated" "composerComputeBudgetDisplayName" "rendered distinct 
 require_text "$generated" "ComposerEffortBudgetPicker(model: model)" "rendered combined effort and budget picker"
 require_text "$generated" "title: \"Reasoning effort\"" "rendered reasoning effort section"
 require_text "$generated" "title: \"Compute budget\"" "rendered compute budget section"
+require_text "$generated" "activeContextWindowProgress" "rendered context ring progress"
+require_text "$generated" "activeContextWindowEstimatedTokens" "rendered context ring fill estimate"
+require_text "$generated" ".trim(from: 0, to: model.activeContextWindowProgress)" "rendered context ring fill stroke"
 if grep -q 'Adaptive budget' "$generated"; then
   printf '%s\n' "Rendered native compute auto label should be Adaptive, not Adaptive budget" >&2
+  exit 1
+fi
+if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$generated" | grep -q 'Text(model.activeContextWindowLabel)'; then
+  printf '%s\n' "Rendered native context window indicator should render as a compact ring, not a text badge" >&2
   exit 1
 fi
 
