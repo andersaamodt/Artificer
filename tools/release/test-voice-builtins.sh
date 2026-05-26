@@ -37,7 +37,10 @@ if [ "\${1-}" = "-" ] || [ "\$#" -eq 0 ]; then
   script_text=\$(cat 2>/dev/null || true)
 fi
 printf 'osascript %s\n' "\$*" >> "$log_file"
-if printf '%s %s\n' "\$*" "\$script_text" | grep -q 'Finder'; then
+if [ -n "\${ARTIFICER_STUB_OSASCRIPT_DENY_KEYSTROKES-}" ] && printf '%s %s\n' "\$*" "\$script_text" | grep -q 'keystroke\\|key code'; then
+  printf '%s\n' '50:112: execution error: System Events got an error: osascript is not allowed to send keystrokes. (1002)'
+  exit 1
+elif printf '%s %s\n' "\$*" "\$script_text" | grep -q 'Finder'; then
   printf '%s\n' '0, 0, 900, 900'
 elif [ -n "\${ARTIFICER_STUB_NOTIFICATION-}" ]; then
   printf '%s\n' "\$ARTIFICER_STUB_NOTIFICATION"
@@ -324,6 +327,18 @@ if grep -q '^local-action$' "$log_file"; then
   printf '%s\n' "short stray recognition should not run the local action" >&2
   exit 1
 fi
+
+permission_json=$(
+  ARTIFICER_STUB_OSASCRIPT_DENY_KEYSTROKES=1 run_voice "minimize window"
+)
+printf '%s\n' "$permission_json" | grep -q '"status":"waiting"' || {
+  printf '%s\n' "Accessibility permission failures should leave voice automations waiting, not generically errored" >&2
+  exit 1
+}
+printf '%s\n' "$permission_json" | grep -q 'Allow artificer-native in Accessibility' || {
+  printf '%s\n' "Accessibility permission failures should name the required permission" >&2
+  exit 1
+}
 
 run_voice "" | grep -q '"last_phrase":""' || {
   printf '%s\n' "empty listener text should clear stale last phrase status" >&2

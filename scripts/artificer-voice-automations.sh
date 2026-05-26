@@ -405,6 +405,10 @@ run_builtin_action() {
   fi
   [ -n "$output" ] || output="Built-in voice command failed."
   log_event "built-in action failed phrase='$phrase' message='$output'"
+  if printf '%s\n' "$output" | grep -Eqi 'not allowed to send keystrokes|not authorized to send apple events|not allowed assistive access|assistive access'; then
+    write_status waiting "Allow artificer-native in Accessibility to run Mac control commands." "$phrase" "permission"
+    return 1
+  fi
   write_status error "$output" "$phrase" "builtin"
   return 1
 }

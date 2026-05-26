@@ -285,29 +285,51 @@ key_code_for() {
 press_key_code() {
   code=$1
   modifiers=${2-}
+  error_file=$(mktemp "${TMPDIR:-/tmp}/artificer-voice-osascript.XXXXXX")
   if using=$(modifiers_script_text "$modifiers" 2>/dev/null); then
-    osascript -e "tell application \"System Events\" to key code $code using $using" >/dev/null
+    if ! osascript -e "tell application \"System Events\" to key code $code using $using" >"$error_file" 2>&1; then
+      cat "$error_file"
+      rm -f "$error_file"
+      return 1
+    fi
   else
-    osascript -e "tell application \"System Events\" to key code $code" >/dev/null
+    if ! osascript -e "tell application \"System Events\" to key code $code" >"$error_file" 2>&1; then
+      cat "$error_file"
+      rm -f "$error_file"
+      return 1
+    fi
   fi
+  rm -f "$error_file"
 }
 
 press_keystroke() {
   key_text=$1
   modifiers=${2-}
+  error_file=$(mktemp "${TMPDIR:-/tmp}/artificer-voice-osascript.XXXXXX")
   if using=$(modifiers_script_text "$modifiers" 2>/dev/null); then
-    osascript - "$key_text" "$using" <<'OSA' >/dev/null
+    if ! osascript - "$key_text" "$using" >"$error_file" 2>&1 <<'OSA'
 on run argv
   tell application "System Events" to keystroke (item 1 of argv) using (run script (item 2 of argv))
 end run
 OSA
+    then
+      cat "$error_file"
+      rm -f "$error_file"
+      return 1
+    fi
   else
-    osascript - "$key_text" <<'OSA' >/dev/null
+    if ! osascript - "$key_text" >"$error_file" 2>&1 <<'OSA'
 on run argv
   tell application "System Events" to keystroke (item 1 of argv)
 end run
 OSA
+    then
+      cat "$error_file"
+      rm -f "$error_file"
+      return 1
+    fi
   fi
+  rm -f "$error_file"
 }
 
 perform_key() {
