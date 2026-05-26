@@ -4393,7 +4393,7 @@ private func composerOptionDisplayName(_ value: String) -> String {
   case "long": return "Long-term"
   case "until-complete": return "Until Complete"
   case "ask-some": return "Ask some"
-  case "all": return "Ask none"
+  case "all": return "Full access"
   case "none": return "None"
   case "default": return "Runtime default"
   case "workspace-write": return "Project write"
