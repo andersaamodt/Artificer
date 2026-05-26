@@ -380,7 +380,7 @@ grep -q 'owner.txt' "$repo_root/templates/macos/App.swift.template" || {
   exit 1
 }
 
-grep -q 'voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120' "$repo_root/templates/macos/App.swift.template" || {
+grep -q 'voiceAutomationProcessingLockStaleSeconds: TimeInterval = 100' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should clear dead transcription locks promptly" >&2
   exit 1
 }
@@ -405,6 +405,11 @@ grep -q 'AVCaptureDevice.requestAccess(for: .audio)' "$repo_root/templates/macos
   exit 1
 }
 
+grep -q 'AVAudioApplication.requestRecordPermission' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should use the macOS audio recording permission API when available" >&2
+  exit 1
+}
+
 python3 - "$repo_root/templates/macos/App.swift.template" <<'PY'
 import pathlib
 import re
@@ -425,6 +430,18 @@ if ".onAppear" not in source or "bootstrapFromWindowAppear()" not in source:
     raise SystemExit("native app should bootstrap voice startup from visible window appearance")
 if "voiceAutomationMicrophoneAlreadyAuthorized()" not in source:
     raise SystemExit("native launch should check existing microphone authorization without prompting")
+if "persistedVoiceAutomationMicrophoneAccessGranted()" not in source or "microphone-granted" not in source:
+    raise SystemExit("native voice listener should cache a successful microphone grant across refreshes")
+if "markVoiceAutomationMicrophoneAccessGranted()" not in source:
+    raise SystemExit("native voice listener should centralize microphone grant caching")
+if "persistedVoiceAutomationMicrophoneGrantFileExists()" not in source or "writeVoiceAutomationMicrophoneGrantFile()" not in source:
+    raise SystemExit("native detached voice listener should check cached microphone grants without waiting on the UI actor")
+if "sharedVoiceAutomationLoopTask" not in source:
+    raise SystemExit("native voice listener should retain one process-level loop task across model refreshes")
+if "sharedVoiceAutomationHeartbeatTask" not in source or "runVoiceAutomationHeartbeatLoopDetached()" not in source:
+    raise SystemExit("native voice listener should keep app-hosted status heartbeats independent from audio capture")
+if "runVoiceAutomationContinuousLoopDetached()" not in source:
+    raise SystemExit("native voice listener should run one long-lived app-hosted audio capture loop")
 if "startVoiceAutomationLoopAfterLaunchIfNeeded()" not in source:
     raise SystemExit("native launch should request microphone access after the app window exists when saved-on voice automations need it")
 bootstrap_match = re.search(r"func bootstrap\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
@@ -450,8 +467,35 @@ if loop_body.find("acquireVoiceAutomationProcessingLock") != -1:
     raise SystemExit("native voice listener should not hold the transcription lock while recording")
 if "writeVoiceAutomationAppHostedHeartbeat()" not in loop_body:
     raise SystemExit("native voice listener should publish an app-hosted status heartbeat")
+sync_body = match.group("body")
+if "runVoiceAutomationContinuousLoopDetached()" not in sync_body:
+    raise SystemExit("native app-hosted listener should use the continuous engine loop")
+if "runVoiceAutomationHeartbeatLoopDetached()" not in sync_body:
+    raise SystemExit("native app-hosted listener should start a heartbeat loop outside audio capture")
+heartbeat_start = source.find("nonisolated func runVoiceAutomationHeartbeatLoopDetached() async")
+heartbeat_end = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async", heartbeat_start)
+if heartbeat_start == -1 or heartbeat_end == -1:
+    raise SystemExit("native voice listener should define heartbeat loop before the continuous capture loop")
+heartbeat_body = source[heartbeat_start:heartbeat_end]
+if "writeVoiceAutomationAppHostedHeartbeat()" not in heartbeat_body or "2_000_000_000" not in heartbeat_body:
+    raise SystemExit("native heartbeat loop should refresh app-hosted status without waiting on audio capture")
+continuous_start = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async")
+continuous_end = source.find("nonisolated func captureVoiceAutomationAudioDetached", continuous_start)
+if continuous_start == -1 or continuous_end == -1:
+    raise SystemExit("native voice listener should define the continuous loop before detached one-shot capture")
+continuous_body = source[continuous_start:continuous_end]
+if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in continuous_body:
+    raise SystemExit("native continuous voice loop should retry queued captures instead of waiting for another successful transcription")
 if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in source:
     raise SystemExit("native voice listener should drain queued captures after slow transcription releases the lock")
+if "newestQueuedVoiceAutomationCaptureURL()" not in source:
+    raise SystemExit("native voice listener should distinguish queued captures from the current recording file")
+queued_match = re.search(r"nonisolated func newestQueuedVoiceAutomationCaptureURL\(\) -> URL\? \{(?P<body>.*?)\n  \}", source, re.S)
+if not queued_match:
+    raise SystemExit("native voice listener should define queued capture selection")
+queued_body = queued_match.group("body")
+if "voiceAutomationCaptureSeconds + 1.0" not in queued_body or "contentModificationDateKey" not in queued_body:
+    raise SystemExit("native queued capture retry should ignore fresh in-progress recorder files")
 scheduler_match = re.search(r"nonisolated func startVoiceAutomationTranscriptionIfIdle\(preferredAudioURL: URL\) \{(?P<body>.*?)\n  \}", source, re.S)
 if not scheduler_match:
     raise SystemExit("native voice listener should define transcription scheduler")
@@ -471,6 +515,16 @@ PY
 
 grep -q 'app-hosted-heartbeat' "$repo_root/scripts/artificer-voice-automations.sh" || {
   printf '%s\n' "voice automation status should detect the native app-hosted listener" >&2
+  exit 1
+}
+
+grep -q 'codesign --force --deep --sign - --identifier com.artificer.app' "$repo_root/tools/release/build-macos-app.sh" || {
+  printf '%s\n' "macOS release app should be signed with the bundle identifier used for microphone permission" >&2
+  exit 1
+}
+
+grep -q 'codesign --force --deep --sign - --identifier com.artificer.app' "$repo_root/tools/release/install-artificer.sh" || {
+  printf '%s\n' "macOS installed app should be signed with the bundle identifier used for microphone permission" >&2
   exit 1
 }
 

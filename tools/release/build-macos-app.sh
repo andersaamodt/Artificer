@@ -43,6 +43,10 @@ cat > "$app_root/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - --identifier com.artificer.app "$app_root" >/dev/null 2>&1 || true
+fi
+
 rm -f "$zip_path"
 (
   cd "$out_dir"

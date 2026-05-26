@@ -115,6 +115,9 @@ APP
 <key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
 </dict></plist>
 PLIST
+  if command -v codesign >/dev/null 2>&1; then
+    codesign --force --deep --sign - --identifier com.artificer.app "$bundle" >/dev/null 2>&1 || true
+  fi
   mkdir -p "$parent"
 }
 

@@ -16,8 +16,40 @@ private let voiceAutomationSpeechThresholdDecibels: Float = -35.0
 private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18
 private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
 private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.65
-private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
+private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 100
 private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 90
+@MainActor private var sharedVoiceAutomationLoopTask: Task<Void, Never>?
+@MainActor private var sharedVoiceAutomationHeartbeatTask: Task<Void, Never>?
+
+private final class VoiceAutomationPermissionCallbackState: @unchecked Sendable {
+  private let lock = NSLock()
+  private var didResume = false
+
+  func resume(_ continuation: CheckedContinuation<Bool?, Never>, value: Bool?) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard !didResume else {
+      return
+    }
+    didResume = true
+    continuation.resume(returning: value)
+  }
+}
+
+private func requestVoiceAutomationPermissionWithTimeout(
+  seconds: TimeInterval = 6,
+  _ request: @Sendable (@escaping @Sendable (Bool) -> Void) -> Void
+) async -> Bool? {
+  await withCheckedContinuation { continuation in
+    let state = VoiceAutomationPermissionCallbackState()
+    request { granted in
+      state.resume(continuation, value: granted)
+    }
+    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) {
+      state.resume(continuation, value: nil)
+    }
+  }
+}
 
 private struct VoiceAutomationCaptureWindow: Sendable {
   let url: URL
@@ -5786,7 +5818,6 @@ private final class ArtificerModel: ObservableObject {
   @Published var programmerReviewRounds = 2
   @Published var selfActuation = false
   @Published var reflexiveKnowledge = false
-  private var voiceAutomationLoopTask: Task<Void, Never>?
   private var voiceAutomationRecorder: AVAudioRecorder?
   private var voiceAutomationMicrophoneAccessGranted = false
   private var bootstrapStarted = false
@@ -7983,9 +8014,13 @@ private final class ArtificerModel: ObservableObject {
 
   func syncVoiceAutomationLoop() {
     if voiceAutomationsEnabled {
-      guard voiceAutomationLoopTask == nil else { return }
+      guard sharedVoiceAutomationLoopTask == nil else { return }
       guard voiceAutomationMicrophoneAlreadyAuthorized() else {
         appendVoiceAutomationLog("native loop waiting for explicit microphone authorization")
+        writeVoiceAutomationStatus(
+          status: "waiting",
+          message: "Microphone access is required before voice automations can listen."
+        )
         voiceAutomationStatus = VoiceAutomationStatus(
           success: true,
           enabled: true,
@@ -7999,13 +8034,24 @@ private final class ArtificerModel: ObservableObject {
         return
       }
       appendVoiceAutomationLog("native loop starting")
-      voiceAutomationLoopTask = Task.detached { [weak self] in
-        await self?.runVoiceAutomationContinuousLoopDetached()
+      sharedVoiceAutomationHeartbeatTask = Task.detached { [self] in
+        await self.runVoiceAutomationHeartbeatLoopDetached()
+      }
+      sharedVoiceAutomationLoopTask = Task.detached { [self] in
+        await self.runVoiceAutomationContinuousLoopDetached()
+        await MainActor.run {
+          sharedVoiceAutomationLoopTask = nil
+          sharedVoiceAutomationHeartbeatTask?.cancel()
+          sharedVoiceAutomationHeartbeatTask = nil
+          appendVoiceAutomationLog("native loop exited")
+        }
       }
     } else {
       appendVoiceAutomationLog("native loop stopping")
-      voiceAutomationLoopTask?.cancel()
-      voiceAutomationLoopTask = nil
+      sharedVoiceAutomationLoopTask?.cancel()
+      sharedVoiceAutomationLoopTask = nil
+      sharedVoiceAutomationHeartbeatTask?.cancel()
+      sharedVoiceAutomationHeartbeatTask = nil
     }
   }
 
@@ -8025,14 +8071,50 @@ private final class ArtificerModel: ObservableObject {
       return true
     }
     if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-      voiceAutomationMicrophoneAccessGranted = true
+      markVoiceAutomationMicrophoneAccessGranted()
       return true
     }
     if #available(macOS 14.0, *), AVAudioApplication.shared.recordPermission == .granted {
-      voiceAutomationMicrophoneAccessGranted = true
+      markVoiceAutomationMicrophoneAccessGranted()
       return true
     }
     return false
+  }
+
+  func voiceAutomationMicrophoneGrantURL() -> URL {
+    voiceAutomationMicrophoneGrantFileURL()
+  }
+
+  nonisolated func voiceAutomationMicrophoneGrantFileURL() -> URL {
+    FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("state", isDirectory: true)
+      .appendingPathComponent("artificer-native", isDirectory: true)
+      .appendingPathComponent("voice-automations", isDirectory: true)
+      .appendingPathComponent("microphone-granted")
+  }
+
+  func persistedVoiceAutomationMicrophoneAccessGranted() -> Bool {
+    persistedVoiceAutomationMicrophoneGrantFileExists()
+  }
+
+  nonisolated func persistedVoiceAutomationMicrophoneGrantFileExists() -> Bool {
+    FileManager.default.fileExists(atPath: voiceAutomationMicrophoneGrantFileURL().path)
+  }
+
+  func markVoiceAutomationMicrophoneAccessGranted() {
+    voiceAutomationMicrophoneAccessGranted = true
+    writeVoiceAutomationMicrophoneGrantFile()
+  }
+
+  nonisolated func writeVoiceAutomationMicrophoneGrantFile() {
+    let grantURL = voiceAutomationMicrophoneGrantFileURL()
+    do {
+      try FileManager.default.createDirectory(at: grantURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try "\(Int(Date().timeIntervalSince1970))\n".write(to: grantURL, atomically: true, encoding: .utf8)
+    } catch {
+      appendVoiceAutomationLog("native microphone grant cache failed: \(error.localizedDescription)")
+    }
   }
 
   func runVoiceAutomationLoopTick() async {
@@ -8077,7 +8159,7 @@ private final class ArtificerModel: ObservableObject {
     appendVoiceAutomationLog("native microphone authorization check")
     switch AVCaptureDevice.authorizationStatus(for: .audio) {
     case .authorized:
-      voiceAutomationMicrophoneAccessGranted = true
+      markVoiceAutomationMicrophoneAccessGranted()
       appendVoiceAutomationLog("native microphone already authorized")
       return true
     case .denied, .restricted:
@@ -8091,28 +8173,43 @@ private final class ArtificerModel: ObservableObject {
     if #available(macOS 14.0, *) {
       switch AVAudioApplication.shared.recordPermission {
       case .granted:
-        voiceAutomationMicrophoneAccessGranted = true
+        markVoiceAutomationMicrophoneAccessGranted()
         appendVoiceAutomationLog("native microphone already authorized")
         return true
       case .undetermined:
-        break
+        appendVoiceAutomationLog("native microphone authorization requesting via AVAudioApplication")
+        guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
+          AVAudioApplication.requestRecordPermission { granted in
+            callback(granted)
+          }
+        }) else {
+          appendVoiceAutomationLog("native microphone authorization timed out via AVAudioApplication")
+          break
+        }
+        appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+        if granted {
+          markVoiceAutomationMicrophoneAccessGranted()
+        }
+        return granted
       default:
         appendVoiceAutomationLog("native microphone authorization not allowed")
         return false
       }
     }
     appendVoiceAutomationLog("native microphone authorization requesting on main actor")
-    return await withCheckedContinuation { continuation in
+    guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
       AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
         self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
-        if granted {
-          Task { @MainActor in
-            self?.voiceAutomationMicrophoneAccessGranted = true
-          }
-        }
-        continuation.resume(returning: granted)
+        callback(granted)
       }
+    }) else {
+      appendVoiceAutomationLog("native microphone authorization timed out on main actor")
+      return false
     }
+    if granted {
+      markVoiceAutomationMicrophoneAccessGranted()
+    }
+    return granted
   }
 
   nonisolated func runVoiceAutomationLoopTickDetached() async {
@@ -8126,6 +8223,21 @@ private final class ArtificerModel: ObservableObject {
     startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: audioURL)
   }
 
+  nonisolated func runVoiceAutomationHostedLoopDetached() async {
+    while !Task.isCancelled && voiceAutomationEnabledFromDisk() {
+      scheduleNewestVoiceAutomationCaptureIfNeeded()
+      await runVoiceAutomationLoopTickDetached()
+      try? await Task.sleep(nanoseconds: voiceAutomationLoopPauseNanoseconds)
+    }
+  }
+
+  nonisolated func runVoiceAutomationHeartbeatLoopDetached() async {
+    while !Task.isCancelled && voiceAutomationEnabledFromDisk() {
+      writeVoiceAutomationAppHostedHeartbeat()
+      try? await Task.sleep(nanoseconds: 2_000_000_000)
+    }
+  }
+
   nonisolated func runVoiceAutomationContinuousLoopDetached() async {
     guard voiceAutomationEnabledFromDisk() else {
       return
@@ -8135,6 +8247,9 @@ private final class ArtificerModel: ObservableObject {
     guard allowed else {
       appendVoiceAutomationLog("native microphone access denied")
       return
+    }
+    await MainActor.run {
+      self.markVoiceAutomationMicrophoneAccessGranted()
     }
 
     let session = VoiceAutomationContinuousCaptureSession(captureDir: voiceAutomationCaptureDirectoryURL())
@@ -8152,6 +8267,7 @@ private final class ArtificerModel: ObservableObject {
 
     while !Task.isCancelled && voiceAutomationEnabledFromDisk() {
       writeVoiceAutomationAppHostedHeartbeat()
+      scheduleNewestVoiceAutomationCaptureIfNeeded()
       guard let window = await session.nextWindow(maxSeconds: voiceAutomationCaptureSeconds) else {
         break
       }
@@ -8182,6 +8298,28 @@ private final class ArtificerModel: ObservableObject {
     do {
       try FileManager.default.createDirectory(at: heartbeatURL.deletingLastPathComponent(), withIntermediateDirectories: true)
       try payload.write(to: heartbeatURL, atomically: true, encoding: .utf8)
+    } catch {
+      // Best-effort status signal only.
+    }
+  }
+
+  nonisolated func writeVoiceAutomationStatus(status: String, message: String, lastPhrase: String = "", lastAction: String = "") {
+    let statusURL = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("state", isDirectory: true)
+      .appendingPathComponent("artificer-native", isDirectory: true)
+      .appendingPathComponent("voice-automations", isDirectory: true)
+      .appendingPathComponent("status.env")
+    let payload = """
+    status=\(status)
+    message=\(message)
+    last_phrase=\(lastPhrase)
+    last_action=\(lastAction)
+    updated_at=\(Int(Date().timeIntervalSince1970))
+    """
+    do {
+      try FileManager.default.createDirectory(at: statusURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try (payload + "\n").write(to: statusURL, atomically: true, encoding: .utf8)
     } catch {
       // Best-effort status signal only.
     }
@@ -8235,6 +8373,14 @@ private final class ArtificerModel: ObservableObject {
 
   nonisolated func newestVoiceAutomationCaptureURL() -> URL? {
     voiceAutomationCaptureURLs().last
+  }
+
+  nonisolated func newestQueuedVoiceAutomationCaptureURL() -> URL? {
+    let cutoff = Date().addingTimeInterval(-(voiceAutomationCaptureSeconds + 1.0))
+    return voiceAutomationCaptureURLs().last { url in
+      let modifiedAt = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+      return modifiedAt < cutoff
+    }
   }
 
   nonisolated func pruneVoiceAutomationCaptureBacklog(keeping keptURL: URL) {
@@ -8372,7 +8518,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func scheduleNewestVoiceAutomationCaptureIfNeeded() {
-    guard voiceAutomationEnabledFromDisk(), let nextAudioURL = newestVoiceAutomationCaptureURL() else {
+    guard voiceAutomationEnabledFromDisk(), let nextAudioURL = newestQueuedVoiceAutomationCaptureURL() else {
       return
     }
     startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: nextAudioURL)
@@ -8435,7 +8581,48 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func requestMicrophoneAccessDetached() async -> Bool {
-    await requestMicrophoneAccessForVoiceAutomations()
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+      writeVoiceAutomationMicrophoneGrantFile()
+      return true
+    }
+    if #available(macOS 14.0, *) {
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted:
+        writeVoiceAutomationMicrophoneGrantFile()
+        return true
+      case .undetermined:
+        appendVoiceAutomationLog("native microphone authorization requesting via detached AVAudioApplication")
+        guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
+          AVAudioApplication.requestRecordPermission { granted in
+            callback(granted)
+          }
+        }) else {
+          appendVoiceAutomationLog("native microphone authorization timed out via detached AVAudioApplication")
+          break
+        }
+        appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+        if granted {
+          writeVoiceAutomationMicrophoneGrantFile()
+        }
+        return granted
+      default:
+        return false
+      }
+    }
+    appendVoiceAutomationLog("native microphone authorization requesting via detached AVCaptureDevice")
+    guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
+      AVCaptureDevice.requestAccess(for: .audio) { granted in
+        callback(granted)
+      }
+    }) else {
+      appendVoiceAutomationLog("native microphone authorization timed out via detached AVCaptureDevice")
+      return false
+    }
+    appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+    if granted {
+      writeVoiceAutomationMicrophoneGrantFile()
+    }
+    return granted
   }
 
   func captureVoiceAutomationAudio(seconds: TimeInterval) async -> URL? {

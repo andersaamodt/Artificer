@@ -232,6 +232,36 @@ grep -q 'startVoiceAutomationLoopAfterLaunchIfNeeded' "$template" || {
   exit 1
 }
 
+grep -q 'scheduleNewestVoiceAutomationCaptureIfNeeded()' "$template" || {
+  printf '%s\n' "Native app should retry queued voice captures from the continuous listener" >&2
+  exit 1
+}
+
+grep -q 'newestQueuedVoiceAutomationCaptureURL' "$template" || {
+  printf '%s\n' "Native app should not retry the active recorder file as a queued capture" >&2
+  exit 1
+}
+
+grep -q 'microphone-granted' "$template" || {
+  printf '%s\n' "Native app should cache granted microphone access instead of re-requesting during refreshes" >&2
+  exit 1
+}
+
+grep -q 'sharedVoiceAutomationLoopTask' "$template" || {
+  printf '%s\n' "Native app should keep one process-level voice listener task across SwiftUI model refreshes" >&2
+  exit 1
+}
+
+grep -q 'runVoiceAutomationContinuousLoopDetached' "$template" || {
+  printf '%s\n' "Native app should use one long-lived capture session for app-hosted voice listening" >&2
+  exit 1
+}
+
+grep -q 'runVoiceAutomationHeartbeatLoopDetached' "$template" || {
+  printf '%s\n' "Native app should keep app-hosted voice status heartbeats independent from audio capture" >&2
+  exit 1
+}
+
 grep -q 'bootstrapFromWindowAppear' "$template" || {
   printf '%s\n' "Native app should bootstrap voice startup when the window appears" >&2
   exit 1
