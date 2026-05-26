@@ -45,8 +45,8 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native composer should render the control row inside the composer surface: $file" >&2
     exit 1
   }
-  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
-    printf '%s\n' "Native context-window indicator should stay visible on the bottom composer control row: $file" >&2
+  if sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerContextBadge(model: model)'; then
+    printf '%s\n' "Native context-window indicator should be merged into the model picker to save space: $file" >&2
     exit 1
   fi
   if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerModelMenu(model: model)'; then
@@ -91,7 +91,6 @@ ordered = [
     "ComposerPermissionsPicker(model: model)",
     "ComposerRunModePicker(model: model)",
     "ComposerModelMenu(model: model)",
-    "ComposerContextBadge(model: model)",
     "title: model.isDictating ? \"Stop dictation\" : \"Dictate prompt\"",
     "title: \"Send prompt\"",
 ]
@@ -102,14 +101,14 @@ for token in ordered:
         raise SystemExit("Missing composer row item: " + token)
     positions.append(pos)
 if positions != sorted(positions):
-    raise SystemExit("Composer row order should be attach, security, run mode, model/effort, context ring, mic, send")
+    raise SystemExit("Composer row order should be attach, security, run mode, model/effort/context, mic, send")
 PY
-  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
+  if ! sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
     printf '%s\n' "Native context-window indicator should be a smaller compact ring: $file" >&2
     exit 1
   fi
-  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.fixedSize(horizontal: true, vertical: true)'; then
-    printf '%s\n' "Native context-window indicator should keep its label visible under compression: $file" >&2
+  if ! sed -n '/private struct ComposerModelLabel: View/,/private struct ComposerModelPopover: View/p' "$file" | grep -q 'ComposerContextRing(model: model)'; then
+    printf '%s\n' "Native model picker should use the context-window ring as its leading icon: $file" >&2
     exit 1
   fi
   grep -q 'activeContextWindowProgress' "$file" || {
@@ -120,11 +119,11 @@ PY
     printf '%s\n' "Native context-window indicator should estimate transcript fill: $file" >&2
     exit 1
   }
-  if ! sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Circle()'; then
+  if ! sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Circle()'; then
     printf '%s\n' "Native context-window indicator should render as a ring: $file" >&2
     exit 1
   fi
-  if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Text(model.activeContextWindowLabel)'; then
+  if sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q 'Text(model.activeContextWindowLabel)'; then
     printf '%s\n' "Native context-window indicator should be the compact ring, not a text badge: $file" >&2
     exit 1
   fi

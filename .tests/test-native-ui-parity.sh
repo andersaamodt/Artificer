@@ -160,7 +160,8 @@ require_text "$template" "case \"quick\": return \"Quick\"" "native compute quic
 require_text "$template" "ComposerModelPopover" "native model picker with effort controls"
 require_text "$template" "title: \"Effort\"" "native simplified effort section"
 require_text "$template" 'Toggle("Until complete", isOn: $model.untilComplete)' "native until-complete effort checkbox"
-require_text "$template" "ComposerContextBadge" "native context window badge"
+require_text "$template" "ComposerContextRing" "native context window ring"
+require_text "$template" "ComposerContextRing(model: model)" "native model picker context ring icon"
 require_text "$template" "activeContextWindowProgress" "native context ring progress"
 require_text "$template" "activeContextWindowEstimatedTokens" "native context ring fill estimate"
 require_text "$template" ".trim(from: 0, to: model.activeContextWindowProgress)" "native context ring fill stroke"
@@ -181,7 +182,7 @@ if sed -n '/private struct ComposerModelPopover: View/,/private struct ComposerC
   printf '%s\n' "Native model picker should not repeat an Effort and budget heading" >&2
   exit 1
 fi
-if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$template" | grep -q 'Text(model.activeContextWindowLabel)'; then
+if sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$template" | grep -q 'Text(model.activeContextWindowLabel)'; then
   printf '%s\n' "Native context window indicator should render as a compact ring, not a text badge" >&2
   exit 1
 fi
@@ -303,6 +304,7 @@ require_text "$generated" "title: \"Effort\"" "rendered simplified effort sectio
 require_text "$generated" 'Toggle("Until complete", isOn: $model.untilComplete)' "rendered until-complete effort checkbox"
 require_text "$generated" "activeContextWindowProgress" "rendered context ring progress"
 require_text "$generated" "activeContextWindowEstimatedTokens" "rendered context ring fill estimate"
+require_text "$generated" "ComposerContextRing(model: model)" "rendered model picker context ring icon"
 require_text "$generated" ".trim(from: 0, to: model.activeContextWindowProgress)" "rendered context ring fill stroke"
 require_text "$generated" ".frame(width: 14, height: 14)" "rendered smaller context ring"
 if grep -q 'Adaptive budget' "$generated"; then
@@ -321,7 +323,7 @@ if sed -n '/private struct ComposerModelPopover: View/,/private struct ComposerC
   printf '%s\n' "Rendered native model picker should not repeat an Effort and budget heading" >&2
   exit 1
 fi
-if sed -n '/private struct ComposerContextBadge: View/,/private struct ComposerModelMenu: View/p' "$generated" | grep -q 'Text(model.activeContextWindowLabel)'; then
+if sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$generated" | grep -q 'Text(model.activeContextWindowLabel)'; then
   printf '%s\n' "Rendered native context window indicator should render as a compact ring, not a text badge" >&2
   exit 1
 fi

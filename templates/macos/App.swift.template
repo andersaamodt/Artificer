@@ -3542,7 +3542,6 @@ private struct ComposerControlRow: View {
       Spacer(minLength: 6)
 
       ComposerModelMenu(model: model)
-      ComposerContextBadge(model: model)
 
       FloatingIconButton(
         title: model.isDictating ? "Stop dictation" : "Dictate prompt",
@@ -3665,9 +3664,8 @@ private final class PromptNSTextView: NSTextView {
   }
 }
 
-private struct ComposerContextBadge: View {
+private struct ComposerContextRing: View {
   @ObservedObject var model: ArtificerModel
-  @State private var isHovering = false
 
   var body: some View {
     ZStack {
@@ -3686,16 +3684,6 @@ private struct ComposerContextBadge: View {
       }
     }
     .frame(width: 14, height: 14)
-    .padding(.horizontal, 4)
-    .frame(height: 28)
-    .fixedSize(horizontal: true, vertical: true)
-    .contentShape(Capsule())
-    .background {
-      Capsule()
-        .fill(isHovering ? Color(nsColor: .controlBackgroundColor).opacity(0.92) : Color.clear)
-    }
-    .onHover { isHovering = $0 }
-    .help(model.activeContextWindowHelp)
     .accessibilityLabel(Text("Context window"))
     .accessibilityValue(Text(model.activeContextWindowHelp))
   }
@@ -3714,17 +3702,43 @@ private struct ComposerModelMenu: View {
     Button {
       isPresented.toggle()
     } label: {
-      ComposerOptionLabel(systemImage: "cpu", text: labelText)
+      ComposerModelLabel(model: model, text: labelText)
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help("\(model.activeComposerModelDescription). Effort: \(model.composerEffortLabel).")
+    .help("\(model.activeComposerModelDescription). Effort: \(model.composerEffortLabel). \(model.activeContextWindowHelp)")
     .disabled(model.selectedSessionID == nil || model.isBusy)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerModelPopover(model: model) {
         isPresented = false
       }
     }
+  }
+}
+
+private struct ComposerModelLabel: View {
+  @ObservedObject var model: ArtificerModel
+  let text: String
+  @State private var isHovering = false
+
+  var body: some View {
+    HStack(spacing: 5) {
+      ComposerContextRing(model: model)
+      Text(text)
+        .font(.system(size: 12))
+        .lineLimit(1)
+      Image(systemName: "chevron.down")
+        .font(.system(size: 8, weight: .semibold))
+        .foregroundStyle(.tertiary)
+    }
+    .padding(.horizontal, 6)
+    .frame(height: 28)
+    .contentShape(Capsule())
+    .background {
+      Capsule()
+        .fill(isHovering ? Color(nsColor: .controlBackgroundColor).opacity(0.92) : Color.clear)
+    }
+    .onHover { isHovering = $0 }
   }
 }
 
