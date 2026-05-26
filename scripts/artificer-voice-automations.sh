@@ -75,7 +75,6 @@ import sys
 text = sys.argv[1] if len(sys.argv) > 1 else ""
 text = text.lower()
 text = re.sub(r"\bcode\s+x\b", "codex", text)
-text = re.sub(r"\bcodecs\b", "codex", text)
 text = re.sub(r"[^a-z0-9 ]+", " ", text)
 text = re.sub(r"\s+", " ", text).strip()
 print(text)
@@ -88,6 +87,7 @@ phrase_in_list() {
   python3 - "$phrase" "$list" <<'PY'
 import re
 import sys
+from difflib import SequenceMatcher
 
 phrase = sys.argv[1] if len(sys.argv) > 1 else ""
 items = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -95,7 +95,6 @@ items = sys.argv[2] if len(sys.argv) > 2 else ""
 def normalize(text):
     text = text.lower()
     text = re.sub(r"\bcode\s+x\b", "codex", text)
-    text = re.sub(r"\bcodecs\b", "codex", text)
     text = re.sub(r"\bthe\b", " ", text)
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -104,14 +103,31 @@ def normalize(text):
 def compact(text):
     return normalize(text).replace(" ", "")
 
+def phonetic_key(text):
+    key = compact(text)
+    key = re.sub(r"(cks|ks|cs)", "x", key)
+    key = re.sub(r"ph", "f", key)
+    key = re.sub(r"y$", "i", key)
+    return key
+
+def similarity(left, right):
+    if not left or not right:
+        return 0.0
+    return SequenceMatcher(None, left, right).ratio()
+
 allowed = {normalize(item) for item in re.split(r"[,;|]", items) if normalize(item)}
 phrase = normalize(phrase)
 phrase_compact = phrase.replace(" ", "")
+phrase_phonetic = phonetic_key(phrase)
+ranked = []
 for item in allowed:
     item_compact = item.replace(" ", "")
+    item_phonetic = phonetic_key(item)
     if phrase == item:
         raise SystemExit(0)
     if phrase_compact == item_compact:
+        raise SystemExit(0)
+    if phrase_phonetic and phrase_phonetic == item_phonetic:
         raise SystemExit(0)
     token_count = len(item.split())
     if token_count >= 2 and len(item) >= 8:
@@ -119,6 +135,18 @@ for item in allowed:
             raise SystemExit(0)
         if item_compact and item_compact in phrase_compact:
             raise SystemExit(0)
+    if min(len(phrase_compact), len(item_compact)) >= 5:
+        length_delta = abs(len(phrase_compact) - len(item_compact))
+        if length_delta <= max(2, len(item_compact) // 3):
+            score = max(
+                similarity(phrase, item),
+                similarity(phrase_compact, item_compact),
+                similarity(phrase_phonetic, item_phonetic),
+            )
+            if score >= 0.88:
+                ranked.append(score)
+if ranked and (len(ranked) == 1 or sorted(ranked, reverse=True)[0] - sorted(ranked, reverse=True)[1] >= 0.08):
+    raise SystemExit(0)
 raise SystemExit(1)
 PY
 }

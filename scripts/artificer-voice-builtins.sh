@@ -33,7 +33,6 @@ import sys
 text = sys.argv[1] if len(sys.argv) > 1 else ""
 text = text.lower()
 text = re.sub(r"\bcode\s+x\b", "codex", text)
-text = re.sub(r"\bcodecs\b", "codex", text)
 text = re.sub(r"\bthe\b", " ", text)
 text = re.sub(r"[^a-z0-9 ]+", " ", text)
 text = re.sub(r"\s+", " ", text).strip()
@@ -90,6 +89,7 @@ resolve_app_name() {
 import os
 import re
 import sys
+from difflib import SequenceMatcher
 
 raw = sys.argv[1] if len(sys.argv) > 1 else ""
 require_match = os.environ.get("ARTIFICER_VOICE_APP_MATCH_REQUIRED") == "1"
@@ -97,7 +97,6 @@ require_match = os.environ.get("ARTIFICER_VOICE_APP_MATCH_REQUIRED") == "1"
 def normalize(text):
     text = text.lower()
     text = re.sub(r"\bcode\s+x\b", "codex", text)
-    text = re.sub(r"\bcodecs\b", "codex", text)
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     text = re.sub(r"\b(the|app|application|desktop)\b", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
@@ -106,8 +105,21 @@ def normalize(text):
 def compact(text):
     return normalize(text).replace(" ", "")
 
+def phonetic_key(text):
+    key = compact(text)
+    key = re.sub(r"(cks|ks|cs)", "x", key)
+    key = re.sub(r"ph", "f", key)
+    key = re.sub(r"y$", "i", key)
+    return key
+
+def similarity(left, right):
+    if not left or not right:
+        return 0.0
+    return SequenceMatcher(None, left, right).ratio()
+
 phrase = normalize(raw)
 phrase_compact = compact(raw)
+phrase_phonetic = phonetic_key(raw)
 apps = []
 app_dirs = os.environ.get("ARTIFICER_VOICE_APP_DIRS")
 if app_dirs:
@@ -128,12 +140,37 @@ for folder in folders:
             apps.append((normalized, normalized.replace(" ", ""), display))
 
 for normalized, normalized_compact, display in sorted(apps, key=lambda item: len(item[0]), reverse=True):
+    normalized_phonetic = phonetic_key(normalized)
     if normalized and re.search(r"(^| )" + re.escape(normalized) + r"( |$)", phrase):
         print(display)
         raise SystemExit(0)
     if normalized_compact and normalized_compact in phrase_compact:
         print(display)
         raise SystemExit(0)
+    if normalized_phonetic and normalized_phonetic == phrase_phonetic:
+        print(display)
+        raise SystemExit(0)
+
+ranked = []
+for normalized, normalized_compact, display in apps:
+    if min(len(phrase_compact), len(normalized_compact)) < 5:
+        continue
+    length_delta = abs(len(phrase_compact) - len(normalized_compact))
+    if length_delta > max(2, len(normalized_compact) // 3):
+        continue
+    normalized_phonetic = phonetic_key(normalized)
+    score = max(
+        similarity(phrase, normalized),
+        similarity(phrase_compact, normalized_compact),
+        similarity(phrase_phonetic, normalized_phonetic),
+    )
+    if score >= 0.82:
+        ranked.append((score, display))
+
+ranked.sort(reverse=True)
+if ranked and (len(ranked) == 1 or ranked[0][0] - ranked[1][0] >= 0.08):
+    print(ranked[0][1])
+    raise SystemExit(0)
 
 if require_match:
     raise SystemExit(1)

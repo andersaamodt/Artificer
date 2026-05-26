@@ -129,11 +129,21 @@ grep -q 'open -a Codex' "$log_file" || {
 
 : > "$log_file"
 run_voice "to codecs" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "common Codex transcription variant should still trigger a built-in command" >&2
+  printf '%s\n' "near-match app transcription should still trigger a known app command" >&2
   exit 1
 }
 grep -q 'open -a Codex' "$log_file" || {
-  printf '%s\n' "codecs transcription should resolve to the installed Codex app" >&2
+  printf '%s\n' "near-match app transcription should resolve to the closest installed app" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "to safary" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "fuzzy app matching should tolerate small transcription edits" >&2
+  exit 1
+}
+grep -q 'open -a Safari' "$log_file" || {
+  printf '%s\n' "small app-name edit should resolve to the closest installed app" >&2
   exit 1
 }
 
@@ -292,6 +302,16 @@ grep -q '^local-action$' "$log_file" || {
 : > "$log_file"
 run_voice "mainscreen turn on" | grep -q '"status":"triggered"' || {
   printf '%s\n' "mainscreen recognition should implicitly match main screen local action phrases" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "latency checks" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "custom phrase matching should tolerate small transcription edits" >&2
+  exit 1
+}
+grep -q '^local-action$' "$log_file" || {
+  printf '%s\n' "near-match custom phrase should run the configured command" >&2
   exit 1
 }
 
