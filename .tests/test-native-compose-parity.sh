@@ -185,6 +185,18 @@ PY
     printf '%s\n' "Native model picker should show a description for each model: $file" >&2
     exit 1
   }
+  grep -q 'modelDisplayNameSegments' "$file" || {
+    printf '%s\n' "Native model picker should format lowercase model ids as display titles: $file" >&2
+    exit 1
+  }
+  grep -q 'modelDisplayVersion' "$file" || {
+    printf '%s\n' "Native model picker should preserve model version tags in display titles: $file" >&2
+    exit 1
+  }
+  if grep -q 'let parts = trimmed.split(separator: ":", maxSplits: 1)' "$file"; then
+    printf '%s\n' "Native model picker should not drop model version tags from display titles: $file" >&2
+    exit 1
+  fi
   grep -q 'private struct ComposerRunModePopover: View' "$file" || {
     printf '%s\n' "Native run-mode picker should use the descriptive hosted-style popover: $file" >&2
     exit 1

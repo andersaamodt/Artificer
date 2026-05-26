@@ -4279,9 +4279,48 @@ private struct ComposerToggleIconButton: View {
 private func modelDisplayName(_ modelName: String) -> String {
   let trimmed = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
   guard !trimmed.isEmpty else { return "Select model" }
-  let parts = trimmed.split(separator: ":", maxSplits: 1).map(String.init)
-  guard let first = parts.first, !first.isEmpty else { return trimmed }
-  return first
+  guard trimmed != "Select model" else { return trimmed }
+  return trimmed
+    .split { character in
+      character == ":" || character == "-" || character == "_" || character == "/"
+    }
+    .flatMap(modelDisplayNameSegments)
+    .filter { !$0.isEmpty }
+    .joined(separator: " ")
+}
+
+private func modelDisplayNameSegments(_ token: Substring) -> [String] {
+  let raw = String(token)
+  guard !raw.isEmpty else { return [] }
+  guard let firstNumberIndex = raw.firstIndex(where: { $0.isNumber }) else {
+    return [modelDisplayWord(raw)]
+  }
+  if firstNumberIndex == raw.startIndex {
+    return [modelDisplayVersion(raw)]
+  }
+  let prefix = String(raw[..<firstNumberIndex])
+  let suffix = String(raw[firstNumberIndex...])
+  if prefix.count == 1 {
+    return [modelDisplayWord(prefix) + modelDisplayVersion(suffix)]
+  }
+  return [modelDisplayWord(prefix), modelDisplayVersion(suffix)]
+}
+
+private func modelDisplayWord(_ word: String) -> String {
+  switch word.lowercased() {
+  case "gpt": return "GPT"
+  case "gguf": return "GGUF"
+  case "llm": return "LLM"
+  case "llava": return "LLaVA"
+  default:
+    return word.prefix(1).uppercased() + word.dropFirst().lowercased()
+  }
+}
+
+private func modelDisplayVersion(_ version: String) -> String {
+  version.map { character in
+    character.isLetter ? character.uppercased() : String(character)
+  }.joined()
 }
 
 private func runStatusLabel(_ status: String) -> String {
