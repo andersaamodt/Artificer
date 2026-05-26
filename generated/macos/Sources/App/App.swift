@@ -8204,6 +8204,11 @@ private final class ArtificerModel: ObservableObject {
       }
     }) else {
       appendVoiceAutomationLog("native microphone authorization timed out on main actor")
+      if persistedVoiceAutomationMicrophoneAccessGranted() {
+        appendVoiceAutomationLog("native microphone authorization using cached grant after system timeout")
+        markVoiceAutomationMicrophoneAccessGranted()
+        return true
+      }
       return false
     }
     if granted {
@@ -8616,6 +8621,10 @@ private final class ArtificerModel: ObservableObject {
       }
     }) else {
       appendVoiceAutomationLog("native microphone authorization timed out via detached AVCaptureDevice")
+      if persistedVoiceAutomationMicrophoneGrantFileExists() {
+        appendVoiceAutomationLog("native microphone authorization using cached grant after detached system timeout")
+        return true
+      }
       return false
     }
     appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
