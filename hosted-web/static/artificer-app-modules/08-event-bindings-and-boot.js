@@ -485,28 +485,17 @@
     });
 
     on(el.reasoningMenu, "click", function (event) {
-      var item = event.target.closest("button[data-reasoning]");
+      var item = event.target.closest("button[data-effort]");
       if (!item) {
         return;
       }
-      saveReasoningEffort(item.getAttribute("data-reasoning"));
+      saveEffortPreset(item.getAttribute("data-effort"));
       closeAllMenus();
       renderUi();
     });
 
-    on(el.computeMenuBtn, "click", function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleMenu("compute-menu", el.computeMenuBtn);
-    });
-
-    on(el.computeMenu, "click", function (event) {
-      var item = event.target.closest("button[data-compute-budget]");
-      if (!item) {
-        return;
-      }
-      saveComputeBudget(item.getAttribute("data-compute-budget"));
-      closeAllMenus();
+    on(el.untilCompleteToggle, "change", function () {
+      saveUntilComplete(el.untilCompleteToggle.checked);
       renderUi();
     });
 

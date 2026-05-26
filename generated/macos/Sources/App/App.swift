@@ -3963,7 +3963,7 @@ private struct ComposerEffortBudgetPicker: View {
   @State private var isPresented = false
 
   private var labelText: String {
-    "\(composerOptionDisplayName(model.reasoningEffort)) / \(composerComputeBudgetDisplayName(model.computeBudget))"
+    model.composerEffortLabel
   }
 
   var body: some View {
@@ -3974,7 +3974,7 @@ private struct ComposerEffortBudgetPicker: View {
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help("Reasoning depth and compute budget")
+    .help("Effort")
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerEffortBudgetPopover(model: model)
     }
@@ -3988,19 +3988,18 @@ private struct ComposerEffortBudgetPopover: View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 10) {
         ComposerChoiceSection(
-          title: "Reasoning effort",
-          values: model.reasoningEfforts,
-          selection: $model.reasoningEffort,
-          displayName: composerOptionDisplayName,
-          description: reasoningEffortDescription
+          title: "Effort",
+          values: model.effortPresets,
+          selection: Binding(
+            get: { model.effortPreset },
+            set: { model.applyEffortPreset($0) }
+          ),
+          displayName: composerEffortDisplayName,
+          description: effortPresetDescription
         )
-        ComposerChoiceSection(
-          title: "Compute budget",
-          values: model.computeBudgets,
-          selection: $model.computeBudget,
-          displayName: composerComputeBudgetDisplayName,
-          description: computeBudgetDescription
-        )
+        Toggle("Until complete", isOn: $model.untilComplete)
+          .toggleStyle(.checkbox)
+          .help("Keep working until the completion criteria are met.")
       }
       .padding(10)
     }
@@ -4442,18 +4441,27 @@ private func composerComputeBudgetDisplayName(_ value: String) -> String {
   }
 }
 
-private func reasoningEffortDescription(_ value: String) -> String {
+private func composerEffortDisplayName(_ value: String) -> String {
   switch value {
+  case "auto": return "Auto"
+  default: return composerOptionDisplayName(value)
+  }
+}
+
+private func effortPresetDescription(_ value: String) -> String {
+  switch value {
+  case "auto":
+    return "Let the runtime choose the effort profile."
   case "low":
-    return "Lower planning depth for straightforward turns."
+    return "Faster, lighter work for straightforward turns."
   case "medium":
-    return "Balanced reasoning depth for normal work."
+    return "Balanced effort for normal work."
   case "high":
-    return "Deeper planning for complex or risky tasks."
+    return "More planning and run room for complex tasks."
   case "extra-high":
-    return "Maximum reasoning depth for hard investigations."
+    return "Maximum effort for hard investigations."
   default:
-    return composerOptionDisplayName(value)
+    return composerEffortDisplayName(value)
   }
 }
 
@@ -6312,6 +6320,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var assistantModeID = ""
   @Published var reasoningEffort = "medium"
   @Published var computeBudget = "auto"
+  @Published var untilComplete = false
   @Published var commandExecMode = "ask-some"
   @Published var permissionMode = "default"
   @Published var programmerReview = true
@@ -6326,10 +6335,50 @@ private final class ArtificerModel: ObservableObject {
 
   let runModes = ["instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"]
   let reasoningEfforts = ["low", "medium", "high", "extra-high"]
+  let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
   let computeBudgets = ["auto", "quick", "standard", "long", "until-complete"]
   let commandExecModes = ["ask-some", "all", "none"]
   let permissionModes = ["default", "workspace-write", "read-only"]
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
+
+  var effortPreset: String {
+    if computeBudget == "auto", reasoningEffort == "medium" {
+      return "auto"
+    }
+    if effortPresets.contains(reasoningEffort) {
+      return reasoningEffort
+    }
+    return "medium"
+  }
+
+  var effectiveComputeBudget: String {
+    untilComplete ? "until-complete" : computeBudget
+  }
+
+  var composerEffortLabel: String {
+    let base = composerEffortDisplayName(effortPreset)
+    return untilComplete ? "\(base) + Until complete" : base
+  }
+
+  func applyEffortPreset(_ preset: String) {
+    switch preset {
+    case "auto":
+      reasoningEffort = "medium"
+      computeBudget = "auto"
+    case "low":
+      reasoningEffort = "low"
+      computeBudget = "quick"
+    case "high":
+      reasoningEffort = "high"
+      computeBudget = "long"
+    case "extra-high":
+      reasoningEffort = "extra-high"
+      computeBudget = "long"
+    default:
+      reasoningEffort = "medium"
+      computeBudget = "standard"
+    }
+  }
 
   var activeRunModeLabel: String {
     if runMode == "assistant", let assistantMode = assistantMode(named: assistantModeID) {
@@ -8268,7 +8317,7 @@ private final class ArtificerModel: ObservableObject {
       sessionID,
       text,
       runMode,
-      computeBudget,
+      effectiveComputeBudget,
       commandExecMode,
       permissionMode,
       programmerReview ? "1" : "0",

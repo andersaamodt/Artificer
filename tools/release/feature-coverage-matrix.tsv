@@ -21,7 +21,7 @@ control_plane_attention_resume_runtime	Headless clients can hit a real approval 
 control_plane_self_actuation_runtime	Headless self-actuation preview and apply route through the control plane with confirm-token and idempotency behavior preserved.	test-control-plane-self-actuation-runtime.sh
 runtime_lsp_code_context	Headless code-context requests can surface compact LSP diagnostics and symbols through the control plane when a local probe is available.	test-lsp-code-context-runtime.sh
 runtime_tool_hook_and_structured_evidence	Structured runtime evidence and internal tool hooks preserve git/LSP enrichment plus pre/post tool execution records without requiring the GUI.	test-tool-hook-and-structured-evidence.sh
-control_mode_ui_normalization_parity	Compute budget, command execution mode, and permissions normalization stay synchronized across backend runtime rules, frontend state normalization, and visible control menus.	test-control-mode-ui-normalization-parity.sh
+control_mode_ui_normalization_parity	Effort, compute budget, command execution mode, and permissions normalization stay synchronized across backend runtime rules, frontend state normalization, and visible control menus.	test-control-mode-ui-normalization-parity.sh
 runtime_alias_normalization_contract	Runtime action surfaces canonicalize accepted aliases consistently for queue runs, automations, and command policy mode persistence.	test-runtime-alias-normalization-contract.sh
 workspace_add_modal_and_tilde	Add Project supports ~/ expansion and modal action order.	test-add-workspace-tilde-and-modal-actions.sh,test-add-workspace-tilde-runtime.sh
 workspace_browse_path_population	Browse and directory picker populate folder path and placeholder.	test-workspace-browse-path-population.sh

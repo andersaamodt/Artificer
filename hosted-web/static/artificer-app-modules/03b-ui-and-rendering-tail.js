@@ -150,30 +150,21 @@
     if (el.reasoningMenuBtn) {
       el.reasoningMenuBtn.innerHTML =
         "<span class='menu-icon reasoning-brain-icon' aria-hidden='true'>" + reasoningIconMarkup() + "</span>" +
-        "<span>" + escHtml(reasoningLabel(state.reasoningEffort)) + "</span>";
+        "<span>" + escHtml(composerEffortLabel()) + "</span>";
+      el.reasoningMenuBtn.setAttribute("aria-label", "Effort: " + composerEffortLabel());
     }
 
     if (el.reasoningMenu) {
-      var buttons = el.reasoningMenu.querySelectorAll("button[data-reasoning]");
+      var buttons = el.reasoningMenu.querySelectorAll("button[data-effort]");
+      var activeEffort = effortPresetForState();
       for (var i = 0; i < buttons.length; i += 1) {
-        var level = buttons[i].getAttribute("data-reasoning");
-        buttons[i].classList.toggle("active", level === state.reasoningEffort);
+        var level = buttons[i].getAttribute("data-effort");
+        buttons[i].classList.toggle("active", level === activeEffort);
       }
     }
 
-    if (el.computeMenuBtn) {
-      el.computeMenuBtn.innerHTML =
-        "<span class='menu-icon compute-clock-icon' aria-hidden='true'><svg viewBox='0 0 16 16' fill='none' stroke='currentColor' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'><circle cx='8' cy='8' r='5.6'></circle><path d='M8 4.9v3.4l2.2 1.4'></path></svg></span>" +
-        "<span>" + escHtml(computeBudgetLabel(state.computeBudget)) + "</span>";
-      el.computeMenuBtn.setAttribute("aria-label", "Compute budget: " + computeBudgetLabel(state.computeBudget));
-    }
-
-    if (el.computeMenu) {
-      var computeButtons = el.computeMenu.querySelectorAll("button[data-compute-budget]");
-      for (var ci = 0; ci < computeButtons.length; ci += 1) {
-        var budget = normalizeComputeBudget(computeButtons[ci].getAttribute("data-compute-budget"));
-        computeButtons[ci].classList.toggle("active", budget === normalizeComputeBudget(state.computeBudget));
-      }
+    if (el.untilCompleteToggle) {
+      el.untilCompleteToggle.checked = !!state.untilComplete;
     }
 
     var triageMode = !!state.activeTriage;

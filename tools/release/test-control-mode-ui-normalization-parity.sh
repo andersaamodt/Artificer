@@ -66,12 +66,30 @@ for budget_name in $canonical_compute_budgets; do
     printf '%s\n' "frontend normalizeComputeBudget missing budget branch: $budget_name" >&2
     exit 1
   fi
-  if ! grep -Fq "data-compute-budget=\"$budget_name\"" "$index_md_file"; then
-    printf '%s\n' "index.md compute budget menu missing canonical option: $budget_name" >&2
+done
+
+canonical_effort_options="
+auto
+low
+medium
+high
+extra-high
+"
+
+for effort_name in $canonical_effort_options; do
+  if ! grep -Fq "data-effort=\"$effort_name\"" "$index_md_file"; then
+    printf '%s\n' "index.md effort menu missing canonical option: $effort_name" >&2
     exit 1
   fi
-  if ! grep -Fq "data-compute-budget=\"$budget_name\"" "$index_html_file"; then
-    printf '%s\n' "index.html compute budget menu missing canonical option: $budget_name" >&2
+  if ! grep -Fq "data-effort=\"$effort_name\"" "$index_html_file"; then
+    printf '%s\n' "index.html effort menu missing canonical option: $effort_name" >&2
+    exit 1
+  fi
+done
+
+for file_path in "$index_md_file" "$index_html_file"; do
+  if ! grep -Fq 'id="until-complete-toggle"' "$file_path"; then
+    printf '%s\n' "$file_path missing Until complete checkbox" >&2
     exit 1
   fi
 done
@@ -236,4 +254,4 @@ for parse_target in "$backend_mode_file" "$backend_queue_file"; do
   fi
 done
 
-printf '%s\n' "ok control-mode UI/normalization parity: compute budget, command execution mode, and permissions remain synchronized across backend normalization, frontend normalization, and menus"
+printf '%s\n' "ok control-mode UI/normalization parity: effort, compute budget, command execution mode, and permissions remain synchronized across backend normalization, frontend normalization, and menus"

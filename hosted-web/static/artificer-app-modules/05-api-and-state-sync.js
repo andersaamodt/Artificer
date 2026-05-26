@@ -230,7 +230,7 @@
     state.runMode = next;
     storageSet("artificer.runMode", next);
     saveAgentLoopEnabled(!!profile.advancedLoop);
-    saveReasoningEffort(profile.reasoning);
+    saveEffortPreset(next === "auto" ? "auto" : profile.reasoning);
   }
 
   function saveReasoningEffort(level) {
@@ -240,6 +240,45 @@
     }
     state.reasoningEffort = next;
     storageSet("artificer.reasoningEffort", next);
+  }
+
+  function computeBudgetForReasoningEffort(level) {
+    if (level === "low") {
+      return "quick";
+    }
+    if (level === "high" || level === "extra-high") {
+      return "long";
+    }
+    return "standard";
+  }
+
+  function effortPresetForState() {
+    var budget = normalizeComputeBudget(state.computeBudget);
+    if (budget === "auto" && state.reasoningEffort === "medium") {
+      return "auto";
+    }
+    if (
+      state.reasoningEffort === "low" ||
+      state.reasoningEffort === "medium" ||
+      state.reasoningEffort === "high" ||
+      state.reasoningEffort === "extra-high"
+    ) {
+      return state.reasoningEffort;
+    }
+    return "medium";
+  }
+
+  function saveEffortPreset(value) {
+    var preset = String(value || "").toLowerCase();
+    if (preset === "auto") {
+      state.reasoningEffort = "medium";
+      state.computeBudget = "auto";
+    } else {
+      saveReasoningEffort(preset);
+      state.computeBudget = computeBudgetForReasoningEffort(state.reasoningEffort);
+    }
+    storageSet("artificer.reasoningEffort", state.reasoningEffort);
+    storageSet("artificer.computeBudget", state.computeBudget);
   }
 
   function normalizeComputeBudget(value) {
@@ -256,10 +295,13 @@
     return next;
   }
 
-  function saveComputeBudget(value) {
-    var next = normalizeComputeBudget(value);
-    state.computeBudget = next;
-    storageSet("artificer.computeBudget", next);
+  function saveUntilComplete(enabled) {
+    state.untilComplete = !!enabled;
+    storageSet("artificer.untilComplete", state.untilComplete ? "1" : "0");
+    if (!state.untilComplete && state.computeBudget === "until-complete") {
+      state.computeBudget = computeBudgetForReasoningEffort(state.reasoningEffort);
+      storageSet("artificer.computeBudget", state.computeBudget);
+    }
   }
 
   function normalizeProgrammerReviewEnabledValue(value) {
@@ -326,6 +368,21 @@
       return "Until Complete";
     }
     return "Auto";
+  }
+
+  function effortPresetLabel(value) {
+    if (value === "auto") {
+      return "Auto";
+    }
+    return reasoningLabel(value);
+  }
+
+  function composerEffortLabel() {
+    var label = effortPresetLabel(effortPresetForState());
+    if (state.untilComplete) {
+      return label + " + Until complete";
+    }
+    return label;
   }
 
   function computeBudgetRequestTimeoutMs(value, runPayload) {
@@ -436,7 +493,7 @@
       reasoning: reasoning,
       maxIterations: iterations,
       advancedLoop: advancedLoop,
-      computeBudget: normalizeComputeBudget(state.computeBudget)
+      computeBudget: state.untilComplete ? "until-complete" : normalizeComputeBudget(state.computeBudget)
     };
   }
 

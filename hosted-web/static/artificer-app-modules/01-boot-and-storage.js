@@ -801,6 +801,7 @@
     runModeMoreExpanded: false,
     reasoningEffort: storageGet("artificer.reasoningEffort", "medium"),
     computeBudget: storageGet("artificer.computeBudget", "auto"),
+    untilComplete: storageGet("artificer.untilComplete", storageGet("artificer.computeBudget", "auto") === "until-complete" ? "1" : "0") === "1",
     programmerReviewEnabled: storageGet("artificer.programmerReviewEnabled", "1") !== "0",
     programmerReviewRounds: Number(storageGet("artificer.programmerReviewRounds", "2")),
     gitByWorkspace: {},
@@ -1215,6 +1216,7 @@
   ) {
     state.computeBudget = "auto";
   }
+  state.untilComplete = !!state.untilComplete || state.computeBudget === "until-complete";
   if (!/^[a-z0-9_-]+$/.test(String(state.activeTheme || ""))) {
     state.activeTheme = "psionic";
   }
@@ -1283,6 +1285,15 @@
   } else if (state.runMode === "assistant") {
     state.agentLoopEnabled = true;
     state.reasoningEffort = "extra-high";
+  }
+  if (!state.untilComplete) {
+    if (state.reasoningEffort === "low") {
+      state.computeBudget = "quick";
+    } else if (state.reasoningEffort === "high" || state.reasoningEffort === "extra-high") {
+      state.computeBudget = "long";
+    } else if (state.computeBudget !== "auto") {
+      state.computeBudget = "standard";
+    }
   }
 
   var el = {
@@ -1360,8 +1371,7 @@
     agentLoopToggle: document.getElementById("agent-loop-toggle"),
     reasoningMenuBtn: document.getElementById("reasoning-menu-btn"),
     reasoningMenu: document.getElementById("reasoning-menu"),
-    computeMenuBtn: document.getElementById("compute-menu-btn"),
-    computeMenu: document.getElementById("compute-menu"),
+    untilCompleteToggle: document.getElementById("until-complete-toggle"),
     runTodoMonitor: document.getElementById("run-todo-monitor"),
     runTodoMonitorLabel: document.getElementById("run-todo-monitor-label"),
     runTodoMonitorList: document.getElementById("run-todo-monitor-list"),
@@ -1588,7 +1598,6 @@
     "model-picker-menu": el.modelPickerMenu,
     "run-mode-menu": el.runModeMenu,
     "reasoning-menu": el.reasoningMenu,
-    "compute-menu": el.computeMenu,
     "send-menu": el.sendMenu,
     "context-window-menu": el.contextWindowMenu,
     "models-pane": el.modelsPane

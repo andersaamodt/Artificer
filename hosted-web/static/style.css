@@ -1554,17 +1554,18 @@ button:disabled,
   padding: 8px 10px !important;
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   font-size: 0.82rem;
   cursor: pointer;
+  text-align: left;
 }
 
 .perm-toggle-text {
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .perm-access-toggle .loop-track {
+  margin-left: auto;
   flex: 0 0 auto;
 }
 
@@ -3734,7 +3735,7 @@ button:disabled,
 }
 
 #reasoning-menu {
-  min-width: 170px;
+  min-width: 210px;
   top: auto;
   bottom: calc(100% + 7px);
 }
@@ -3749,6 +3750,22 @@ button:disabled,
 
 #reasoning-menu button {
   justify-content: space-between;
+}
+
+#reasoning-menu .effort-until-complete-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.84rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#reasoning-menu .effort-until-complete-row input {
+  margin: 0;
 }
 
 .reasoning-brain-icon {
@@ -3773,74 +3790,6 @@ button:disabled,
 }
 
 #reasoning-menu button.active .check {
-  opacity: 1;
-}
-
-#compute-menu {
-  min-width: 188px;
-  top: auto;
-  bottom: calc(100% + 7px);
-}
-
-#compute-menu .menu-title {
-  margin: 0;
-  padding: 8px 10px 7px;
-  font-size: 0.78rem;
-  color: var(--menu-muted);
-  border-bottom: 1px solid var(--line);
-}
-
-#compute-menu button {
-  justify-content: space-between;
-}
-
-.compute-btn {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text);
-  font-size: 0.88rem;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px 6px 0;
-  position: relative;
-  cursor: pointer;
-}
-
-.compute-btn::after {
-  content: "▾";
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.compute-clock-icon {
-  color: var(--text-muted);
-}
-
-.compute-clock-icon svg {
-  width: 14px;
-  height: 14px;
-  display: block;
-}
-
-#compute-menu .check {
-  opacity: 0;
-  color: var(--menu-active-text);
-  font-size: 0.88rem;
-}
-
-#compute-menu button.active {
-  background: var(--menu-active-bg);
-  color: var(--menu-active-text);
-}
-
-#compute-menu button.active .check {
   opacity: 1;
 }
 
@@ -3899,10 +3848,6 @@ button:disabled,
 
 .composer-reasoning-anchor {
   margin-left: 6px;
-}
-
-.composer-compute-anchor {
-  margin-left: 2px;
 }
 
 .run-fab:hover:not(:disabled) {
