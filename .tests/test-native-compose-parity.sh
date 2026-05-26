@@ -53,8 +53,8 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native model picker should sit on the main composer control row: $file" >&2
     exit 1
   fi
-  if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerRunModePicker(model: model)'; then
-    printf '%s\n' "Native run-mode picker should sit on the main composer control row: $file" >&2
+  if sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerRunModePicker(model: model)'; then
+    printf '%s\n' "Native composer row should not keep the redundant Auto/Thinking run-mode dropdown: $file" >&2
     exit 1
   fi
   if ! sed -n '/private struct ComposerControlRow: View/,/private struct PromptTextEditor: NSViewRepresentable/p' "$file" | grep -q 'ComposerPermissionsPicker(model: model)'; then
@@ -89,7 +89,6 @@ body = match.group("body")
 ordered = [
     "FloatingIconButton(title: \"Attach files\"",
     "ComposerPermissionsPicker(model: model)",
-    "ComposerRunModePicker(model: model)",
     "ComposerModelMenu(model: model)",
     "title: model.isDictating ? \"Stop dictation\" : \"Dictate prompt\"",
     "title: \"Send prompt\"",
@@ -101,7 +100,7 @@ for token in ordered:
         raise SystemExit("Missing composer row item: " + token)
     positions.append(pos)
 if positions != sorted(positions):
-    raise SystemExit("Composer row order should be attach, security, run mode, model/effort/context, mic, send")
+    raise SystemExit("Composer row order should be attach, security, model/effort/context, mic, send")
 PY
   if ! sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
     printf '%s\n' "Native context-window indicator should be a smaller compact ring: $file" >&2
@@ -211,24 +210,20 @@ PY
     printf '%s\n' "Native model picker should not drop model version tags from display titles: $file" >&2
     exit 1
   fi
-  grep -q 'private struct ComposerRunModePopover: View' "$file" || {
-    printf '%s\n' "Native run-mode picker should use the descriptive hosted-style popover: $file" >&2
+  if grep -q 'private struct ComposerRunModePicker: View' "$file"; then
+    printf '%s\n' "Native composer should remove the old standalone run-mode dropdown implementation: $file" >&2
     exit 1
-  }
-  grep -q 'private struct ComposerRunModeRow: View' "$file" || {
-    printf '%s\n' "Native run-mode picker should render rich rows with descriptions: $file" >&2
+  fi
+  if grep -q 'private struct ComposerRunModePopover: View\|private struct ComposerRunModeRow: View' "$file"; then
+    printf '%s\n' "Native composer should not keep unused run-mode picker popover views: $file" >&2
     exit 1
-  }
-  grep -q 'runModeDescription' "$file" || {
-    printf '%s\n' "Native run-mode picker should include hosted mode descriptions: $file" >&2
+  fi
+  if grep -q 'ComposerOptionLabel(systemImage: "slider.horizontal.3"' "$file"; then
+    printf '%s\n' "Native composer should not expose the old Auto/Thinking run-mode dropdown glyph: $file" >&2
     exit 1
-  }
-  grep -q 'model.modeRuntime?.modes' "$file" || {
-    printf '%s\n' "Native run-mode picker should include runtime team modes: $file" >&2
-    exit 1
-  }
+  fi
   grep -q 'assistantModeID' "$file" || {
-    printf '%s\n' "Native run-mode picker should track the selected runtime team id: $file" >&2
+    printf '%s\n' "Native composer should still preserve the selected runtime team id: $file" >&2
     exit 1
   }
   grep -q 'session-set-model' "$file" || {
@@ -236,7 +231,7 @@ PY
     exit 1
   }
   grep -q '"instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"' "$file" || {
-    printf '%s\n' "Native run-mode menu should match hosted Artificer modes: $file" >&2
+    printf '%s\n' "Native automation run-mode options should match Artificer modes: $file" >&2
     exit 1
   }
   grep -q '"auto", "quick", "standard", "long", "until-complete"' "$file" || {
