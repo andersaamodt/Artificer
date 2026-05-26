@@ -83,6 +83,14 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should not bury voice command editing in Automations: $file" >&2
     exit 1
   fi
+  if grep -q 'Save Local Actions\|private struct VoiceLocalActionEditor' "$file"; then
+    printf '%s\n' "Native Settings should not duplicate custom voice action editing below the table: $file" >&2
+    exit 1
+  fi
+  grep -q 'VoiceCustomActionEditSheet' "$file" || {
+    printf '%s\n' "Native Settings should edit custom voice actions from table rows: $file" >&2
+    exit 1
+  }
   grep -q 'Allow self-reschedule' "$file" || {
     printf '%s\n' "Native automation creation should restore self-reschedule control: $file" >&2
     exit 1

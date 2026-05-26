@@ -5238,25 +5238,6 @@ private struct VoiceControlPreferencesTab: View {
             .foregroundStyle(.secondary)
           VoiceCommandListboxTable(model: model)
             .padding(.top, 2)
-          Text("Custom Actions")
-            .font(.subheadline.weight(.semibold))
-            .padding(.top, 8)
-          VoiceLocalActionEditor(
-            title: "Local action 1",
-            name: $model.voiceLocalAction1Name,
-            command: $model.voiceLocalAction1Command,
-            phrases: $model.voiceLocalAction1Phrases
-          )
-          VoiceLocalActionEditor(
-            title: "Local action 2",
-            name: $model.voiceLocalAction2Name,
-            command: $model.voiceLocalAction2Command,
-            phrases: $model.voiceLocalAction2Phrases
-          )
-          Button("Save Local Actions") {
-            Task { await model.saveVoiceCommandPhrases() }
-          }
-          .disabled(!model.canSaveVoiceCommandPhrases)
         }
         .padding(.leading, 18)
         VStack(alignment: .leading, spacing: 8) {
@@ -5675,6 +5656,7 @@ private struct RuntimeFailureTaxonomyView: View {
 
 private struct VoiceCommandListboxTable: View {
   @ObservedObject var model: ArtificerModel
+  @State private var editingCustomAction: VoiceCustomActionDraft?
 
   private var rows: [VoiceCommandTableRowData] {
     var result: [VoiceCommandTableRowData] = [
@@ -5769,6 +5751,7 @@ private struct VoiceCommandListboxTable: View {
     ]
     result.append(customRow(
       id: "custom-1",
+      index: 1,
       fallbackTitle: "Local action 1",
       name: model.voiceLocalAction1Name,
       command: model.voiceLocalAction1Command,
@@ -5776,6 +5759,7 @@ private struct VoiceCommandListboxTable: View {
     ))
     result.append(customRow(
       id: "custom-2",
+      index: 2,
       fallbackTitle: "Local action 2",
       name: model.voiceLocalAction2Name,
       command: model.voiceLocalAction2Command,
@@ -5790,7 +5774,11 @@ private struct VoiceCommandListboxTable: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            VoiceCommandTableRow(row: row, isEven: index.isMultiple(of: 2))
+            VoiceCommandTableRow(row: row, isEven: index.isMultiple(of: 2)) { selectedRow in
+              if let draft = draftForCustomRow(selectedRow) {
+                editingCustomAction = draft
+              }
+            }
           }
         }
       }
@@ -5803,9 +5791,14 @@ private struct VoiceCommandListboxTable: View {
         .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
     )
     .clipShape(RoundedRectangle(cornerRadius: 8))
+    .sheet(item: $editingCustomAction) { draft in
+      VoiceCustomActionEditSheet(draft: draft) { updatedDraft in
+        applyCustomActionDraft(updatedDraft)
+      }
+    }
   }
 
-  private func customRow(id: String, fallbackTitle: String, name: String, command: String, phrases: String) -> VoiceCommandTableRowData {
+  private func customRow(id: String, index: Int, fallbackTitle: String, name: String, command: String, phrases: String) -> VoiceCommandTableRowData {
     let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
     let trimmedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
     let parsedPhrases = phrases
@@ -5821,8 +5814,48 @@ private struct VoiceCommandListboxTable: View {
       phrases: parsedPhrases.isEmpty ? ["Add comma-separated phrases below"] : parsedPhrases,
       action: trimmedCommand.isEmpty ? "Set a shell command below." : trimmedCommand,
       state: isComplete ? (model.voiceAutomationsEnabled ? "Ready" : "Off") : (hasAnyValue ? "Incomplete" : "Empty"),
-      isCommandText: !trimmedCommand.isEmpty
+      isCommandText: !trimmedCommand.isEmpty,
+      customIndex: index
     )
+  }
+
+  private func draftForCustomRow(_ row: VoiceCommandTableRowData) -> VoiceCustomActionDraft? {
+    switch row.customIndex {
+    case 1:
+      return VoiceCustomActionDraft(
+        index: 1,
+        title: "Local action 1",
+        name: model.voiceLocalAction1Name,
+        command: model.voiceLocalAction1Command,
+        phrases: model.voiceLocalAction1Phrases
+      )
+    case 2:
+      return VoiceCustomActionDraft(
+        index: 2,
+        title: "Local action 2",
+        name: model.voiceLocalAction2Name,
+        command: model.voiceLocalAction2Command,
+        phrases: model.voiceLocalAction2Phrases
+      )
+    default:
+      return nil
+    }
+  }
+
+  private func applyCustomActionDraft(_ draft: VoiceCustomActionDraft) {
+    switch draft.index {
+    case 1:
+      model.voiceLocalAction1Name = draft.name
+      model.voiceLocalAction1Command = draft.command
+      model.voiceLocalAction1Phrases = draft.phrases
+    case 2:
+      model.voiceLocalAction2Name = draft.name
+      model.voiceLocalAction2Command = draft.command
+      model.voiceLocalAction2Phrases = draft.phrases
+    default:
+      return
+    }
+    Task { await model.saveVoiceCommandPhrases() }
   }
 
   private func effectiveState(_ featureEnabled: Bool) -> String {
@@ -5838,6 +5871,11 @@ private struct VoiceCommandTableRowData: Identifiable {
   let action: String
   let state: String
   var isCommandText = false
+  var customIndex: Int?
+
+  var isCustomEditable: Bool {
+    customIndex != nil
+  }
 }
 
 private struct VoiceCommandTableHeader: View {
@@ -5865,6 +5903,7 @@ private struct VoiceCommandTableHeader: View {
 private struct VoiceCommandTableRow: View {
   let row: VoiceCommandTableRowData
   let isEven: Bool
+  let onEdit: (VoiceCommandTableRowData) -> Void
 
   var body: some View {
     HStack(alignment: .top, spacing: 10) {
@@ -5878,13 +5917,27 @@ private struct VoiceCommandTableRow: View {
         .frame(width: 118, alignment: .leading)
       VoiceCommandPhraseFlow(phrases: row.phrases)
         .frame(maxWidth: .infinity, alignment: .leading)
-      Text(row.action)
-        .font(row.isCommandText ? .system(.caption, design: .monospaced) : .caption)
-        .foregroundStyle(row.isCommandText ? Color.primary : Color.secondary)
-        .lineLimit(3)
-        .truncationMode(.middle)
-        .textSelection(.enabled)
-        .frame(width: 150, alignment: .leading)
+      HStack(alignment: .top, spacing: 6) {
+        Text(row.action)
+          .font(row.isCommandText ? .system(.caption, design: .monospaced) : .caption)
+          .foregroundStyle(row.isCommandText ? Color.primary : Color.secondary)
+          .lineLimit(3)
+          .truncationMode(.middle)
+          .textSelection(.enabled)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if row.isCustomEditable {
+          Button {
+            onEdit(row)
+          } label: {
+            Image(systemName: "pencil")
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(.secondary)
+          .help("Edit custom action")
+          .accessibilityLabel(Text("Edit \(row.title)"))
+        }
+      }
+      .frame(width: 150, alignment: .leading)
       Text(row.state)
         .font(.caption.weight(.semibold))
         .foregroundStyle(stateColor)
@@ -5897,6 +5950,13 @@ private struct VoiceCommandTableRow: View {
     .padding(.horizontal, 10)
     .padding(.vertical, 8)
     .background(isEven ? Color(nsColor: .textBackgroundColor).opacity(0.40) : Color(nsColor: .controlBackgroundColor).opacity(0.28))
+    .contentShape(Rectangle())
+    .onTapGesture(count: 2) {
+      if row.isCustomEditable {
+        onEdit(row)
+      }
+    }
+    .help(row.isCustomEditable ? "Double-click to edit this custom action." : "")
     .overlay(alignment: .bottom) {
       Divider()
     }
@@ -5915,6 +5975,81 @@ private struct VoiceCommandTableRow: View {
     default:
       return .secondary
     }
+  }
+}
+
+private struct VoiceCustomActionDraft: Identifiable {
+  let index: Int
+  let title: String
+  var name: String
+  var command: String
+  var phrases: String
+
+  var id: Int { index }
+}
+
+private struct VoiceCustomActionEditSheet: View {
+  let draft: VoiceCustomActionDraft
+  let onSave: (VoiceCustomActionDraft) -> Void
+
+  @Environment(\.dismiss) private var dismiss
+  @State private var name: String
+  @State private var command: String
+  @State private var phrases: String
+
+  init(draft: VoiceCustomActionDraft, onSave: @escaping (VoiceCustomActionDraft) -> Void) {
+    self.draft = draft
+    self.onSave = onSave
+    _name = State(initialValue: draft.name)
+    _command = State(initialValue: draft.command)
+    _phrases = State(initialValue: draft.phrases)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Edit \(draft.title)")
+        .font(.headline)
+      TextField("Name", text: $name)
+        .textFieldStyle(.roundedBorder)
+      TextField("Command", text: $command)
+        .textFieldStyle(.roundedBorder)
+      TextField("Phrases", text: $phrases)
+        .textFieldStyle(.roundedBorder)
+      HStack {
+        Button("Clear") {
+          name = ""
+          command = ""
+          phrases = ""
+        }
+        Spacer()
+        Button("Cancel") {
+          dismiss()
+        }
+        Button("Save") {
+          onSave(VoiceCustomActionDraft(
+            index: draft.index,
+            title: draft.title,
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            command: command.trimmingCharacters(in: .whitespacesAndNewlines),
+            phrases: phrases.trimmingCharacters(in: .whitespacesAndNewlines)
+          ))
+          dismiss()
+        }
+        .keyboardShortcut(.defaultAction)
+        .disabled(!canSave)
+      }
+    }
+    .padding(18)
+    .frame(width: 520)
+  }
+
+  private var canSave: Bool {
+    let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedCommand = command.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedPhrases = phrases.trimmingCharacters(in: .whitespacesAndNewlines)
+    let empty = trimmedName.isEmpty && trimmedCommand.isEmpty && trimmedPhrases.isEmpty
+    let complete = !trimmedName.isEmpty && !trimmedCommand.isEmpty && !trimmedPhrases.isEmpty
+    return empty || complete
   }
 }
 
@@ -5939,32 +6074,6 @@ private struct VoiceCommandPhraseFlow: View {
           .font(.caption2.weight(.medium))
           .foregroundStyle(.secondary)
       }
-    }
-  }
-}
-
-private struct VoiceLocalActionEditor: View {
-  let title: String
-  @Binding var name: String
-  @Binding var command: String
-  @Binding var phrases: String
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      HStack(spacing: 8) {
-        TextField("Name", text: $name)
-          .textFieldStyle(.roundedBorder)
-          .frame(maxWidth: 180)
-        TextField("Command", text: $command)
-          .textFieldStyle(.roundedBorder)
-          .frame(maxWidth: 280)
-      }
-      TextField("Phrases", text: $phrases)
-        .textFieldStyle(.roundedBorder)
-        .frame(maxWidth: 468)
     }
   }
 }

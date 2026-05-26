@@ -50,8 +50,16 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Preferences should label the dedicated voice settings tab clearly: $file" >&2
     exit 1
   }
-  grep -q 'Save Local Actions' "$file" || {
-    printf '%s\n' "Preferences should include a clear save control for local voice actions: $file" >&2
+  if grep -q 'Save Local Actions\|private struct VoiceLocalActionEditor' "$file"; then
+    printf '%s\n' "Preferences should not render a separate local voice action form: $file" >&2
+    exit 1
+  fi
+  grep -q 'VoiceCustomActionEditSheet' "$file" || {
+    printf '%s\n' "Preferences should edit custom voice actions from the command table: $file" >&2
+    exit 1
+  }
+  grep -q 'Double-click to edit this custom action' "$file" || {
+    printf '%s\n' "Custom voice command rows should expose double-click editing: $file" >&2
     exit 1
   }
   grep -q 'Play sound when command is recognized' "$file" || {
