@@ -128,6 +128,16 @@ grep -q 'open -a Codex' "$log_file" || {
 }
 
 : > "$log_file"
+run_voice "to codecs" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "common Codex transcription variant should still trigger a built-in command" >&2
+  exit 1
+}
+grep -q 'open -a Codex' "$log_file" || {
+  printf '%s\n' "codecs transcription should resolve to the installed Codex app" >&2
+  exit 1
+}
+
+: > "$log_file"
 run_voice "to counter spell" | grep -q '"status":"triggered"' || {
   printf '%s\n' "dropped switch-to app phrase should still trigger when it names an installed app" >&2
   exit 1

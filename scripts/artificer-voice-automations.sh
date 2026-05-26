@@ -74,6 +74,8 @@ import sys
 
 text = sys.argv[1] if len(sys.argv) > 1 else ""
 text = text.lower()
+text = re.sub(r"\bcode\s+x\b", "codex", text)
+text = re.sub(r"\bcodecs\b", "codex", text)
 text = re.sub(r"[^a-z0-9 ]+", " ", text)
 text = re.sub(r"\s+", " ", text).strip()
 print(text)
@@ -93,6 +95,7 @@ items = sys.argv[2] if len(sys.argv) > 2 else ""
 def normalize(text):
     text = text.lower()
     text = re.sub(r"\bcode\s+x\b", "codex", text)
+    text = re.sub(r"\bcodecs\b", "codex", text)
     text = re.sub(r"\bthe\b", " ", text)
     text = re.sub(r"[^a-z0-9 ]+", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
