@@ -48,6 +48,14 @@ fi
 exit 0
 EOF
 
+cat > "$bin_dir/swift" <<EOF
+#!/bin/sh
+script_text=\$(cat 2>/dev/null || true)
+printf 'swift %s\n' "\$*" >> "$log_file"
+printf '%s\n' "\$script_text" | grep -q 'postMediaKey' || exit 1
+exit 0
+EOF
+
 cat > "$bin_dir/say" <<EOF
 #!/bin/sh
 printf 'say %s\n' "\$*" >> "$log_file"
@@ -327,6 +335,86 @@ if grep -q '^local-action$' "$log_file"; then
   printf '%s\n' "short stray recognition should not run the local action" >&2
   exit 1
 fi
+
+: > "$log_file"
+run_voice "play it" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "play it should trigger the built-in media play/pause action" >&2
+  exit 1
+}
+grep -q 'swift - play-pause' "$log_file" || {
+  printf '%s\n' "play it should send the system play/pause media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "pause it" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "pause it should trigger the built-in media play/pause action" >&2
+  exit 1
+}
+grep -q 'swift - play-pause' "$log_file" || {
+  printf '%s\n' "pause it should send the system play/pause media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "skip to the next track" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "skip to the next track should trigger the built-in next-track action" >&2
+  exit 1
+}
+grep -q 'swift - next' "$log_file" || {
+  printf '%s\n' "skip to the next track should send the system next-track media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "skip tracks" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "skip tracks should trigger the built-in next-track action" >&2
+  exit 1
+}
+grep -q 'swift - next' "$log_file" || {
+  printf '%s\n' "skip tracks should send the system next-track media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "go to the previous track" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "go to the previous track should trigger the built-in previous-track action" >&2
+  exit 1
+}
+grep -q 'swift - previous' "$log_file" || {
+  printf '%s\n' "go to the previous track should send the system previous-track media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "show all windows" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "show all windows should trigger Mission Control" >&2
+  exit 1
+}
+grep -q 'osascript -e tell application "System Events" to key code 126 using {control down}' "$log_file" || {
+  printf '%s\n' "show all windows should send the Mission Control keyboard shortcut" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "show app windows" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "show app windows should trigger App Expose" >&2
+  exit 1
+}
+grep -q 'osascript -e tell application "System Events" to key code 125 using {control down}' "$log_file" || {
+  printf '%s\n' "show app windows should send the App Expose keyboard shortcut" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "show the desktop" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "show the desktop should trigger Show Desktop" >&2
+  exit 1
+}
+grep -q 'osascript -e tell application "System Events" to key code 103' "$log_file" || {
+  printf '%s\n' "show the desktop should send the Show Desktop keyboard shortcut" >&2
+  exit 1
+}
 
 permission_json=$(
   ARTIFICER_STUB_OSASCRIPT_DENY_KEYSTROKES=1 run_voice "minimize window"

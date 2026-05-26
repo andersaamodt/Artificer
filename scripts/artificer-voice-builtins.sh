@@ -332,6 +332,71 @@ OSA
   rm -f "$error_file"
 }
 
+send_system_media_key() {
+  media_key=$1
+  error_file=$(mktemp "${TMPDIR:-/tmp}/artificer-voice-media.XXXXXX")
+  if command -v swift >/dev/null 2>&1; then
+    if swift - "$media_key" >"$error_file" 2>&1 <<'SWIFT'
+import AppKit
+
+let keyNames: [String: Int] = [
+  "volume-up": 0,
+  "volume-down": 1,
+  "mute": 7,
+  "play-pause": 16,
+  "next": 17,
+  "previous": 18
+]
+
+guard CommandLine.arguments.count > 1, let key = keyNames[CommandLine.arguments[1]] else {
+  fputs("unknown media key\n", stderr)
+  exit(2)
+}
+
+func postMediaKey(_ key: Int, down: Bool) {
+  let keyState = down ? 0x0a00 : 0x0b00
+  let data1 = (key << 16) | keyState
+  guard let event = NSEvent.otherEvent(
+    with: .systemDefined,
+    location: .zero,
+    modifierFlags: [],
+    timestamp: 0,
+    windowNumber: 0,
+    context: nil,
+    subtype: 8,
+    data1: data1,
+    data2: -1
+  )?.cgEvent else {
+    fputs("could not create media key event\n", stderr)
+    exit(1)
+  }
+  event.post(tap: .cghidEventTap)
+}
+
+postMediaKey(key, down: true)
+postMediaKey(key, down: false)
+SWIFT
+    then
+      rm -f "$error_file"
+      return 0
+    fi
+    cat "$error_file"
+    rm -f "$error_file"
+    return 1
+  fi
+
+  rm -f "$error_file"
+  case "$media_key" in
+    play-pause) perform_key f8 ;;
+    previous) perform_key f7 ;;
+    next) perform_key f9 ;;
+    volume-up) perform_key f12 ;;
+    volume-down) perform_key f11 ;;
+    mute) perform_key f10 ;;
+    *) return 1 ;;
+  esac
+}
+
 perform_key() {
   key_name=$1
   modifiers=${2-}
@@ -1036,47 +1101,77 @@ PY
       message "Went to bottom."
       return 0
       ;;
-    "close window")
+    "play"|"play it"|"pause"|"pause it"|"resume"|"resume it"|"play pause"|"play or pause"|"toggle playback"|"toggle play pause"|"toggle media"|"start playback"|"stop playback")
+      send_system_media_key play-pause
+      message "Toggled playback."
+      return 0
+      ;;
+    "next track"|"next song"|"skip track"|"skip tracks"|"skip this"|"skip it"|"skip song"|"skip ahead"|"go next"|"go to next track"|"go to next song"|"go to next"|"go to next one"|"go to next tune"|"go to next item"|"go to the next track"|"go to the next song"|"go to the next one"|"skip to next track"|"skip to next song"|"skip to the next track"|"skip to the next song"|"play next"|"play next track"|"play the next track")
+      send_system_media_key next
+      message "Next track."
+      return 0
+      ;;
+    "previous track"|"previous song"|"last track"|"last song"|"back track"|"back a track"|"go back"|"go back a track"|"go previous"|"go to previous"|"go to previous track"|"go to previous song"|"go to the previous track"|"go to the previous song"|"skip back"|"skip backwards"|"skip backward"|"play previous"|"play previous track"|"play the previous track")
+      send_system_media_key previous
+      message "Previous track."
+      return 0
+      ;;
+    "volume up"|"turn volume up"|"turn up volume"|"turn it up"|"louder")
+      send_system_media_key volume-up
+      message "Volume up."
+      return 0
+      ;;
+    "volume down"|"turn volume down"|"turn down volume"|"turn it down"|"quieter"|"lower volume")
+      send_system_media_key volume-down
+      message "Volume down."
+      return 0
+      ;;
+    "mute"|"mute it"|"mute volume"|"unmute"|"unmute it"|"toggle mute")
+      send_system_media_key mute
+      message "Toggled mute."
+      return 0
+      ;;
+    "close"|"close window"|"close this"|"close this window")
       perform_key w command
       message "Closed window."
       return 0
       ;;
-    "minimize window")
+    "minimize"|"minimise"|"minimize window"|"minimise window"|"minimize this"|"minimise this"|"minimize this window"|"minimise this window")
       perform_key m command
       message "Minimized window."
       return 0
       ;;
-    "zoom window")
+    "zoom"|"zoom window"|"zoom this window"|"maximize"|"maximise"|"maximize window"|"maximise window"|"maximize this window"|"maximise this window")
       front_window_menu_item Zoom
       message "Zoomed window."
       return 0
       ;;
-    "full screen"|"enter full screen"|"exit full screen")
+    "full screen"|"enter full screen"|"exit full screen"|"toggle full screen"|"go full screen"|"leave full screen")
       perform_key f "control command"
       message "Toggled full screen."
       return 0
       ;;
-    "next window")
+    "next window"|"switch window"|"switch to next window"|"cycle windows"|"cycle window")
       perform_key grave command
       message "Next window."
       return 0
       ;;
-    "previous window")
+    "previous window"|"prior window"|"last window"|"switch to previous window"|"switch to prior window")
       perform_key grave "command shift"
       message "Previous window."
       return 0
       ;;
-    "show desktop")
+    "show desktop"|"show the desktop"|"desktop"|"hide all windows"|"hide windows"|"reveal desktop")
       perform_key f11
       message "Show desktop."
       return 0
       ;;
-    "mission control")
+    "mission control"|"show all windows"|"all windows"|"show windows"|"show open windows"|"show every window"|"overview"|"window overview")
       perform_key up control
       message "Mission Control."
       return 0
       ;;
-    "app expose"|"application expose")
+    "app expose"|"application expose"|"show app windows"|"show application windows"|"show current app windows"|"show this app windows"|"show windows for this app"|"show all windows for this app")
       perform_key down control
       message "App Expose."
       return 0
