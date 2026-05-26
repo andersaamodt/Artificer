@@ -4218,7 +4218,7 @@ private struct PermissionsToggleRow: View {
   @Binding var isOn: Bool
 
   var body: some View {
-    Toggle(isOn: $isOn) {
+    HStack(alignment: .center, spacing: 12) {
       HStack(alignment: .top, spacing: 9) {
         Image(systemName: systemImage)
           .font(.system(size: 13, weight: .semibold))
@@ -4233,8 +4233,14 @@ private struct PermissionsToggleRow: View {
             .fixedSize(horizontal: false, vertical: true)
         }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      Toggle("", isOn: $isOn)
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .fixedSize(horizontal: true, vertical: true)
     }
-    .toggleStyle(.switch)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
