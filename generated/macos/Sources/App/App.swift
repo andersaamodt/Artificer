@@ -12,7 +12,7 @@ private let appDisplayName = "Artificer"
 private let voiceAutomationCaptureSeconds: TimeInterval = 6.0
 private let voiceAutomationLoopPauseNanoseconds: UInt64 = 80_000_000
 private let voiceAutomationMeterPollNanoseconds: UInt64 = 50_000_000
-private let voiceAutomationSpeechThresholdDecibels: Float = -35.0
+private let voiceAutomationSpeechThresholdDecibels: Float = -45.0
 private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18
 private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
 private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.65
@@ -8279,12 +8279,14 @@ private final class ArtificerModel: ObservableObject {
       guard window.heardSpeech else {
         try? FileManager.default.removeItem(at: window.url)
         appendVoiceAutomationLog("native continuous recorder heard no speech")
+        writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")
         continue
       }
       let size = ((try? FileManager.default.attributesOfItem(atPath: window.url.path)[.size] as? NSNumber)?.intValue) ?? 0
       guard size > 44 else {
         try? FileManager.default.removeItem(at: window.url)
         appendVoiceAutomationLog("native continuous recorder captured no audio")
+        writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")
         continue
       }
       appendVoiceAutomationLog("native continuous recorder captured \(size) bytes in \(String(format: "%.2f", window.elapsed))s")

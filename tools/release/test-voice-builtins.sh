@@ -365,8 +365,8 @@ grep -q 'AVAudioEngine' "$repo_root/templates/macos/App.swift.template" || {
   exit 1
 }
 
-grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -35.0' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should avoid treating quiet room noise as speech" >&2
+grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -45.0' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should catch quiet USB-camera microphone speech" >&2
   exit 1
 }
 
@@ -399,6 +399,23 @@ grep -q 'native continuous recorder heard no speech' "$repo_root/templates/macos
   printf '%s\n' "continuous native voice listener should skip transcription for silent capture windows" >&2
   exit 1
 }
+
+python3 - "$repo_root/templates/macos/App.swift.template" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+continuous_start = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async")
+status_start = source.find("nonisolated func writeVoiceAutomationAppHostedHeartbeat()", continuous_start)
+if continuous_start == -1 or status_start == -1:
+    raise SystemExit("native voice listener should define continuous loop before status helpers")
+continuous_body = source[continuous_start:status_start]
+if 'native continuous recorder heard no speech' not in continuous_body:
+    raise SystemExit("continuous native voice listener should log silent capture windows")
+if 'writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")' not in continuous_body:
+    raise SystemExit("silent native capture windows should refresh status back to listening")
+PY
 
 grep -q 'voiceAutomationProcessingLockIsStale' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should recover from stale transcription locks" >&2
