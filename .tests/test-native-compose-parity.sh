@@ -147,6 +147,14 @@ PY
     printf '%s\n' "Native security picker should use a concise default control label: $file" >&2
     exit 1
   }
+  if ! sed -n '/private struct ComposerPermissionsPicker: View/,/private struct ComposerPermissionsPopover: View/p' "$file" | grep -q 'permissionControlLabel(model.commandExecMode)'; then
+    printf '%s\n' "Native closed security picker should summarize command access, not project write access: $file" >&2
+    exit 1
+  fi
+  if sed -n '/private struct ComposerPermissionsPicker: View/,/private struct ComposerPermissionsPopover: View/p' "$file" | grep -q 'permissionControlLabel(model.permissionMode)'; then
+    printf '%s\n' "Native closed security picker should not label itself with project write access: $file" >&2
+    exit 1
+  fi
   grep -q '"workspace-write", "read-only"' "$file" || {
     printf '%s\n' "Native security picker should expose concrete write/read-only choices: $file" >&2
     exit 1

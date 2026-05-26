@@ -4108,7 +4108,7 @@ private struct ComposerPermissionsPicker: View {
     Button {
       isPresented.toggle()
     } label: {
-      ComposerOptionLabel(systemImage: "shield", text: permissionControlLabel(model.permissionMode))
+      ComposerOptionLabel(systemImage: "shield", text: permissionControlLabel(model.commandExecMode))
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
