@@ -522,29 +522,17 @@ private struct RootView: View {
         ProjectPathToolbarItem(model: model)
       }
       ToolbarItemGroup(placement: .primaryAction) {
+        FloatingIconButton(title: "Run next queued item in current thread", systemImage: "play.fill", disabled: model.selectedSessionID == nil || model.isBusy) {
+          Task { await model.runNext() }
+        }
         OpenProjectToolbarMenu(model: model)
         GitBranchToolbarMenu(model: model)
-        GitChangesToolbarButton(model: model)
         CommitToolbarMenu(model: model)
-        FloatingIconButton(title: "Terminal panel", systemImage: "terminal", disabled: model.selectedProjectID == nil || model.isBusy) {
+        FloatingIconButton(title: "Open terminal panel for selected project", systemImage: "terminal", disabled: model.selectedProjectID == nil || model.isBusy) {
           model.showingTerminalPanel = true
           Task { await model.startTerminalSession() }
         }
-        FloatingIconButton(title: "Refresh", systemImage: "arrow.clockwise", disabled: model.isBusy) {
-          Task { await model.refreshAll() }
-        }
-        FloatingIconButton(title: "New thread", systemImage: "plus.message", disabled: model.selectedProjectID == nil || model.isBusy) {
-          Task { await model.startWorkspaceDraft(in: model.selectedProjectID) }
-        }
-        FloatingIconButton(title: "Add project", systemImage: "folder.badge.plus", disabled: model.isBusy) {
-          model.chooseWorkspaceFolder()
-        }
-        FloatingIconButton(title: "Run next item", systemImage: "play.fill", disabled: model.selectedSessionID == nil || model.isBusy) {
-          Task { await model.runNext() }
-        }
-        FloatingIconButton(title: "Open hosted Artificer", systemImage: "safari") {
-          Task { await model.openHostedArtificer() }
-        }
+        GitChangesToolbarButton(model: model)
       }
     }
     .tint(model.themeAccentColor)
@@ -660,11 +648,11 @@ private struct OpenProjectToolbarMenu: View {
         Label("TextMate", systemImage: "doc.text")
       }
     } label: {
-      FloatingIconMenuLabel(title: compact ? "Open project" : "Open", systemImage: compact ? "arrow.up.forward.app" : "square.and.arrow.up")
+      FloatingIconMenuLabel(title: "Open selected project in Finder, Terminal, or TextMate", systemImage: compact ? "arrow.up.forward.app" : "square.and.arrow.up")
     }
     .menuStyle(.borderlessButton)
     .fixedSize(horizontal: true, vertical: true)
-    .help("Open project")
+    .help("Open selected project in Finder, Terminal, or TextMate")
     .disabled(model.selectedProject?.pathExists != true || model.isBusy)
   }
 }
@@ -711,11 +699,11 @@ private struct GitBranchToolbarMenu: View {
         }
       }
     } label: {
-      FloatingIconMenuLabel(title: model.gitBranchTitle, systemImage: "arrow.triangle.branch")
+      FloatingIconMenuLabel(title: "Git branch menu", systemImage: "arrow.triangle.branch")
     }
     .menuStyle(.borderlessButton)
     .fixedSize(horizontal: true, vertical: true)
-    .help(model.gitBranchTitle)
+    .help(model.gitBranchTooltip)
     .disabled(model.selectedProjectID == nil || model.isBusy)
     .task(id: model.selectedProjectID) {
       await model.loadGitStatusAndBranches()
@@ -755,8 +743,8 @@ private struct GitChangesToolbarButton: View {
     .foregroundStyle(model.gitStatus.changes > 0 ? model.themeAccentColor : Color.secondary)
     .shadow(color: Color.black.opacity(model.gitStatus.changes > 0 ? 0.13 : 0), radius: 7, x: 0, y: 3)
     .frame(width: 34, height: 30)
-    .help(model.gitChangesTitle)
-    .accessibilityLabel(Text(model.gitChangesTitle))
+    .help(model.gitChangesTooltip)
+    .accessibilityLabel(Text(model.gitChangesTooltip))
     .disabled(model.selectedProjectID == nil || !model.gitStatus.isRepo || model.isBusy)
   }
 }
@@ -782,11 +770,11 @@ private struct CommitToolbarMenu: View {
         Label("Commit and push", systemImage: "arrow.up.doc")
       }
     } label: {
-      FloatingIconMenuLabel(title: "Commit actions", systemImage: "arrow.up.doc")
+      FloatingIconMenuLabel(title: "Commit and push actions", systemImage: "arrow.up.doc")
     }
     .menuStyle(.borderlessButton)
     .fixedSize(horizontal: true, vertical: true)
-    .help("Commit actions")
+    .help("Commit, push, or commit and push the selected project")
     .disabled(model.selectedProjectID == nil || !model.gitStatus.isRepo || model.isBusy)
   }
 }
@@ -810,11 +798,11 @@ private struct ThemeToolbarMenu: View {
         }
       }
     } label: {
-      FloatingIconMenuLabel(title: "Theme", systemImage: "paintpalette")
+      FloatingIconMenuLabel(title: "Select theme", systemImage: "paintpalette")
     }
     .menuStyle(.borderlessButton)
     .fixedSize(horizontal: true, vertical: true)
-    .help("Theme")
+    .help("Select theme")
   }
 }
 
@@ -833,6 +821,7 @@ private struct FloatingIconMenuLabel: View {
       .clipShape(Circle())
       .shadow(color: isHovering ? Color.black.opacity(0.18) : Color.clear, radius: 8, x: 0, y: 4)
       .onHover { isHovering = $0 }
+      .help(title)
       .accessibilityLabel(Text(title))
   }
 }
@@ -1008,14 +997,14 @@ private struct WorkspaceSidebar: View {
         } label: {
           Image(systemName: "folder.badge.plus")
         }
-        .help("New project")
+        .help("Add a project folder")
         .disabled(model.isBusy)
         Button {
           Task { await model.refreshAll() }
         } label: {
           Image(systemName: "arrow.clockwise")
         }
-        .help("Refresh")
+        .help("Refresh projects, threads, git status, and model status")
         .disabled(model.isBusy)
         SidebarOrganizeMenu(model: model)
       }
@@ -1281,7 +1270,7 @@ private struct OpenPreferencesButton: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    FloatingIconButton(title: "Preferences", systemImage: "gearshape") {
+    FloatingIconButton(title: "Open preferences", systemImage: "gearshape") {
       openWindow(id: "preferences")
     }
   }
@@ -1291,7 +1280,7 @@ private struct SidebarModelButton: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
-    FloatingIconButton(title: model.modelFooterSummary, systemImage: "shippingbox", disabled: model.isBusy) {
+    FloatingIconButton(title: model.modelFooterTooltip, systemImage: "shippingbox", disabled: model.isBusy) {
       model.showingModelsPanel = true
       Task { await model.loadModelData() }
     }
@@ -1787,11 +1776,11 @@ private struct DetailHeader: View {
         .foregroundStyle(.secondary)
       }
       Spacer()
-      FloatingIconButton(title: "Queue tray", systemImage: "tray.full", disabled: model.selectedSessionID == nil || model.isBusy) {
+      FloatingIconButton(title: "Open queue for current thread", systemImage: "tray.full", disabled: model.selectedSessionID == nil || model.isBusy) {
         model.showingQueueTray = true
         Task { await model.loadQueueItems() }
       }
-      FloatingIconButton(title: "Refresh thread", systemImage: "arrow.clockwise", disabled: model.selectedSessionID == nil || model.isBusy) {
+      FloatingIconButton(title: "Refresh current thread", systemImage: "arrow.clockwise", disabled: model.selectedSessionID == nil || model.isBusy) {
         Task { await model.loadSelectedSession() }
       }
     }
@@ -5909,6 +5898,17 @@ private final class ArtificerModel: ObservableObject {
     return "Models"
   }
 
+  var modelFooterTooltip: String {
+    let active = activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !active.isEmpty {
+      return "Open model shelf. Current model: \(active)."
+    }
+    if installedModels.count > 0 {
+      return "Open model shelf. \(installedModels.count) installed models."
+    }
+    return "Open model shelf"
+  }
+
   var requiresAllSessionsForOrganization: Bool {
     organizeMode == "chrono" || organizeShow != "all"
   }
@@ -5956,10 +5956,22 @@ private final class ArtificerModel: ObservableObject {
     return parts.joined(separator: " · ")
   }
 
+  var gitBranchTooltip: String {
+    guard gitStatus.isRepo else { return "Selected project is not a Git repository" }
+    if gitStatus.branch.isEmpty { return "Choose or create a Git branch for the selected project" }
+    return "Git branch: \(gitBranchTitle). Choose or create a branch."
+  }
+
   var gitChangesTitle: String {
     guard gitStatus.isRepo else { return "No Git repository" }
     if gitStatus.changes == 0 { return "No uncommitted changes" }
     return "\(gitStatus.changes) changed files, +\(gitStatus.added) -\(gitStatus.deleted)"
+  }
+
+  var gitChangesTooltip: String {
+    guard gitStatus.isRepo else { return "Selected project is not a Git repository" }
+    if gitStatus.changes == 0 { return "Open git diff panel. No uncommitted changes." }
+    return "Open git diff panel. \(gitChangesTitle)."
   }
 
   var activeComposerModel: String {

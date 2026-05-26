@@ -21,6 +21,12 @@ require_text "$template" "OpenProjectToolbarMenu" "native open target toolbar me
 require_text "$template" "GitBranchToolbarMenu" "native branch toolbar menu"
 require_text "$template" "GitChangesToolbarButton" "native changes toolbar button"
 require_text "$template" "CommitToolbarMenu" "native commit toolbar menu"
+require_text "$template" "Run next queued item in current thread" "native clear run-next tooltip"
+require_text "$template" "Open selected project in Finder, Terminal, or TextMate" "native clear open-project tooltip"
+require_text "$template" "Commit, push, or commit and push the selected project" "native clear commit tooltip"
+require_text "$template" "Open terminal panel for selected project" "native clear terminal tooltip"
+require_text "$template" "gitBranchTooltip" "native contextual branch tooltip"
+require_text "$template" "gitChangesTooltip" "native contextual diff tooltip"
 require_text "$template" "TerminalPanelSheet" "native terminal panel"
 require_text "$template" "ThemeToolbarMenu" "native theme toolbar menu"
 require_text "$template" "ModelQuickPanel" "native model shelf"
@@ -34,6 +40,9 @@ require_text "$template" "ChronoSessionTreeRow" "native chronological sidebar ro
 require_text "$template" "visibleProjectsForSidebar" "native sidebar organize filtering"
 require_text "$template" "SidebarModelButton(model: model)" "native sidebar footer model control"
 require_text "$template" "OpenPreferencesButton()" "native sidebar footer preferences control"
+require_text "$template" "Open preferences" "native preferences tooltip"
+require_text "$template" "Select theme" "native theme tooltip"
+require_text "$template" "modelFooterTooltip" "native model shelf tooltip"
 require_text "$template" "SidebarRuntimeStatusLine(model: model)" "native single-line sidebar runtime status"
 require_text "$template" "health.installedModelCount) installed" "native compact installed model count"
 require_text "$template" "NSApplication.shared.applicationIconImage" "native runtime app icon"
@@ -54,6 +63,42 @@ if grep -q 'Text("Installed models:' "$template"; then
   printf '%s\n' "Native sidebar footer should not stack installed model status text" >&2
   exit 1
 fi
+if grep -q 'FloatingIconButton(title: "Refresh", systemImage: "arrow.clockwise".*ToolbarItemGroup' "$template"; then
+  printf '%s\n' "Native primary toolbar should not add a generic refresh icon; refresh belongs in sidebar/menu surfaces" >&2
+  exit 1
+fi
+if grep -q 'FloatingIconButton(title: "New thread".*ToolbarItemGroup\|FloatingIconButton(title: "Add project".*ToolbarItemGroup\|FloatingIconButton(title: "Open hosted Artificer".*ToolbarItemGroup' "$template"; then
+  printf '%s\n' "Native primary toolbar should stay hosted-style and not duplicate sidebar/app-menu actions" >&2
+  exit 1
+fi
+python3 - "$template" <<'PY'
+import re
+import sys
+
+source = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(r"ToolbarItemGroup\(placement: \.primaryAction\) \{(?P<body>.*?)\n      \}", source, re.S)
+if not match:
+    raise SystemExit("Native primary toolbar group is missing")
+body = match.group("body")
+for forbidden in [
+    'FloatingIconButton(title: "Refresh"',
+    'FloatingIconButton(title: "New thread"',
+    'FloatingIconButton(title: "Add project"',
+    'FloatingIconButton(title: "Open hosted Artificer"',
+]:
+    if forbidden in body:
+        raise SystemExit("Native primary toolbar duplicates sidebar/app-menu action: " + forbidden)
+for required in [
+    "Run next queued item in current thread",
+    "OpenProjectToolbarMenu(model: model)",
+    "GitBranchToolbarMenu(model: model)",
+    "CommitToolbarMenu(model: model)",
+    "Open terminal panel for selected project",
+    "GitChangesToolbarButton(model: model)",
+]:
+    if required not in body:
+        raise SystemExit("Native primary toolbar is missing hosted-style action: " + required)
+PY
 require_text "$template" "WorkspaceProjectMenu(model: model, project: project)" "native project row action menu"
 require_text "$template" "ProjectRenameSheet" "native project rename dialog"
 require_text "$template" "ProjectRemoveSheet" "native project remove dialog"
@@ -95,6 +140,12 @@ require_text "$template" "title: \"Reasoning depth\", selection: \$model.reasoni
 require_text "$template" "ComposerContextBadge" "native context window badge"
 
 require_text "$generated" "OpenProjectToolbarMenu" "rendered open target toolbar menu"
+require_text "$generated" "Run next queued item in current thread" "rendered clear run-next tooltip"
+require_text "$generated" "Open selected project in Finder, Terminal, or TextMate" "rendered clear open-project tooltip"
+require_text "$generated" "Commit, push, or commit and push the selected project" "rendered clear commit tooltip"
+require_text "$generated" "Open terminal panel for selected project" "rendered clear terminal tooltip"
+require_text "$generated" "gitBranchTooltip" "rendered contextual branch tooltip"
+require_text "$generated" "gitChangesTooltip" "rendered contextual diff tooltip"
 require_text "$generated" "SessionAttentionStrip" "rendered approval and decision strip"
 require_text "$generated" "RunTraceSummaryView" "rendered run trace summary"
 require_text "$generated" "QueueTraySheet" "rendered queue tray"
@@ -105,6 +156,9 @@ require_text "$generated" "SidebarOrganizeMenu(model: model)" "rendered sidebar 
 require_text "$generated" "ChronoSessionTreeRow" "rendered chronological sidebar rows"
 require_text "$generated" "visibleProjectsForSidebar" "rendered sidebar organize filtering"
 require_text "$generated" "SidebarModelButton(model: model)" "rendered sidebar footer model control"
+require_text "$generated" "Open preferences" "rendered preferences tooltip"
+require_text "$generated" "Select theme" "rendered theme tooltip"
+require_text "$generated" "modelFooterTooltip" "rendered model shelf tooltip"
 require_text "$generated" "SidebarRuntimeStatusLine(model: model)" "rendered single-line sidebar runtime status"
 require_text "$generated" "NSApplication.shared.applicationIconImage" "rendered runtime app icon"
 require_text "$generated" "private let sidebarColumnWidth: CGFloat = 280" "rendered sidebar explicit desktop width"
@@ -124,6 +178,42 @@ if grep -q 'Text("Installed models:' "$generated"; then
   printf '%s\n' "Rendered native sidebar footer should not stack installed model status text" >&2
   exit 1
 fi
+if grep -q 'FloatingIconButton(title: "Refresh", systemImage: "arrow.clockwise".*ToolbarItemGroup' "$generated"; then
+  printf '%s\n' "Rendered native primary toolbar should not add a generic refresh icon; refresh belongs in sidebar/menu surfaces" >&2
+  exit 1
+fi
+if grep -q 'FloatingIconButton(title: "New thread".*ToolbarItemGroup\|FloatingIconButton(title: "Add project".*ToolbarItemGroup\|FloatingIconButton(title: "Open hosted Artificer".*ToolbarItemGroup' "$generated"; then
+  printf '%s\n' "Rendered native primary toolbar should stay hosted-style and not duplicate sidebar/app-menu actions" >&2
+  exit 1
+fi
+python3 - "$generated" <<'PY'
+import re
+import sys
+
+source = open(sys.argv[1], encoding="utf-8").read()
+match = re.search(r"ToolbarItemGroup\(placement: \.primaryAction\) \{(?P<body>.*?)\n      \}", source, re.S)
+if not match:
+    raise SystemExit("Rendered primary toolbar group is missing")
+body = match.group("body")
+for forbidden in [
+    'FloatingIconButton(title: "Refresh"',
+    'FloatingIconButton(title: "New thread"',
+    'FloatingIconButton(title: "Add project"',
+    'FloatingIconButton(title: "Open hosted Artificer"',
+]:
+    if forbidden in body:
+        raise SystemExit("Rendered primary toolbar duplicates sidebar/app-menu action: " + forbidden)
+for required in [
+    "Run next queued item in current thread",
+    "OpenProjectToolbarMenu(model: model)",
+    "GitBranchToolbarMenu(model: model)",
+    "CommitToolbarMenu(model: model)",
+    "Open terminal panel for selected project",
+    "GitChangesToolbarButton(model: model)",
+]:
+    if required not in body:
+        raise SystemExit("Rendered primary toolbar is missing hosted-style action: " + required)
+PY
 require_text "$generated" "WorkspaceProjectMenu(model: model, project: project)" "rendered project row action menu"
 require_text "$generated" "ProjectRenameSheet" "rendered project rename dialog"
 require_text "$generated" "ProjectRemoveSheet" "rendered project remove dialog"
