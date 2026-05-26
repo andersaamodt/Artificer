@@ -341,8 +341,8 @@ run_voice "play it" | grep -q '"status":"triggered"' || {
   printf '%s\n' "play it should trigger the built-in media play/pause action" >&2
   exit 1
 }
-grep -q 'swift - play-pause' "$log_file" || {
-  printf '%s\n' "play it should send the system play/pause media key" >&2
+grep -q 'cliclick kp:play-pause' "$log_file" || {
+  printf '%s\n' "play it should send the system play/pause media key through cliclick" >&2
   exit 1
 }
 
@@ -351,8 +351,8 @@ run_voice "pause it" | grep -q '"status":"triggered"' || {
   printf '%s\n' "pause it should trigger the built-in media play/pause action" >&2
   exit 1
 }
-grep -q 'swift - play-pause' "$log_file" || {
-  printf '%s\n' "pause it should send the system play/pause media key" >&2
+grep -q 'cliclick kp:play-pause' "$log_file" || {
+  printf '%s\n' "pause it should send the system play/pause media key through cliclick" >&2
   exit 1
 }
 
@@ -361,8 +361,8 @@ run_voice "skip to the next track" | grep -q '"status":"triggered"' || {
   printf '%s\n' "skip to the next track should trigger the built-in next-track action" >&2
   exit 1
 }
-grep -q 'swift - next' "$log_file" || {
-  printf '%s\n' "skip to the next track should send the system next-track media key" >&2
+grep -q 'cliclick kp:play-next' "$log_file" || {
+  printf '%s\n' "skip to the next track should send the system next-track media key through cliclick" >&2
   exit 1
 }
 
@@ -371,8 +371,8 @@ run_voice "skip tracks" | grep -q '"status":"triggered"' || {
   printf '%s\n' "skip tracks should trigger the built-in next-track action" >&2
   exit 1
 }
-grep -q 'swift - next' "$log_file" || {
-  printf '%s\n' "skip tracks should send the system next-track media key" >&2
+grep -q 'cliclick kp:play-next' "$log_file" || {
+  printf '%s\n' "skip tracks should send the system next-track media key through cliclick" >&2
   exit 1
 }
 
@@ -381,8 +381,8 @@ run_voice "go to the previous track" | grep -q '"status":"triggered"' || {
   printf '%s\n' "go to the previous track should trigger the built-in previous-track action" >&2
   exit 1
 }
-grep -q 'swift - previous' "$log_file" || {
-  printf '%s\n' "go to the previous track should send the system previous-track media key" >&2
+grep -q 'cliclick kp:play-previous' "$log_file" || {
+  printf '%s\n' "go to the previous track should send the system previous-track media key through cliclick" >&2
   exit 1
 }
 

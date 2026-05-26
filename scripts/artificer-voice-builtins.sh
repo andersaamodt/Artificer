@@ -335,6 +335,25 @@ OSA
 send_system_media_key() {
   media_key=$1
   error_file=$(mktemp "${TMPDIR:-/tmp}/artificer-voice-media.XXXXXX")
+  if command -v cliclick >/dev/null 2>&1; then
+    case "$media_key" in
+      play-pause) cliclick_key=play-pause ;;
+      next) cliclick_key=play-next ;;
+      previous) cliclick_key=play-previous ;;
+      volume-up) cliclick_key=volume-up ;;
+      volume-down) cliclick_key=volume-down ;;
+      mute) cliclick_key=mute ;;
+      *) rm -f "$error_file"; return 1 ;;
+    esac
+    if cliclick "kp:$cliclick_key" >"$error_file" 2>&1; then
+      rm -f "$error_file"
+      return 0
+    fi
+    cat "$error_file"
+    rm -f "$error_file"
+    return 1
+  fi
+
   if command -v swift >/dev/null 2>&1; then
     if swift - "$media_key" >"$error_file" 2>&1 <<'SWIFT'
 import AppKit
