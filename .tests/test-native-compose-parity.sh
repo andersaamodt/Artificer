@@ -135,10 +135,14 @@ PY
     printf '%s\n' "Native security picker should use a concise default control label: $file" >&2
     exit 1
   }
-  grep -q '"default", "workspace-write", "read-only"' "$file" || {
-    printf '%s\n' "Native security picker should keep default as backend policy and expose explicit write/read-only overrides: $file" >&2
+  grep -q '"workspace-write", "read-only"' "$file" || {
+    printf '%s\n' "Native security picker should expose concrete write/read-only choices: $file" >&2
     exit 1
   }
+  if grep -q 'let permissionModes = \["default"' "$file"; then
+    printf '%s\n' "Native security picker should not expose Runtime default as a selectable permission mode: $file" >&2
+    exit 1
+  fi
   grep -q 'private var editorHeight: CGFloat' "$file" || {
     printf '%s\n' "Native composer text area should grow instead of relying on a fixed scroller: $file" >&2
     exit 1

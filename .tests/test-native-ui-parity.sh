@@ -150,7 +150,7 @@ require_text "$template" "PermissionsToggleRow(title: \"Reflexive knowledge\"" "
 require_text "$template" "PermissionsToggleRow(title: \"Self-actuation\"" "native self-actuation option in permissions menu"
 require_text "$template" "PermissionsPickerSection(title: \"Command execution\"" "native command execution in permissions menu"
 require_text "$template" "permissionControlLabel" "native concise security control label"
-require_text "$template" "\"default\", \"workspace-write\", \"read-only\"" "native security picker default plus explicit overrides"
+require_text "$template" "\"workspace-write\", \"read-only\"" "native security picker concrete write/read-only choices"
 require_text "$template" "ComposerModelPopover" "native described model popover"
 require_text "$template" "activeComposerModelDescription" "native model picker help description"
 require_text "$template" "modelDisplayNameSegments" "native model picker title-cases model ids"
@@ -168,6 +168,10 @@ require_text "$template" ".trim(from: 0, to: model.activeContextWindowProgress)"
 require_text "$template" ".frame(width: 14, height: 14)" "native smaller context ring"
 if grep -q 'Default permissions' "$template"; then
   printf '%s\n' "Native security picker should not expose the vague Default permissions label" >&2
+  exit 1
+fi
+if grep -q 'let permissionModes = \["default"' "$template"; then
+  printf '%s\n' "Native security picker should not expose Runtime default as a selectable permission mode" >&2
   exit 1
 fi
 if grep -q 'Adaptive budget' "$template"; then
@@ -292,7 +296,7 @@ require_text "$generated" "PermissionsToggleRow(title: \"Web access\"" "rendered
 require_text "$generated" "PermissionsToggleRow(title: \"Reflexive knowledge\"" "rendered self-knowledge option in permissions menu"
 require_text "$generated" "PermissionsToggleRow(title: \"Self-actuation\"" "rendered self-actuation option in permissions menu"
 require_text "$generated" "permissionControlLabel" "rendered concise security control label"
-require_text "$generated" "\"default\", \"workspace-write\", \"read-only\"" "rendered security picker default plus explicit overrides"
+require_text "$generated" "\"workspace-write\", \"read-only\"" "rendered security picker concrete write/read-only choices"
 require_text "$generated" "ComposerModelPopover" "rendered described model popover"
 require_text "$generated" "activeComposerModelDescription" "rendered model picker help description"
 require_text "$generated" "modelDisplayNameSegments" "rendered model picker title-cases model ids"
@@ -313,6 +317,10 @@ if grep -q 'Adaptive budget' "$generated"; then
 fi
 if grep -q 'Default permissions' "$generated"; then
   printf '%s\n' "Rendered native security picker should not expose the vague Default permissions label" >&2
+  exit 1
+fi
+if grep -q 'let permissionModes = \["default"' "$generated"; then
+  printf '%s\n' "Rendered native security picker should not expose Runtime default as a selectable permission mode" >&2
   exit 1
 fi
 if sed -n '/private func composerComputeBudgetDisplayName/,/private func composerEffortDisplayName/p' "$generated" | grep -q 'return "Instant"'; then

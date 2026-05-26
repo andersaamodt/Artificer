@@ -6308,7 +6308,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var computeBudget = "auto"
   @Published var untilComplete = false
   @Published var commandExecMode = "ask-some"
-  @Published var permissionMode = "default"
+  @Published var permissionMode = "workspace-write"
   @Published var programmerReview = true
   @Published var programmerReviewRounds = 2
   @Published var selfActuation = false
@@ -6323,7 +6323,7 @@ private final class ArtificerModel: ObservableObject {
   let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
   let computeBudgets = ["auto", "quick", "standard", "long", "until-complete"]
   let commandExecModes = ["ask-some", "all", "none"]
-  let permissionModes = ["default", "workspace-write", "read-only"]
+  let permissionModes = ["workspace-write", "read-only"]
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
 
   var effortPreset: String {
