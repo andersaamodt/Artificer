@@ -91,6 +91,7 @@ import re
 import sys
 
 raw = sys.argv[1] if len(sys.argv) > 1 else ""
+require_match = os.environ.get("ARTIFICER_VOICE_APP_MATCH_REQUIRED") == "1"
 
 def normalize(text):
     text = text.lower()
@@ -100,9 +101,20 @@ def normalize(text):
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
+def compact(text):
+    return normalize(text).replace(" ", "")
+
 phrase = normalize(raw)
+phrase_compact = compact(raw)
 apps = []
-for folder in ("/Applications", "/System/Applications"):
+app_dirs = os.environ.get("ARTIFICER_VOICE_APP_DIRS")
+if app_dirs:
+    folders = [folder for folder in app_dirs.split(":") if folder]
+else:
+    home = os.path.expanduser("~")
+    folders = ["/Applications", os.path.join(home, "Applications"), "/System/Applications"]
+
+for folder in folders:
     try:
         names = os.listdir(folder)
     except OSError:
@@ -110,15 +122,26 @@ for folder in ("/Applications", "/System/Applications"):
     for name in names:
         if name.endswith(".app"):
             display = name[:-4]
-            apps.append((normalize(display), display))
+            normalized = normalize(display)
+            apps.append((normalized, normalized.replace(" ", ""), display))
 
-for normalized, display in sorted(apps, key=lambda item: len(item[0]), reverse=True):
+for normalized, normalized_compact, display in sorted(apps, key=lambda item: len(item[0]), reverse=True):
     if normalized and re.search(r"(^| )" + re.escape(normalized) + r"( |$)", phrase):
         print(display)
         raise SystemExit(0)
+    if normalized_compact and normalized_compact in phrase_compact:
+        print(display)
+        raise SystemExit(0)
 
+if require_match:
+    raise SystemExit(1)
 print(raw.strip())
 PY
+}
+
+activate_known_app() {
+  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 resolve_app_name "$1") || return 2
+  activate_app "$app_name"
 }
 
 quit_app() {
@@ -1041,6 +1064,10 @@ PY
       ;;
     "switch to "*)
       activate_app "${phrase#switch to }"
+      return 0
+      ;;
+    "to "*)
+      activate_known_app "${phrase#to }"
       return 0
       ;;
     "open "*)

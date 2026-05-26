@@ -8,9 +8,10 @@ trap 'rm -rf "$tmp_dir"' EXIT INT HUP TERM
 
 home_dir="$tmp_dir/home"
 bin_dir="$tmp_dir/bin"
+app_dir="$tmp_dir/Applications"
 log_file="$tmp_dir/actions.log"
 clipboard_file="$tmp_dir/clipboard.txt"
-mkdir -p "$home_dir/.config/artificer" "$bin_dir"
+mkdir -p "$home_dir/.config/artificer" "$bin_dir" "$app_dir/Safari.app" "$app_dir/Codex.app" "$app_dir/Counterspell.app"
 : > "$log_file"
 : > "$clipboard_file"
 
@@ -94,6 +95,7 @@ run_voice() {
   HOME="$home_dir" \
   XDG_CONFIG_HOME="$home_dir/.config" \
   ARTIFICER_NATIVE_STATE_ROOT="$tmp_dir/state" \
+  ARTIFICER_VOICE_APP_DIRS="$app_dir" \
   PATH="$bin_dir:/usr/bin:/bin" \
   sh "$repo_root/scripts/artificer-voice-automations.sh" handle-text "$1"
 }
@@ -124,6 +126,26 @@ grep -q 'open -a Codex' "$log_file" || {
   printf '%s\n' "duplicated Codex phrase should resolve to the installed Codex app" >&2
   exit 1
 }
+
+: > "$log_file"
+run_voice "to counter spell" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "dropped switch-to app phrase should still trigger when it names an installed app" >&2
+  exit 1
+}
+grep -q 'open -a Counterspell' "$log_file" || {
+  printf '%s\n' "spaced Counterspell recognition should resolve to the installed Counterspell app" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "to nowhere" | grep -q '"status":"listening"' || {
+  printf '%s\n' "dropped switch-to grammar should only trigger for known installed apps" >&2
+  exit 1
+}
+if grep -q '^open ' "$log_file"; then
+  printf '%s\n' "unknown dropped switch-to app phrase should not open an app" >&2
+  exit 1
+fi
 
 run_voice "show grid" >/dev/null
 run_voice "click 5" >/dev/null
@@ -232,7 +254,7 @@ voice_automation_llm_prompts=0
 voice_automation_llm_actions=0
 voice_local_action_1_name=Latency check
 voice_local_action_1_command=$bin_dir/local-latency-action
-voice_local_action_1_phrases=latency check, main screen turn on, mainscreen turn on
+voice_local_action_1_phrases=latency check, main screen turn on
 EOF
 : > "$log_file"
 run_voice "latency check" >/dev/null
@@ -259,7 +281,7 @@ grep -q '^local-action$' "$log_file" || {
 
 : > "$log_file"
 run_voice "mainscreen turn on" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "mainscreen recognition should match main screen local action phrases" >&2
+  printf '%s\n' "mainscreen recognition should implicitly match main screen local action phrases" >&2
   exit 1
 }
 

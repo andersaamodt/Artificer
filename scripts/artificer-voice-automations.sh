@@ -98,14 +98,23 @@ def normalize(text):
     text = re.sub(r"\s+", " ", text).strip()
     return text
 
+def compact(text):
+    return normalize(text).replace(" ", "")
+
 allowed = {normalize(item) for item in re.split(r"[,;|]", items) if normalize(item)}
 phrase = normalize(phrase)
+phrase_compact = phrase.replace(" ", "")
 for item in allowed:
+    item_compact = item.replace(" ", "")
     if phrase == item:
+        raise SystemExit(0)
+    if phrase_compact == item_compact:
         raise SystemExit(0)
     token_count = len(item.split())
     if token_count >= 2 and len(item) >= 8:
         if re.search(r"(^| )" + re.escape(item) + r"( |$)", phrase):
+            raise SystemExit(0)
+        if item_compact and item_compact in phrase_compact:
             raise SystemExit(0)
 raise SystemExit(1)
 PY
