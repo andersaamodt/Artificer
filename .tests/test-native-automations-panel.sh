@@ -279,9 +279,26 @@ if not match:
 body = match.group("body")
 prefs_index = body.find("await loadDesktopPrefs()")
 voice_index = body.find("await startVoiceAutomationLoopAfterLaunchIfNeeded()")
+sidebar_index = body.find("await hydrateStartupSidebar()")
 refresh_index = body.find("await refreshAll()")
-if prefs_index == -1 or voice_index == -1 or refresh_index == -1 or not (prefs_index < voice_index < refresh_index):
-    raise SystemExit("Native app should start saved-on voice before broad startup refresh work")
+if prefs_index == -1 or voice_index == -1 or sidebar_index == -1 or refresh_index == -1 or not (prefs_index < voice_index < sidebar_index < refresh_index):
+    raise SystemExit("Native app should start saved-on voice, hydrate the sidebar, then run broad startup refresh work")
+PY
+
+python3 - "$template" <<'PY'
+import pathlib
+import re
+import sys
+
+source = pathlib.Path(sys.argv[1]).read_text()
+match = re.search(r"func hydrateStartupSidebar\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not match:
+    raise SystemExit("Native app should define hydrateStartupSidebar")
+body = match.group("body")
+load_index = body.find("await loadProjects()")
+ready_index = body.find("startupSidebarReady = true")
+if load_index == -1 or ready_index == -1 or not (load_index < ready_index):
+    raise SystemExit("Native app should mark startup sidebar ready only after loading projects and sessions")
 PY
 
 grep -q 'AVAudioRecorder' "$template" || {

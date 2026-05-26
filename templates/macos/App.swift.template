@@ -539,32 +539,31 @@ private struct RootView: View {
   private let sidebarColumnWidth: CGFloat = 280
 
   var body: some View {
-    HStack(spacing: 0) {
-      WorkspaceSidebar(model: model)
-        .frame(width: sidebarColumnWidth, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: false)
-        .layoutPriority(1)
-      Divider()
-      detailContent
-        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-        .layoutPriority(0)
+    Group {
+      if model.startupSidebarReady {
+        mainContent
+      } else {
+        StartupSplashView(model: model)
+      }
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
-        ProjectPathToolbarItem(model: model)
-      }
-      ToolbarItemGroup(placement: .primaryAction) {
-        FloatingIconButton(title: "Run next queued item in current thread", systemImage: "play.fill", disabled: model.selectedSessionID == nil || model.isBusy) {
-          Task { await model.runNext() }
+      if model.startupSidebarReady {
+        ToolbarItem(placement: .navigation) {
+          ProjectPathToolbarItem(model: model)
         }
-        OpenProjectToolbarMenu(model: model)
-        GitBranchToolbarMenu(model: model)
-        CommitToolbarMenu(model: model)
-        FloatingIconButton(title: "Open terminal panel for selected project", systemImage: "terminal", disabled: model.selectedProjectID == nil || model.isBusy) {
-          model.showingTerminalPanel = true
-          Task { await model.startTerminalSession() }
+        ToolbarItemGroup(placement: .primaryAction) {
+          FloatingIconButton(title: "Run next queued item in current thread", systemImage: "play.fill", disabled: model.selectedSessionID == nil || model.isBusy) {
+            Task { await model.runNext() }
+          }
+          OpenProjectToolbarMenu(model: model)
+          GitBranchToolbarMenu(model: model)
+          CommitToolbarMenu(model: model)
+          FloatingIconButton(title: "Open terminal panel for selected project", systemImage: "terminal", disabled: model.selectedProjectID == nil || model.isBusy) {
+            model.showingTerminalPanel = true
+            Task { await model.startTerminalSession() }
+          }
+          GitChangesToolbarButton(model: model)
         }
-        GitChangesToolbarButton(model: model)
       }
     }
     .tint(model.themeAccentColor)
@@ -602,10 +601,23 @@ private struct RootView: View {
         .frame(minWidth: 620, minHeight: 460)
     }
     .safeAreaInset(edge: .bottom) {
-      if model.showingTerminalPanel {
+      if model.startupSidebarReady && model.showingTerminalPanel {
         TerminalDockView(model: model)
           .frame(minHeight: 210, idealHeight: 260, maxHeight: 310)
       }
+    }
+  }
+
+  private var mainContent: some View {
+    HStack(spacing: 0) {
+      WorkspaceSidebar(model: model)
+        .frame(width: sidebarColumnWidth, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
+      Divider()
+      detailContent
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        .layoutPriority(0)
     }
   }
 
@@ -618,6 +630,25 @@ private struct RootView: View {
     } else {
       SessionDetailView(model: model)
     }
+  }
+}
+
+private struct StartupSplashView: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    VStack(spacing: 16) {
+      Image(nsImage: NSApplication.shared.applicationIconImage)
+        .resizable()
+        .scaledToFit()
+        .frame(width: 72, height: 72)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      ProgressView()
+        .controlSize(.small)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(nsColor: .windowBackgroundColor))
+    .tint(model.themeAccentColor)
   }
 }
 
@@ -6131,6 +6162,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var preferencesTab = "general"
   @Published var selectedProjectID: String?
   @Published var selectedSessionID: String?
+  @Published var startupSidebarReady = false
   @Published var sessionsByProject: [String: [SessionSummary]] = [:]
   @Published var expandedProjectIDs: Set<String> = []
   @Published var pendingArchiveSessionKey = ""
@@ -7572,6 +7604,7 @@ private final class ArtificerModel: ObservableObject {
     await refreshDoctor()
     await loadDesktopPrefs()
     await startVoiceAutomationLoopAfterLaunchIfNeeded()
+    await hydrateStartupSidebar()
     await refreshAll()
   }
 
@@ -7601,6 +7634,11 @@ private final class ArtificerModel: ObservableObject {
     await loadModeRuntime()
     await loadGitRuntimeSettings()
     await loadGitStatusAndBranches()
+  }
+
+  func hydrateStartupSidebar() async {
+    await loadProjects()
+    startupSidebarReady = true
   }
 
   func loadPreferences() async {
