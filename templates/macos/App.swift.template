@@ -3634,8 +3634,7 @@ private struct ComposerOptionsBar: View {
       HStack(spacing: 7) {
         ComposerModelMenu(model: model)
         ComposerRunModePicker(model: model)
-        ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth", selection: $model.reasoningEffort, values: model.reasoningEfforts)
-        ComposerOptionMenu(systemImage: "clock", title: "Compute budget", selection: $model.computeBudget, values: model.computeBudgets, displayName: composerComputeBudgetDisplayName)
+        ComposerEffortBudgetPicker(model: model)
       }
       .fixedSize(horizontal: true, vertical: true)
 
@@ -3923,6 +3922,128 @@ private struct ComposerRunModeRow: View {
     .onHover { isHovering = $0 }
     .accessibilityLabel(Text(name))
     .accessibilityValue(Text(description))
+  }
+}
+
+private struct ComposerEffortBudgetPicker: View {
+  @ObservedObject var model: ArtificerModel
+  @State private var isPresented = false
+
+  private var labelText: String {
+    "\(composerOptionDisplayName(model.reasoningEffort)) / \(composerComputeBudgetDisplayName(model.computeBudget))"
+  }
+
+  var body: some View {
+    Button {
+      isPresented.toggle()
+    } label: {
+      ComposerOptionLabel(systemImage: "brain.head.profile", text: labelText)
+    }
+    .buttonStyle(.plain)
+    .fixedSize(horizontal: true, vertical: true)
+    .help("Reasoning depth and compute budget")
+    .popover(isPresented: $isPresented, arrowEdge: .top) {
+      ComposerEffortBudgetPopover(model: model)
+    }
+  }
+}
+
+private struct ComposerEffortBudgetPopover: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Effort and budget")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+
+      Divider()
+
+      VStack(alignment: .leading, spacing: 10) {
+        ComposerChoiceSection(
+          title: "Reasoning effort",
+          values: model.reasoningEfforts,
+          selection: $model.reasoningEffort,
+          displayName: composerOptionDisplayName,
+          description: reasoningEffortDescription
+        )
+        ComposerChoiceSection(
+          title: "Compute budget",
+          values: model.computeBudgets,
+          selection: $model.computeBudget,
+          displayName: composerComputeBudgetDisplayName,
+          description: computeBudgetDescription
+        )
+      }
+      .padding(10)
+    }
+    .frame(width: 344)
+  }
+}
+
+private struct ComposerChoiceSection: View {
+  let title: String
+  let values: [String]
+  @Binding var selection: String
+  let displayName: (String) -> String
+  let description: (String) -> String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      ForEach(values, id: \.self) { value in
+        ComposerChoiceRow(
+          title: displayName(value),
+          detail: description(value),
+          isSelected: selection == value
+        ) {
+          selection = value
+        }
+      }
+    }
+  }
+}
+
+private struct ComposerChoiceRow: View {
+  let title: String
+  let detail: String
+  let isSelected: Bool
+  let action: () -> Void
+  @State private var isHovering = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(alignment: .top, spacing: 9) {
+        Image(systemName: "checkmark")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(Color.accentColor)
+          .opacity(isSelected ? 1 : 0)
+          .frame(width: 14, height: 18)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary)
+          Text(detail)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6)
+      .contentShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .buttonStyle(.plain)
+    .background((isHovering || isSelected) ? Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.95 : 0.72) : Color.clear)
+    .clipShape(RoundedRectangle(cornerRadius: 7))
+    .onHover { isHovering = $0 }
+    .accessibilityLabel(Text(title))
+    .accessibilityValue(Text(detail))
   }
 }
 
@@ -4238,13 +4359,45 @@ private func composerOptionDisplayName(_ value: String) -> String {
 
 private func composerComputeBudgetDisplayName(_ value: String) -> String {
   switch value {
-  case "auto": return "Adaptive budget"
+  case "auto": return "Adaptive"
   case "quick": return "Instant"
   case "standard": return "Standard"
   case "long": return "Long-term"
   case "until-complete": return "Until Complete"
   default:
     return composerOptionDisplayName(value)
+  }
+}
+
+private func reasoningEffortDescription(_ value: String) -> String {
+  switch value {
+  case "low":
+    return "Lower planning depth for straightforward turns."
+  case "medium":
+    return "Balanced reasoning depth for normal work."
+  case "high":
+    return "Deeper planning for complex or risky tasks."
+  case "extra-high":
+    return "Maximum reasoning depth for hard investigations."
+  default:
+    return composerOptionDisplayName(value)
+  }
+}
+
+private func computeBudgetDescription(_ value: String) -> String {
+  switch value {
+  case "auto":
+    return "Let the runtime choose the time budget."
+  case "quick":
+    return "Fastest completion path."
+  case "standard":
+    return "Normal run budget."
+  case "long":
+    return "Longer-running work with more room to iterate."
+  case "until-complete":
+    return "Keep working until the completion criteria are met."
+  default:
+    return composerComputeBudgetDisplayName(value)
   }
 }
 

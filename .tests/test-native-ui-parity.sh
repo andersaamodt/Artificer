@@ -143,8 +143,14 @@ require_text "$template" "PermissionsPickerSection(title: \"Command execution\""
 require_text "$template" "ComposerModelPopover" "native described model popover"
 require_text "$template" "modelDescription(for: modelName)" "native model picker row descriptions"
 require_text "$template" "composerComputeBudgetDisplayName" "native distinct compute budget labels"
-require_text "$template" "title: \"Reasoning depth\", selection: \$model.reasoningEffort" "native reasoning depth option"
+require_text "$template" "ComposerEffortBudgetPicker(model: model)" "native combined effort and budget picker"
+require_text "$template" "title: \"Reasoning effort\"" "native reasoning effort section"
+require_text "$template" "title: \"Compute budget\"" "native compute budget section"
 require_text "$template" "ComposerContextBadge" "native context window badge"
+if grep -q 'Adaptive budget' "$template"; then
+  printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget" >&2
+  exit 1
+fi
 
 require_text "$generated" "OpenProjectToolbarMenu" "rendered open target toolbar menu"
 require_text "$generated" "Run next queued item in current thread" "rendered clear run-next tooltip"
@@ -245,6 +251,13 @@ require_text "$generated" "PermissionsToggleRow(title: \"Self-actuation\"" "rend
 require_text "$generated" "ComposerModelPopover" "rendered described model popover"
 require_text "$generated" "modelDescription(for: modelName)" "rendered model picker row descriptions"
 require_text "$generated" "composerComputeBudgetDisplayName" "rendered distinct compute budget labels"
+require_text "$generated" "ComposerEffortBudgetPicker(model: model)" "rendered combined effort and budget picker"
+require_text "$generated" "title: \"Reasoning effort\"" "rendered reasoning effort section"
+require_text "$generated" "title: \"Compute budget\"" "rendered compute budget section"
+if grep -q 'Adaptive budget' "$generated"; then
+  printf '%s\n' "Rendered native compute auto label should be Adaptive, not Adaptive budget" >&2
+  exit 1
+fi
 
 require_text "$backend" "git-status WORKSPACE_ID" "native git status bridge usage"
 require_text "$backend" "queue-list WORKSPACE_ID CONVERSATION_ID" "native queue bridge usage"

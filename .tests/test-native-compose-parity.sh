@@ -137,14 +137,42 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native compute menu should not reuse run-mode labels for budget choices: $file" >&2
     exit 1
   }
-  grep -q 'case "auto": return "Adaptive budget"' "$file" || {
-    printf '%s\n' "Native compute auto label should differ from Auto/Thinking run mode: $file" >&2
+  grep -q 'case "auto": return "Adaptive"' "$file" || {
+    printf '%s\n' "Native compute auto label should stay brief and differ from Auto/Thinking run mode: $file" >&2
     exit 1
   }
+  if grep -q 'Adaptive budget' "$file"; then
+    printf '%s\n' "Native compute auto label should be Adaptive, not Adaptive budget: $file" >&2
+    exit 1
+  fi
   grep -q '"low", "medium", "high", "extra-high"' "$file" || {
     printf '%s\n' "Native reasoning menu should match hosted Artificer reasoning depths: $file" >&2
     exit 1
   }
+  grep -q 'ComposerEffortBudgetPicker(model: model)' "$file" || {
+    printf '%s\n' "Native reasoning and compute controls should be combined into one picker: $file" >&2
+    exit 1
+  }
+  grep -q 'private struct ComposerEffortBudgetPopover: View' "$file" || {
+    printf '%s\n' "Native combined effort/budget picker should use a two-section popover: $file" >&2
+    exit 1
+  }
+  grep -q 'title: "Reasoning effort"' "$file" || {
+    printf '%s\n' "Native combined effort/budget picker should have a reasoning effort section: $file" >&2
+    exit 1
+  }
+  grep -q 'title: "Compute budget"' "$file" || {
+    printf '%s\n' "Native combined effort/budget picker should have a compute budget section: $file" >&2
+    exit 1
+  }
+  if grep -q 'ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth"' "$file"; then
+    printf '%s\n' "Native reasoning effort should no longer be a separate dropdown: $file" >&2
+    exit 1
+  fi
+  if grep -q 'ComposerOptionMenu(systemImage: "clock", title: "Compute budget"' "$file"; then
+    printf '%s\n' "Native compute budget should no longer be a separate dropdown: $file" >&2
+    exit 1
+  fi
   grep -q 'ComposerPermissionsPicker(model: model)' "$file" || {
     printf '%s\n' "Native permissions menu should contain command and access controls: $file" >&2
     exit 1
@@ -153,8 +181,8 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native permissions menu should include self-actuation: $file" >&2
     exit 1
   }
-  grep -q 'ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth"' "$file" || {
-    printf '%s\n' "Native composer should expose reasoning depth below the prompt: $file" >&2
+  grep -q 'reasoningEffortDescription' "$file" || {
+    printf '%s\n' "Native combined effort/budget picker should describe reasoning choices: $file" >&2
     exit 1
   }
   grep -q 'reasoningEffort' "$file" || {
