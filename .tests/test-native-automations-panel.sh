@@ -222,8 +222,8 @@ grep -q 'syncVoiceAutomationLoop' "$template" || {
   exit 1
 }
 
-grep -A3 'launchModel.loadDesktopPrefsForLaunch()' "$template" | grep -q 'launchModel.syncVoiceAutomationLoop()' || {
-  printf '%s\n' "Native app should start voice automations during app launch, not only after a window opens" >&2
+grep -q 'native loop waiting for explicit microphone authorization' "$template" || {
+  printf '%s\n' "Native app should defer voice startup until microphone permission is explicit" >&2
   exit 1
 }
 
@@ -239,6 +239,11 @@ grep -q 'dictation-transcribe-file' "$template" || {
 
 grep -q 'processVoiceAutomationAudioDetached' "$template" || {
   printf '%s\n' "Native voice loop should process transcription without blocking the next capture" >&2
+  exit 1
+}
+
+grep -q 'scheduleNewestVoiceAutomationCaptureIfNeeded' "$template" || {
+  printf '%s\n' "Native voice loop should drain queued captures after a slow transcription" >&2
   exit 1
 }
 

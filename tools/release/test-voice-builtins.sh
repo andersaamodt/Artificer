@@ -363,8 +363,8 @@ grep -q 'voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120' "$repo_r
   exit 1
 }
 
-grep -q 'voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 35' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should time out stuck transcription helpers" >&2
+grep -q 'voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 90' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should give cold local transcription enough time before timing out stuck helpers" >&2
   exit 1
 }
 
@@ -413,6 +413,8 @@ if loop_body.find("acquireVoiceAutomationProcessingLock") != -1:
     raise SystemExit("native voice listener should not hold the transcription lock while recording")
 if "writeVoiceAutomationAppHostedHeartbeat()" not in loop_body:
     raise SystemExit("native voice listener should publish an app-hosted status heartbeat")
+if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in source:
+    raise SystemExit("native voice listener should drain queued captures after slow transcription releases the lock")
 PY
 
 grep -q 'app-hosted-heartbeat' "$repo_root/scripts/artificer-voice-automations.sh" || {

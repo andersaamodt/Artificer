@@ -17,7 +17,7 @@ private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.25
 private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.75
 private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 1.0
 private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 120
-private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 35
+private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 90
 
 private struct VoiceAutomationCaptureWindow: Sendable {
   let url: URL
@@ -8220,6 +8220,7 @@ private final class ArtificerModel: ObservableObject {
     defer {
       try? FileManager.default.removeItem(at: audioURL)
       releaseVoiceAutomationProcessingLock(processingLockURL)
+      scheduleNewestVoiceAutomationCaptureIfNeeded()
     }
     let transcribeResult = await Backend.run(
       action: "dictation-transcribe-file",
@@ -8338,6 +8339,13 @@ private final class ArtificerModel: ObservableObject {
 
   nonisolated func releaseVoiceAutomationProcessingLock(_ lockURL: URL) {
     try? FileManager.default.removeItem(at: lockURL)
+  }
+
+  nonisolated func scheduleNewestVoiceAutomationCaptureIfNeeded() {
+    guard voiceAutomationEnabledFromDisk(), let nextAudioURL = newestVoiceAutomationCaptureURL() else {
+      return
+    }
+    startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: nextAudioURL)
   }
 
   nonisolated func captureVoiceAutomationAudioDetached(seconds: TimeInterval) async -> URL? {
