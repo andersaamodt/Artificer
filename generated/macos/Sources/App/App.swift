@@ -3543,7 +3543,6 @@ private struct ComposerControlRow: View {
       }
 
       ComposerPermissionsPicker(model: model)
-      ComposerEffortBudgetPicker(model: model)
       ComposerRunModePicker(model: model)
 
       Spacer(minLength: 6)
@@ -3712,15 +3711,20 @@ private struct ComposerModelMenu: View {
   @ObservedObject var model: ArtificerModel
   @State private var isPresented = false
 
+  private var labelText: String {
+    let selectedModel = model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel
+    return "\(modelDisplayName(selectedModel)) / \(model.composerEffortLabel)"
+  }
+
   var body: some View {
     Button {
       isPresented.toggle()
     } label: {
-      ComposerOptionLabel(systemImage: "cpu", text: modelDisplayName(model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel))
+      ComposerOptionLabel(systemImage: "cpu", text: labelText)
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help(model.activeComposerModelDescription)
+    .help("\(model.activeComposerModelDescription). Effort: \(model.composerEffortLabel).")
     .disabled(model.selectedSessionID == nil || model.isBusy)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerModelPopover(model: model) {
@@ -3736,43 +3740,66 @@ private struct ComposerModelPopover: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 10) {
+        ComposerChoiceSection(
+          title: "Effort",
+          values: model.effortPresets,
+          selection: Binding(
+            get: { model.effortPreset },
+            set: { model.applyEffortPreset($0) }
+          ),
+          displayName: composerEffortDisplayName,
+          description: effortPresetDescription
+        )
+        Toggle("Until complete", isOn: $model.untilComplete)
+          .toggleStyle(.checkbox)
+          .help("Keep working until the completion criteria are met.")
+      }
+      .padding(10)
+
+      Divider()
+
       HStack(spacing: 8) {
         Text("Model")
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
+        Menu {
+          if model.installedModels.isEmpty {
+            Text("No installed models found.")
+          } else {
+            ForEach(model.installedModels, id: \.self) { modelName in
+              Button {
+                Task { await model.setSelectedSessionModel(modelName) }
+                dismiss()
+              } label: {
+                if modelName == model.activeComposerModel {
+                  Label(modelDisplayName(modelName), systemImage: "checkmark")
+                } else {
+                  Text(modelDisplayName(modelName))
+                }
+              }
+            }
+          }
+        } label: {
+          HStack(spacing: 6) {
+            Text(modelDisplayName(model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel))
+              .lineLimit(1)
+            Image(systemName: "chevron.right")
+              .font(.caption2.weight(.semibold))
+              .foregroundStyle(.secondary)
+          }
+          .fixedSize(horizontal: true, vertical: true)
+        }
+        .menuStyle(.borderlessButton)
+        .help(model.activeComposerModelDescription)
+
         FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
           Task { await model.loadModelData() }
         }
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
-
-      Divider()
-
-      ScrollView {
-        VStack(alignment: .leading, spacing: 2) {
-          if model.installedModels.isEmpty {
-            Text("No installed models found.")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .padding(10)
-          } else {
-            ForEach(model.installedModels, id: \.self) { modelName in
-              ComposerModelRow(
-                name: modelName,
-                description: model.modelDescription(for: modelName),
-                isSelected: modelName == model.activeComposerModel
-              ) {
-                Task { await model.setSelectedSessionModel(modelName) }
-                dismiss()
-              }
-            }
-          }
-        }
-        .padding(6)
-      }
-      .frame(maxHeight: 420)
     }
     .frame(width: 344)
     .task {
@@ -3955,55 +3982,6 @@ private struct ComposerRunModeRow: View {
     .onHover { isHovering = $0 }
     .accessibilityLabel(Text(name))
     .accessibilityValue(Text(description))
-  }
-}
-
-private struct ComposerEffortBudgetPicker: View {
-  @ObservedObject var model: ArtificerModel
-  @State private var isPresented = false
-
-  private var labelText: String {
-    model.composerEffortLabel
-  }
-
-  var body: some View {
-    Button {
-      isPresented.toggle()
-    } label: {
-      ComposerOptionLabel(systemImage: "brain.head.profile", text: labelText)
-    }
-    .buttonStyle(.plain)
-    .fixedSize(horizontal: true, vertical: true)
-    .help("Effort")
-    .popover(isPresented: $isPresented, arrowEdge: .top) {
-      ComposerEffortBudgetPopover(model: model)
-    }
-  }
-}
-
-private struct ComposerEffortBudgetPopover: View {
-  @ObservedObject var model: ArtificerModel
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 10) {
-        ComposerChoiceSection(
-          title: "Effort",
-          values: model.effortPresets,
-          selection: Binding(
-            get: { model.effortPreset },
-            set: { model.applyEffortPreset($0) }
-          ),
-          displayName: composerEffortDisplayName,
-          description: effortPresetDescription
-        )
-        Toggle("Until complete", isOn: $model.untilComplete)
-          .toggleStyle(.checkbox)
-          .help("Keep working until the completion criteria are met.")
-      }
-      .padding(10)
-    }
-    .frame(width: 344)
   }
 }
 
@@ -6334,7 +6312,6 @@ private final class ArtificerModel: ObservableObject {
   private var sidebarOrderSaveTask: Task<Void, Never>?
 
   let runModes = ["instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"]
-  let reasoningEfforts = ["low", "medium", "high", "extra-high"]
   let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
   let computeBudgets = ["auto", "quick", "standard", "long", "until-complete"]
   let commandExecModes = ["ask-some", "all", "none"]
