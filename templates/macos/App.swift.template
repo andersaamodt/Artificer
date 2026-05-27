@@ -9002,6 +9002,12 @@ private final class ArtificerModel: ObservableObject {
     guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
       AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
         self?.appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
+        if granted {
+          Task { @MainActor [weak self] in
+            self?.markVoiceAutomationMicrophoneAccessGranted()
+            self?.syncVoiceAutomationLoop()
+          }
+        }
         callback(granted)
       }
     }) else {
@@ -9538,6 +9544,13 @@ private final class ArtificerModel: ObservableObject {
     appendVoiceAutomationLog("native microphone authorization requesting via detached AVCaptureDevice")
     guard let granted = await requestVoiceAutomationPermissionWithTimeout({ callback in
       AVCaptureDevice.requestAccess(for: .audio) { granted in
+        if granted {
+          self.writeVoiceAutomationMicrophoneGrantFile()
+          Task { @MainActor [weak self] in
+            self?.voiceAutomationMicrophoneAccessGranted = true
+            self?.syncVoiceAutomationLoop()
+          }
+        }
         callback(granted)
       }
     }) else {
