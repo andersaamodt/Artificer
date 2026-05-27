@@ -484,7 +484,7 @@ grep -q 'AVAudioEngine' "$repo_root/templates/macos/App.swift.template" || {
   exit 1
 }
 
-grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -45.0' "$repo_root/templates/macos/App.swift.template" || {
+grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -65.0' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should catch quiet USB-camera microphone speech" >&2
   exit 1
 }
