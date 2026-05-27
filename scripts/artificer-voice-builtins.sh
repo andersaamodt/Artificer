@@ -93,6 +93,7 @@ from difflib import SequenceMatcher
 
 raw = sys.argv[1] if len(sys.argv) > 1 else ""
 require_match = os.environ.get("ARTIFICER_VOICE_APP_MATCH_REQUIRED") == "1"
+strict_match = os.environ.get("ARTIFICER_VOICE_APP_STRICT") == "1"
 
 def normalize(text):
     text = text.lower()
@@ -120,6 +121,7 @@ def similarity(left, right):
 phrase = normalize(raw)
 phrase_compact = compact(raw)
 phrase_phonetic = phonetic_key(raw)
+phrase_words = phrase.split()
 apps = []
 app_dirs = os.environ.get("ARTIFICER_VOICE_APP_DIRS")
 if app_dirs:
@@ -139,20 +141,35 @@ for folder in folders:
             normalized = normalize(display)
             apps.append((normalized, normalized.replace(" ", ""), display))
 
+def acceptable_strict_phrase(normalized):
+    if not strict_match:
+        return True
+    normalized_words = normalized.split()
+    if not normalized_words:
+        return False
+    if phrase == normalized:
+        return True
+    if phrase_words[:len(normalized_words)] == normalized_words:
+        trailing = phrase_words[len(normalized_words):]
+        return not trailing or all(word in {"app", "application", "desktop"} for word in trailing)
+    return False
+
 for normalized, normalized_compact, display in sorted(apps, key=lambda item: len(item[0]), reverse=True):
     normalized_phonetic = phonetic_key(normalized)
-    if normalized and re.search(r"(^| )" + re.escape(normalized) + r"( |$)", phrase):
+    if normalized and re.search(r"(^| )" + re.escape(normalized) + r"( |$)", phrase) and acceptable_strict_phrase(normalized):
         print(display)
         raise SystemExit(0)
-    if normalized_compact and normalized_compact in phrase_compact:
+    if normalized_compact and normalized_compact in phrase_compact and acceptable_strict_phrase(normalized):
         print(display)
         raise SystemExit(0)
-    if normalized_phonetic and normalized_phonetic == phrase_phonetic:
+    if normalized_phonetic and normalized_phonetic == phrase_phonetic and acceptable_strict_phrase(normalized):
         print(display)
         raise SystemExit(0)
 
 ranked = []
 for normalized, normalized_compact, display in apps:
+    if strict_match and len(phrase_words) > len(normalized.split()) + 1:
+        continue
     if min(len(phrase_compact), len(normalized_compact)) < 5:
         continue
     length_delta = abs(len(phrase_compact) - len(normalized_compact))
@@ -179,7 +196,7 @@ PY
 }
 
 activate_known_app() {
-  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 resolve_app_name "$1") || return 2
+  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 ARTIFICER_VOICE_APP_STRICT=1 resolve_app_name "$1") || return 2
   activate_app "$app_name"
 }
 

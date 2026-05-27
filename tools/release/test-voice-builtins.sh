@@ -179,6 +179,26 @@ if grep -q '^open ' "$log_file"; then
   exit 1
 fi
 
+: > "$log_file"
+run_voice "to unleash it in our hearts i think" | grep -q '"status":"listening"' || {
+  printf '%s\n' "ambient video speech starting with to should not trigger an app switch" >&2
+  exit 1
+}
+if grep -q '^open ' "$log_file"; then
+  printf '%s\n' "ambient video speech should not open an app through fuzzy dropped switch-to matching" >&2
+  exit 1
+fi
+
+: > "$log_file"
+run_voice "become an art critic" | grep -q '"status":"listening"' || {
+  printf '%s\n' "ambient phrase containing a short app name should not trigger an app switch" >&2
+  exit 1
+}
+if grep -q '^open ' "$log_file"; then
+  printf '%s\n' "ambient phrase containing art should not open The Art" >&2
+  exit 1
+fi
+
 run_voice "show grid" >/dev/null
 run_voice "click 5" >/dev/null
 grep -q 'cliclick c:450,450' "$log_file" || {
