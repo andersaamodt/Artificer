@@ -52,6 +52,7 @@ cat > "$bin_dir/swift" <<EOF
 #!/bin/sh
 script_text=\$(cat 2>/dev/null || true)
 printf 'swift %s\n' "\$*" >> "$log_file"
+[ -z "\${ARTIFICER_STUB_SWIFT_FAIL-}" ] || exit 1
 printf '%s\n' "\$script_text" | grep -q 'postMediaKey' || exit 1
 exit 0
 EOF
@@ -341,8 +342,8 @@ run_voice "play it" | grep -q '"status":"triggered"' || {
   printf '%s\n' "play it should trigger the built-in media play/pause action" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-pause' "$log_file" || {
-  printf '%s\n' "play it should send the system play/pause media key through cliclick" >&2
+grep -q 'swift - play-pause' "$log_file" || {
+  printf '%s\n' "play it should send the native system play/pause media key event" >&2
   exit 1
 }
 
@@ -351,7 +352,7 @@ run_voice "play it play the music" | grep -q '"status":"triggered"' || {
   printf '%s\n' "play it followed by extra recognized words should still trigger play/pause" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-pause' "$log_file" || {
+grep -q 'swift - play-pause' "$log_file" || {
   printf '%s\n' "play it with trailing words should send the system play/pause media key" >&2
   exit 1
 }
@@ -361,8 +362,8 @@ run_voice "pause it" | grep -q '"status":"triggered"' || {
   printf '%s\n' "pause it should trigger the built-in media play/pause action" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-pause' "$log_file" || {
-  printf '%s\n' "pause it should send the system play/pause media key through cliclick" >&2
+grep -q 'swift - play-pause' "$log_file" || {
+  printf '%s\n' "pause it should send the native system play/pause media key event" >&2
   exit 1
 }
 
@@ -371,7 +372,7 @@ run_voice "pause it now please" | grep -q '"status":"triggered"' || {
   printf '%s\n' "pause it followed by extra recognized words should still trigger play/pause" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-pause' "$log_file" || {
+grep -q 'swift - play-pause' "$log_file" || {
   printf '%s\n' "pause it with trailing words should send the system play/pause media key" >&2
   exit 1
 }
@@ -381,7 +382,7 @@ run_voice "i want to play it" | grep -q '"status":"listening"' || {
   printf '%s\n' "embedded media command words should not trigger without a command prefix" >&2
   exit 1
 }
-if grep -q 'cliclick kp:play-pause' "$log_file"; then
+if grep -q 'swift - play-pause\|cliclick kp:play-pause' "$log_file"; then
   printf '%s\n' "embedded media command words should not send a media key" >&2
   exit 1
 fi
@@ -391,8 +392,8 @@ run_voice "skip to the next track" | grep -q '"status":"triggered"' || {
   printf '%s\n' "skip to the next track should trigger the built-in next-track action" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-next' "$log_file" || {
-  printf '%s\n' "skip to the next track should send the system next-track media key through cliclick" >&2
+grep -q 'swift - next' "$log_file" || {
+  printf '%s\n' "skip to the next track should send the native system next-track media key event" >&2
   exit 1
 }
 
@@ -401,8 +402,8 @@ run_voice "skip tracks" | grep -q '"status":"triggered"' || {
   printf '%s\n' "skip tracks should trigger the built-in next-track action" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-next' "$log_file" || {
-  printf '%s\n' "skip tracks should send the system next-track media key through cliclick" >&2
+grep -q 'swift - next' "$log_file" || {
+  printf '%s\n' "skip tracks should send the native system next-track media key event" >&2
   exit 1
 }
 
@@ -411,8 +412,18 @@ run_voice "go to the previous track" | grep -q '"status":"triggered"' || {
   printf '%s\n' "go to the previous track should trigger the built-in previous-track action" >&2
   exit 1
 }
-grep -q 'cliclick kp:play-previous' "$log_file" || {
-  printf '%s\n' "go to the previous track should send the system previous-track media key through cliclick" >&2
+grep -q 'swift - previous' "$log_file" || {
+  printf '%s\n' "go to the previous track should send the native system previous-track media key event" >&2
+  exit 1
+}
+
+: > "$log_file"
+ARTIFICER_STUB_SWIFT_FAIL=1 run_voice "pause it" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "pause it should still trigger when the native Swift media helper fails" >&2
+  exit 1
+}
+grep -q 'cliclick kp:play-pause' "$log_file" || {
+  printf '%s\n' "pause it should fall back to cliclick when the native media helper fails" >&2
   exit 1
 }
 
@@ -504,13 +515,28 @@ grep -q 'voiceAutomationCaptureSeconds: TimeInterval = 6.0' "$repo_root/template
   exit 1
 }
 
-grep -q 'VoiceAutomationContinuousCaptureSession' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should keep one continuous audio capture session open" >&2
+grep -q 'runVoiceAutomationHostedLoopDetached()' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should use the recorder loop to avoid AVAudioEngine startup deadlocks" >&2
   exit 1
 }
 
-grep -q 'AVAudioEngine' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "native voice listener should use AVAudioEngine for continuous microphone listening" >&2
+grep -q 'modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(keyState))' "$repo_root/scripts/artificer-voice-builtins.sh" || {
+  printf '%s\n' "native media key helper should include macOS system-defined key state flags" >&2
+  exit 1
+}
+
+grep -q 'handleNativeMediaVoiceCommandIfNeeded(transcription.text)' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice loop should actuate media commands from the authorized app process" >&2
+  exit 1
+}
+
+grep -q 'event.post(tap: .cghidEventTap)' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice loop should post media keys through the HID event tap" >&2
+  exit 1
+}
+
+grep -q 'native recorder captured.*window.elapsed' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native recorder loop should log capture window timing for recovery verification" >&2
   exit 1
 }
 
@@ -521,6 +547,26 @@ grep -q 'voiceAutomationSpeechThresholdDecibels: Float = -65.0' "$repo_root/temp
 
 grep -q 'voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18' "$repo_root/templates/macos/App.swift.template" || {
   printf '%s\n' "native voice listener should confirm speech quickly enough for command recovery" >&2
+  exit 1
+}
+
+grep -q 'voiceAutomationCommandWindowSeconds: TimeInterval = 2.2' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should cap continuous speech/music command windows for fast actuation" >&2
+  exit 1
+}
+
+grep -q 'elapsed >= voiceAutomationCommandWindowSeconds' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should finish command windows even when background audio never goes silent" >&2
+  exit 1
+}
+
+grep -q 'persistedVoiceAutomationMicrophoneAccessGranted()' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should reuse its cached microphone grant during app restarts" >&2
+  exit 1
+}
+
+grep -q 'Starting voice automation listener.' "$repo_root/templates/macos/App.swift.template" || {
+  printf '%s\n' "native voice listener should clear stale waiting status while startup capture initializes" >&2
   exit 1
 }
 
@@ -544,26 +590,19 @@ grep -q 'native recorder heard no speech' "$repo_root/templates/macos/App.swift.
   exit 1
 }
 
-grep -q 'native continuous recorder heard no speech' "$repo_root/templates/macos/App.swift.template" || {
-  printf '%s\n' "continuous native voice listener should skip transcription for silent capture windows" >&2
-  exit 1
-}
-
 python3 - "$repo_root/templates/macos/App.swift.template" <<'PY'
 import pathlib
 import re
 import sys
 
 source = pathlib.Path(sys.argv[1]).read_text()
-continuous_start = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async")
-status_start = source.find("nonisolated func writeVoiceAutomationAppHostedHeartbeat()", continuous_start)
-if continuous_start == -1 or status_start == -1:
-    raise SystemExit("native voice listener should define continuous loop before status helpers")
-continuous_body = source[continuous_start:status_start]
-if 'native continuous recorder heard no speech' not in continuous_body:
-    raise SystemExit("continuous native voice listener should log silent capture windows")
-if 'writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")' not in continuous_body:
-    raise SystemExit("silent native capture windows should refresh status back to listening")
+recorder_start = source.find("nonisolated func runVoiceAutomationHostedLoopDetached() async")
+status_start = source.find("nonisolated func runVoiceAutomationHeartbeatLoopDetached() async", recorder_start)
+if recorder_start == -1 or status_start == -1:
+    raise SystemExit("native voice listener should define recorder loop before heartbeat loop")
+recorder_body = source[recorder_start:status_start]
+if 'writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")' not in recorder_body:
+    raise SystemExit("native recorder loop should refresh status back to listening at startup")
 PY
 
 grep -q 'voiceAutomationProcessingLockIsStale' "$repo_root/templates/macos/App.swift.template" || {
@@ -636,8 +675,8 @@ if "sharedVoiceAutomationLoopTask" not in source:
     raise SystemExit("native voice listener should retain one process-level loop task across model refreshes")
 if "sharedVoiceAutomationHeartbeatTask" not in source or "runVoiceAutomationHeartbeatLoopDetached()" not in source:
     raise SystemExit("native voice listener should keep app-hosted status heartbeats independent from audio capture")
-if "runVoiceAutomationContinuousLoopDetached()" not in source:
-    raise SystemExit("native voice listener should run one long-lived app-hosted audio capture loop")
+if "runVoiceAutomationHostedLoopDetached()" not in source:
+    raise SystemExit("native voice listener should run the app-hosted recorder loop")
 if "startVoiceAutomationLoopAfterLaunchIfNeeded()" not in source:
     raise SystemExit("native launch should request microphone access after the app window exists when saved-on voice automations need it")
 bootstrap_match = re.search(r"func bootstrap\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
@@ -664,24 +703,24 @@ if loop_body.find("acquireVoiceAutomationProcessingLock") != -1:
 if "writeVoiceAutomationAppHostedHeartbeat()" not in loop_body:
     raise SystemExit("native voice listener should publish an app-hosted status heartbeat")
 sync_body = match.group("body")
-if "runVoiceAutomationContinuousLoopDetached()" not in sync_body:
-    raise SystemExit("native app-hosted listener should use the continuous engine loop")
+if "runVoiceAutomationHostedLoopDetached()" not in sync_body:
+    raise SystemExit("native app-hosted listener should use the recorder loop")
 if "runVoiceAutomationHeartbeatLoopDetached()" not in sync_body:
     raise SystemExit("native app-hosted listener should start a heartbeat loop outside audio capture")
 heartbeat_start = source.find("nonisolated func runVoiceAutomationHeartbeatLoopDetached() async")
 heartbeat_end = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async", heartbeat_start)
 if heartbeat_start == -1 or heartbeat_end == -1:
-    raise SystemExit("native voice listener should define heartbeat loop before the continuous capture loop")
+    raise SystemExit("native voice listener should define heartbeat loop before fallback continuous capture code")
 heartbeat_body = source[heartbeat_start:heartbeat_end]
 if "writeVoiceAutomationAppHostedHeartbeat()" not in heartbeat_body or "2_000_000_000" not in heartbeat_body:
     raise SystemExit("native heartbeat loop should refresh app-hosted status without waiting on audio capture")
-continuous_start = source.find("nonisolated func runVoiceAutomationContinuousLoopDetached() async")
-continuous_end = source.find("nonisolated func captureVoiceAutomationAudioDetached", continuous_start)
-if continuous_start == -1 or continuous_end == -1:
-    raise SystemExit("native voice listener should define the continuous loop before detached one-shot capture")
-continuous_body = source[continuous_start:continuous_end]
-if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in continuous_body:
-    raise SystemExit("native continuous voice loop should retry queued captures instead of waiting for another successful transcription")
+recorder_start = source.find("nonisolated func runVoiceAutomationHostedLoopDetached() async")
+recorder_end = source.find("nonisolated func runVoiceAutomationHeartbeatLoopDetached() async", recorder_start)
+if recorder_start == -1 or recorder_end == -1:
+    raise SystemExit("native voice listener should define the recorder loop before heartbeat loop")
+recorder_body = source[recorder_start:recorder_end]
+if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in recorder_body:
+    raise SystemExit("native recorder voice loop should retry queued captures instead of waiting for another successful transcription")
 if "scheduleNewestVoiceAutomationCaptureIfNeeded()" not in source:
     raise SystemExit("native voice listener should drain queued captures after slow transcription releases the lock")
 if "newestQueuedVoiceAutomationCaptureURL()" not in source:

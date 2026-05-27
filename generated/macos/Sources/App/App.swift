@@ -16,6 +16,7 @@ private let voiceAutomationSpeechThresholdDecibels: Float = -65.0
 private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18
 private let voiceAutomationTrailingSilenceSeconds: TimeInterval = 0.45
 private let voiceAutomationMinimumCaptureSeconds: TimeInterval = 0.65
+private let voiceAutomationCommandWindowSeconds: TimeInterval = 2.2
 private let voiceAutomationProcessingLockStaleSeconds: TimeInterval = 100
 private let voiceAutomationTranscriptionTimeoutSeconds: TimeInterval = 90
 @MainActor private var sharedVoiceAutomationLoopTask: Task<Void, Never>?
@@ -62,6 +63,11 @@ private struct VoiceAutomationRecorderWindow {
   let heardSpeech: Bool
 }
 
+private struct NativeMediaVoiceCommand {
+  let keyType: Int
+  let message: String
+}
+
 private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> VoiceAutomationRecorderWindow {
   let startedAt = Date()
   var heardSpeech = false
@@ -87,6 +93,9 @@ private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, ma
     if heardSpeech,
        elapsed >= voiceAutomationMinimumCaptureSeconds,
        now.timeIntervalSince(lastSpeechAt) >= voiceAutomationTrailingSilenceSeconds {
+      return VoiceAutomationRecorderWindow(elapsed: elapsed, heardSpeech: heardSpeech)
+    }
+    if heardSpeech, elapsed >= voiceAutomationCommandWindowSeconds {
       return VoiceAutomationRecorderWindow(elapsed: elapsed, heardSpeech: heardSpeech)
     }
     if elapsed >= maxDuration {
@@ -202,6 +211,8 @@ private final class VoiceAutomationContinuousCaptureSession: @unchecked Sendable
     if heardSpeech,
        elapsed >= voiceAutomationMinimumCaptureSeconds,
        now.timeIntervalSince(lastSpeechAt) >= voiceAutomationTrailingSilenceSeconds {
+      finishCurrentWindowLocked(elapsed: elapsed)
+    } else if heardSpeech, elapsed >= voiceAutomationCommandWindowSeconds {
       finishCurrentWindowLocked(elapsed: elapsed)
     } else if elapsed >= voiceAutomationCaptureSeconds {
       finishCurrentWindowLocked(elapsed: elapsed)
@@ -8826,7 +8837,7 @@ private final class ArtificerModel: ObservableObject {
         await self.runVoiceAutomationHeartbeatLoopDetached()
       }
       sharedVoiceAutomationLoopTask = Task.detached { [self] in
-        await self.runVoiceAutomationContinuousLoopDetached()
+        await self.runVoiceAutomationHostedLoopDetached()
         await MainActor.run {
           sharedVoiceAutomationLoopTask = nil
           sharedVoiceAutomationHeartbeatTask?.cancel()
@@ -8934,6 +8945,9 @@ private final class ArtificerModel: ObservableObject {
       }
       return
     }
+    if handleNativeMediaVoiceCommandIfNeeded(transcription.text) {
+      return
+    }
     let handleResult = await runBackend("voice-automations-handle-text", transcription.text, trackBusy: false)
     if let status = decode(VoiceAutomationStatus.self, from: handleResult) {
       voiceAutomationStatus = status
@@ -8992,11 +9006,6 @@ private final class ArtificerModel: ObservableObject {
       }
     }) else {
       appendVoiceAutomationLog("native microphone authorization timed out on main actor")
-      if persistedVoiceAutomationMicrophoneAccessGranted() {
-        appendVoiceAutomationLog("native microphone authorization using cached grant after system timeout")
-        markVoiceAutomationMicrophoneAccessGranted()
-        return true
-      }
       return false
     }
     if granted {
@@ -9017,6 +9026,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func runVoiceAutomationHostedLoopDetached() async {
+    writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")
     while !Task.isCancelled && voiceAutomationEnabledFromDisk() {
       scheduleNewestVoiceAutomationCaptureIfNeeded()
       await runVoiceAutomationLoopTickDetached()
@@ -9039,8 +9049,13 @@ private final class ArtificerModel: ObservableObject {
     let allowed = await requestMicrophoneAccessDetached()
     guard allowed else {
       appendVoiceAutomationLog("native microphone access denied")
+      writeVoiceAutomationStatus(
+        status: "waiting",
+        message: "Microphone access is required before voice automations can listen."
+      )
       return
     }
+    writeVoiceAutomationStatus(status: "listening", message: "Starting voice automation listener.")
     await MainActor.run {
       self.markVoiceAutomationMicrophoneAccessGranted()
     }
@@ -9050,9 +9065,11 @@ private final class ArtificerModel: ObservableObject {
       try session.start()
     } catch {
       appendVoiceAutomationLog("native continuous recorder failed: \(error.localizedDescription)")
+      writeVoiceAutomationStatus(status: "error", message: "Voice automation listener failed: \(error.localizedDescription)")
       return
     }
     appendVoiceAutomationLog("native continuous recorder started")
+    writeVoiceAutomationStatus(status: "listening", message: "Listening for voice automation phrases.")
     defer {
       session.stop()
       appendVoiceAutomationLog("native continuous recorder stopped")
@@ -9118,6 +9135,114 @@ private final class ArtificerModel: ObservableObject {
     } catch {
       // Best-effort status signal only.
     }
+  }
+
+  @MainActor
+  func handleNativeMediaVoiceCommandIfNeeded(_ phrase: String) -> Bool {
+    guard let command = nativeMediaVoiceCommand(for: phrase) else {
+      return false
+    }
+    let normalizedPhrase = normalizeNativeMediaVoicePhrase(phrase)
+    appendVoiceAutomationLog("heard phrase='\(normalizedPhrase)'")
+    sendNativeSystemMediaKey(command.keyType)
+    writeVoiceAutomationStatus(
+      status: "triggered",
+      message: command.message,
+      lastPhrase: normalizedPhrase,
+      lastAction: "builtin"
+    )
+    voiceAutomationStatus = VoiceAutomationStatus(
+      success: true,
+      enabled: true,
+      active: true,
+      status: "triggered",
+      message: command.message,
+      lastPhrase: normalizedPhrase,
+      lastAction: "builtin",
+      logPath: ""
+    )
+    appendVoiceAutomationLog("recognized phrase='\(normalizedPhrase)' action='builtin'")
+    return true
+  }
+
+  @MainActor
+  func nativeMediaVoiceCommand(for phrase: String) -> NativeMediaVoiceCommand? {
+    let normalizedPhrase = normalizeNativeMediaVoicePhrase(phrase)
+    guard !normalizedPhrase.isEmpty else {
+      return nil
+    }
+    let commands: [(phrases: [String], command: NativeMediaVoiceCommand)] = [
+      (
+        ["play it", "play", "resume it", "resume", "pause it", "pause", "stop playback", "pause playback", "play the music", "pause the music"],
+        NativeMediaVoiceCommand(keyType: 16, message: "Toggled playback.")
+      ),
+      (
+        ["next track", "skip track", "skip tracks", "skip to the next track", "go to the next track", "play next", "next song"],
+        NativeMediaVoiceCommand(keyType: 17, message: "Skipped to the next track.")
+      ),
+      (
+        ["previous track", "go to the previous track", "skip to the previous track", "play previous", "last track", "previous song"],
+        NativeMediaVoiceCommand(keyType: 18, message: "Went to the previous track.")
+      ),
+      (
+        ["volume up", "turn volume up", "turn it up", "make it louder"],
+        NativeMediaVoiceCommand(keyType: 0, message: "Raised the volume.")
+      ),
+      (
+        ["volume down", "turn volume down", "turn it down", "make it quieter", "lower the volume"],
+        NativeMediaVoiceCommand(keyType: 1, message: "Lowered the volume.")
+      ),
+      (
+        ["mute", "mute it", "mute audio", "unmute", "unmute it"],
+        NativeMediaVoiceCommand(keyType: 7, message: "Toggled mute.")
+      )
+    ]
+    for entry in commands {
+      for commandPhrase in entry.phrases {
+        if normalizedPhrase == commandPhrase || normalizedPhrase.hasPrefix(commandPhrase + " ") {
+          return entry.command
+        }
+      }
+    }
+    return nil
+  }
+
+  @MainActor
+  func normalizeNativeMediaVoicePhrase(_ phrase: String) -> String {
+    let folded = phrase.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+    let scalars = folded.unicodeScalars.map { scalar -> Character in
+      CharacterSet.alphanumerics.contains(scalar) ? Character(scalar) : " "
+    }
+    return String(scalars)
+      .split { $0.isWhitespace }
+      .joined(separator: " ")
+  }
+
+  @MainActor
+  func sendNativeSystemMediaKey(_ keyType: Int) {
+    postNativeSystemMediaKey(keyType, down: true)
+    postNativeSystemMediaKey(keyType, down: false)
+  }
+
+  @MainActor
+  func postNativeSystemMediaKey(_ keyType: Int, down: Bool) {
+    let keyState = down ? 0x0a00 : 0x0b00
+    let data1 = (keyType << 16) | keyState
+    guard let event = NSEvent.otherEvent(
+      with: .systemDefined,
+      location: .zero,
+      modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(keyState)),
+      timestamp: 0,
+      windowNumber: 0,
+      context: nil,
+      subtype: 8,
+      data1: data1,
+      data2: -1
+    )?.cgEvent else {
+      appendVoiceAutomationLog("native media key event creation failed")
+      return
+    }
+    event.post(tap: .cghidEventTap)
   }
 
   nonisolated func startVoiceAutomationTranscriptionIfIdle(preferredAudioURL: URL) {
@@ -9228,6 +9353,9 @@ private final class ArtificerModel: ObservableObject {
       return
     }
 
+    if await MainActor.run(body: { self.handleNativeMediaVoiceCommandIfNeeded(transcription.text) }) {
+      return
+    }
     let handleResult = await Backend.run(action: "voice-automations-handle-text", arguments: [transcription.text])
     if
       handleResult.exitCode == 0,
@@ -9380,6 +9508,9 @@ private final class ArtificerModel: ObservableObject {
       writeVoiceAutomationMicrophoneGrantFile()
       return true
     }
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .denied || AVCaptureDevice.authorizationStatus(for: .audio) == .restricted {
+      return false
+    }
     if #available(macOS 14.0, *) {
       switch AVAudioApplication.shared.recordPermission {
       case .granted:
@@ -9411,10 +9542,6 @@ private final class ArtificerModel: ObservableObject {
       }
     }) else {
       appendVoiceAutomationLog("native microphone authorization timed out via detached AVCaptureDevice")
-      if persistedVoiceAutomationMicrophoneGrantFileExists() {
-        appendVoiceAutomationLog("native microphone authorization using cached grant after detached system timeout")
-        return true
-      }
       return false
     }
     appendVoiceAutomationLog("native microphone authorization result \(granted ? "granted" : "denied")")
