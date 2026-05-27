@@ -961,6 +961,149 @@ move_pointer() {
   message "Moved pointer $direction."
 }
 
+canonical_no_arg_command_prefix() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+
+phrase = sys.argv[1] if len(sys.argv) > 1 else ""
+commands = [
+    "go to the previous track",
+    "go to the previous song",
+    "skip to the next track",
+    "skip to the next song",
+    "go to previous track",
+    "go to previous song",
+    "go to next track",
+    "go to next song",
+    "play the previous track",
+    "play the next track",
+    "show all windows for this app",
+    "show windows for this app",
+    "show current app windows",
+    "show application windows",
+    "show the desktop",
+    "toggle full screen",
+    "switch to previous window",
+    "switch to next window",
+    "minimize this window",
+    "minimise this window",
+    "maximize this window",
+    "maximise this window",
+    "close this window",
+    "play previous track",
+    "play next track",
+    "previous track",
+    "previous song",
+    "skip backwards",
+    "skip backward",
+    "skip to next track",
+    "skip to next song",
+    "skip tracks",
+    "skip track",
+    "skip this",
+    "skip song",
+    "next track",
+    "next song",
+    "pause it",
+    "play it",
+    "resume it",
+    "play pause",
+    "play or pause",
+    "toggle playback",
+    "toggle play pause",
+    "toggle media",
+    "start playback",
+    "stop playback",
+    "volume up",
+    "volume down",
+    "turn volume up",
+    "turn volume down",
+    "turn up volume",
+    "turn down volume",
+    "turn it up",
+    "turn it down",
+    "lower volume",
+    "mute volume",
+    "toggle mute",
+    "mute it",
+    "unmute it",
+    "show all windows",
+    "show open windows",
+    "show every window",
+    "window overview",
+    "mission control",
+    "app expose",
+    "application expose",
+    "show app windows",
+    "show this app windows",
+    "show desktop",
+    "hide all windows",
+    "hide windows",
+    "reveal desktop",
+    "close window",
+    "close this",
+    "minimize window",
+    "minimise window",
+    "minimize this",
+    "minimise this",
+    "zoom window",
+    "zoom this window",
+    "maximize window",
+    "maximise window",
+    "full screen",
+    "enter full screen",
+    "exit full screen",
+    "go full screen",
+    "leave full screen",
+    "next window",
+    "previous window",
+    "prior window",
+    "last window",
+    "lock screen",
+    "sleep screen",
+    "turn off screen",
+    "read that aloud",
+    "read that please",
+    "read it please",
+    "read it",
+    "read that",
+    "what was that",
+    "repeat the notification",
+    "undo",
+    "redo",
+    "copy",
+    "cut",
+    "paste",
+    "select all",
+    "scroll down",
+    "scroll up",
+    "scroll left",
+    "scroll right",
+    "page down",
+    "page up",
+    "go to top",
+    "go to bottom",
+    "bottom",
+    "top",
+]
+
+normalized = []
+for command in commands:
+    command = re.sub(r"\bthe\b", " ", command.lower())
+    command = re.sub(r"[^a-z0-9 ]+", " ", command)
+    command = re.sub(r"\s+", " ", command).strip()
+    if command and command not in normalized:
+        normalized.append(command)
+
+for command in sorted(normalized, key=len, reverse=True):
+    if phrase == command or phrase.startswith(command + " "):
+        print(command)
+        raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
 handle_phrase() {
   phrase=$(normalize_phrase "$1")
   [ -n "$phrase" ] || return 2
@@ -968,6 +1111,10 @@ handle_phrase() {
   if dictation_active; then
     handle_dictation_phrase "$phrase"
     return 0
+  fi
+
+  if canonical_phrase=$(canonical_no_arg_command_prefix "$phrase" 2>/dev/null); then
+    phrase=$canonical_phrase
   fi
 
   case "$phrase" in

@@ -347,6 +347,16 @@ grep -q 'cliclick kp:play-pause' "$log_file" || {
 }
 
 : > "$log_file"
+run_voice "play it play the music" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "play it followed by extra recognized words should still trigger play/pause" >&2
+  exit 1
+}
+grep -q 'cliclick kp:play-pause' "$log_file" || {
+  printf '%s\n' "play it with trailing words should send the system play/pause media key" >&2
+  exit 1
+}
+
+: > "$log_file"
 run_voice "pause it" | grep -q '"status":"triggered"' || {
   printf '%s\n' "pause it should trigger the built-in media play/pause action" >&2
   exit 1
@@ -355,6 +365,26 @@ grep -q 'cliclick kp:play-pause' "$log_file" || {
   printf '%s\n' "pause it should send the system play/pause media key through cliclick" >&2
   exit 1
 }
+
+: > "$log_file"
+run_voice "pause it now please" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "pause it followed by extra recognized words should still trigger play/pause" >&2
+  exit 1
+}
+grep -q 'cliclick kp:play-pause' "$log_file" || {
+  printf '%s\n' "pause it with trailing words should send the system play/pause media key" >&2
+  exit 1
+}
+
+: > "$log_file"
+run_voice "i want to play it" | grep -q '"status":"listening"' || {
+  printf '%s\n' "embedded media command words should not trigger without a command prefix" >&2
+  exit 1
+}
+if grep -q 'cliclick kp:play-pause' "$log_file"; then
+  printf '%s\n' "embedded media command words should not send a media key" >&2
+  exit 1
+fi
 
 : > "$log_file"
 run_voice "skip to the next track" | grep -q '"status":"triggered"' || {
