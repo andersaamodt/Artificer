@@ -1399,10 +1399,6 @@ PY
       activate_app "${phrase#switch to }"
       return 0
       ;;
-    "to "*)
-      activate_known_app "${phrase#to }"
-      return 0
-      ;;
     "open "*)
       activate_app "${phrase#open }"
       return 0

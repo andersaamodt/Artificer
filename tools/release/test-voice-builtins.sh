@@ -140,17 +140,7 @@ grep -q 'open -a Codex' "$log_file" || {
 }
 
 : > "$log_file"
-run_voice "to codecs" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "near-match app transcription should still trigger a known app command" >&2
-  exit 1
-}
-grep -q 'open -a Codex' "$log_file" || {
-  printf '%s\n' "near-match app transcription should resolve to the closest installed app" >&2
-  exit 1
-}
-
-: > "$log_file"
-run_voice "to safary" | grep -q '"status":"triggered"' || {
+run_voice "switch to safary" | grep -q '"status":"triggered"' || {
   printf '%s\n' "fuzzy app matching should tolerate small transcription edits" >&2
   exit 1
 }
@@ -160,8 +150,18 @@ grep -q 'open -a Safari' "$log_file" || {
 }
 
 : > "$log_file"
-run_voice "to counter spell" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "dropped switch-to app phrase should still trigger when it names an installed app" >&2
+run_voice "to counter spell" | grep -q '"status":"listening"' || {
+  printf '%s\n' "bare to app phrase should not trigger app switching" >&2
+  exit 1
+}
+if grep -q '^open ' "$log_file"; then
+  printf '%s\n' "bare to app phrase should not open an app" >&2
+  exit 1
+fi
+
+: > "$log_file"
+run_voice "switch to counter spell" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "explicit switch-to app phrase should still trigger when it names an installed app" >&2
   exit 1
 }
 grep -q 'open -a Counterspell' "$log_file" || {
@@ -171,7 +171,7 @@ grep -q 'open -a Counterspell' "$log_file" || {
 
 : > "$log_file"
 run_voice "to nowhere" | grep -q '"status":"listening"' || {
-  printf '%s\n' "dropped switch-to grammar should only trigger for known installed apps" >&2
+  printf '%s\n' "bare to grammar should not trigger app switching" >&2
   exit 1
 }
 if grep -q '^open ' "$log_file"; then
