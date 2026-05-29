@@ -12,5 +12,6 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: app.wizardry.artificer.mobile
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_CFBundleDisplayName: "Artificer Mobile"
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: "Artificer Mobile records dictation audio and sends it to the paired Artificer host for transcription."
       CURRENT_PROJECT_VERSION: "104521296"
       MARKETING_VERSION: "0.1.0"

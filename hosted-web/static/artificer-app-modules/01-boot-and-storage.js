@@ -1174,6 +1174,9 @@
   var dictationWavePollInFlight = false;
   var dictationWaveBackendPumpBusy = false;
   var dictationWaveBackendPumpAt = 0;
+  var dictationClientStream = null;
+  var dictationClientRecorder = null;
+  var dictationClientChunks = [];
   var dictationPreparePromise = null;
   var dictationPrepareReadyUntil = 0;
   var dictationPrepareLoopTimer = null;

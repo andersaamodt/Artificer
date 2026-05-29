@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AVFoundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -193,11 +194,14 @@ final class BridgeModel: ObservableObject {
     @Published var query = ""
     @Published var isRefreshing = false
     @Published var isSending = false
+    @Published var isDictating = false
     @Published var lastUpdated = ""
     @Published var updateAvailable = false
     @Published var updateTag = ""
     @Published var updateURL: URL?
     @Published var isCheckingUpdate = false
+    private var audioRecorder: AVAudioRecorder?
+    private var dictationAudioURL: URL?
 
     var connectionHelp: String {
         connectionMode == "tor"
@@ -289,6 +293,96 @@ final class BridgeModel: ObservableObject {
             await open(session)
         } catch {
             status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    func toggleDictation() async {
+        if isDictating {
+            await stopDictation()
+        } else {
+            await startDictation()
+        }
+    }
+
+    @MainActor
+    private func startDictation() async {
+        do {
+            let granted = await requestMicrophoneAccess()
+            guard granted else {
+                status = "Microphone access is needed for dictation."
+                return
+            }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("artificer-dictation-\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 64000
+            ]
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .spokenAudio)
+            try session.setActive(true)
+            let recorder = try AVAudioRecorder(url: url, settings: settings)
+            recorder.prepareToRecord()
+            guard recorder.record() else {
+                status = "Dictation could not start."
+                return
+            }
+            audioRecorder = recorder
+            dictationAudioURL = url
+            isDictating = true
+            status = "Recording dictation..."
+        } catch {
+            isDictating = false
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func stopDictation() async {
+        let recorder = audioRecorder
+        let url = dictationAudioURL
+        audioRecorder = nil
+        dictationAudioURL = nil
+        isDictating = false
+        recorder?.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        guard let url else {
+            status = "No audio was captured."
+            return
+        }
+        do {
+            status = "Transcribing dictation..."
+            let data = try Data(contentsOf: url)
+            try? FileManager.default.removeItem(at: url)
+            guard data.count > 128 else {
+                status = "No audio was captured."
+                return
+            }
+            let response = try await transcribeDictation(data: data, mime: "audio/mp4")
+            let decoded = try JSONDecoder().decode(DictationResponse.self, from: response)
+            guard decoded.success else {
+                status = decoded.error ?? "Dictation transcription failed."
+                return
+            }
+            let text = decoded.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty {
+                status = "No speech detected."
+            } else {
+                draft += (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " ") + text
+                status = "Dictation captured."
+            }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func requestMicrophoneAccess() async -> Bool {
+        await withCheckedContinuation { continuation in
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                continuation.resume(returning: granted)
+            }
         }
     }
 
@@ -388,7 +482,7 @@ final class BridgeModel: ObservableObject {
         return parts.joined(separator: " - ")
     }
 
-    private func request(_ path: String, method: String, body: Data? = nil) throws -> URLRequest {
+    private func request(_ path: String, method: String, body: Data? = nil, contentType: String = "application/json") throws -> URLRequest {
         let base = endpoint.hasSuffix("/") ? String(endpoint.dropLast()) : endpoint
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
@@ -396,7 +490,7 @@ final class BridgeModel: ObservableObject {
         request.setValue(token, forHTTPHeaderField: "X-Artificer-Remote-Token")
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         return request
     }
@@ -410,6 +504,19 @@ final class BridgeModel: ObservableObject {
     private func post<T: Encodable>(_ path: String, body: T) async throws -> Data {
         let data = try JSONEncoder().encode(body)
         let (payload, response) = try await URLSession.shared.data(for: request(path, method: "POST", body: data))
+        try check(response, data: payload)
+        return payload
+    }
+
+    private func transcribeDictation(data: Data, mime: String) async throws -> Data {
+        var components = URLComponents()
+        components.queryItems = [
+            URLQueryItem(name: "action", value: "dictate_transcribe_upload"),
+            URLQueryItem(name: "mime", value: mime),
+            URLQueryItem(name: "audio_data", value: data.base64EncodedString())
+        ]
+        let body = components.percentEncodedQuery?.data(using: .utf8) ?? Data()
+        let (payload, response) = try await URLSession.shared.data(for: request("/cgi/artificer-api", method: "POST", body: body, contentType: "application/x-www-form-urlencoded;charset=UTF-8"))
         try check(response, data: payload)
         return payload
     }
@@ -455,6 +562,22 @@ struct HealthResponse: Codable {
 struct ProjectList: Codable { let projects: [BridgeProject] }
 struct SessionList: Codable { let sessions: [BridgeSession] }
 struct SessionResponse: Codable { let session: SessionDetail }
+struct DictationResponse: Codable {
+    let success: Bool
+    let text: String
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success, text, error
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        success = (try? container.decode(Bool.self, forKey: .success)) ?? false
+        text = (try? container.decode(String.self, forKey: .text)) ?? ""
+        error = try? container.decode(String.self, forKey: .error)
+    }
+}
 struct MessageRequest: Codable {
     let workspace_id: String
     let conversation_id: String
@@ -742,6 +865,15 @@ struct ChatView: View {
             TextField("Message Artificer", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .font(.body)
+            Button {
+                Task { await model.toggleDictation() }
+            } label: {
+                Text(model.isDictating ? "Stop" : "Dictate")
+            }
+            .buttonStyle(.bordered)
+            .font(.body.weight(.semibold))
+            .controlSize(.regular)
+            .disabled(model.isSending)
             Button {
                 Task { await model.send() }
             } label: {

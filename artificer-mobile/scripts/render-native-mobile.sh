@@ -103,6 +103,7 @@ GRADLE
 cat >"$android_dir/app/src/main/AndroidManifest.xml" <<XML
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application android:theme="@style/AppTheme" android:label="$app_name" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="true">
         <receiver android:name=".MainActivity\$SelfUpdateReceiver" android:exported="false">
@@ -136,6 +137,7 @@ cat >"$android_dir/app/src/main/java/app/wizardry/artificer/mobile/MainActivity.
 package app.wizardry.artificer.mobile;
 
 import android.app.Activity;
+import android.Manifest;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -154,6 +156,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.media.MediaRecorder;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -176,6 +180,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import android.util.Base64;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -212,6 +217,11 @@ public final class MainActivity extends Activity {
     private JSONObject sessionDetail;
     private TextView title;
     private TextView status;
+    private EditText activeComposer;
+    private Button dictationButton;
+    private MediaRecorder dictationRecorder;
+    private File dictationAudioFile;
+    private boolean dictationRecording = false;
     private String query = "";
     private String lastUpdated = "";
     private boolean connected = false;
@@ -515,6 +525,30 @@ public final class MainActivity extends Activity {
             output.write(bytes);
             output.close();
         }
+        InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        if (stream == null) throw new Exception("Bridge request failed");
+        BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
+        StringBuilder out = new StringBuilder();
+        String lineValue;
+        while ((lineValue = reader.readLine()) != null) out.append(lineValue);
+        reader.close();
+        return out.toString();
+    }
+
+    private String requestForm(String path, String formBody) throws Exception {
+        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
+        HttpURLConnection conn = openBridgeConnection(new URL(base + path));
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(220000);
+        conn.setRequestProperty("X-Artificer-Remote-Token", token);
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8");
+        byte[] bytes = formBody.getBytes("UTF-8");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Length", String.valueOf(bytes.length));
+        OutputStream output = conn.getOutputStream();
+        output.write(bytes);
+        output.close();
         InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
         if (stream == null) throw new Exception("Bridge request failed");
         BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
@@ -1080,18 +1114,136 @@ public final class MainActivity extends Activity {
         }
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         EditText composer = input("Message Artificer", "");
+        activeComposer = composer;
+        Button dictate = button("Dictate");
         Button send = button("Send");
         LinearLayout compose = new LinearLayout(this);
         compose.setOrientation(LinearLayout.HORIZONTAL);
         compose.addView(composer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams dictateParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dictateParams.setMargins(dp(10), 0, 0, 0);
+        compose.addView(dictate, dictateParams);
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sendParams.setMargins(dp(10), 0, 0, 0);
         compose.addView(send, sendParams);
         LinearLayout.LayoutParams composeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         composeParams.setMargins(0, dp(10), 0, 0);
         root.addView(compose, composeParams);
+        dictationButton = dictate;
+        dictate.setOnClickListener(v -> toggleDictation());
         send.setOnClickListener(v -> sendMessage(composer.getText().toString()));
         slideIn(1);
+    }
+
+    private void toggleDictation() {
+        if (dictationRecording) {
+            stopDictation();
+        } else {
+            startDictation();
+        }
+    }
+
+    private void startDictation() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 42);
+            setStatus("Microphone access is needed for dictation.");
+            return;
+        }
+        try {
+            dictationAudioFile = File.createTempFile("artificer-dictation-", ".m4a", getCacheDir());
+            MediaRecorder recorder = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            recorder.setAudioSamplingRate(16000);
+            recorder.setAudioChannels(1);
+            recorder.setAudioEncodingBitRate(64000);
+            recorder.setOutputFile(dictationAudioFile.getAbsolutePath());
+            recorder.prepare();
+            recorder.start();
+            dictationRecorder = recorder;
+            dictationRecording = true;
+            if (dictationButton != null) dictationButton.setText("Stop");
+            setStatus("Recording dictation...");
+        } catch (Exception ex) {
+            dictationRecording = false;
+            dictationRecorder = null;
+            if (dictationButton != null) dictationButton.setText("Dictate");
+            setStatus("Dictation could not start: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 42) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startDictation();
+            } else {
+                setStatus("Microphone access is needed for dictation.");
+            }
+        }
+    }
+
+    private void stopDictation() {
+        MediaRecorder recorder = dictationRecorder;
+        dictationRecorder = null;
+        dictationRecording = false;
+        if (dictationButton != null) {
+            dictationButton.setText("Dictate");
+            dictationButton.setEnabled(false);
+        }
+        setStatus("Transcribing dictation...");
+        try {
+            if (recorder != null) {
+                recorder.stop();
+                recorder.release();
+            }
+        } catch (Exception ex) {
+            try { if (recorder != null) recorder.release(); } catch (Exception ignored) {}
+        }
+        File audioFile = dictationAudioFile;
+        dictationAudioFile = null;
+        new Thread(() -> {
+            try {
+                if (audioFile == null || !audioFile.isFile() || audioFile.length() < 128) {
+                    throw new Exception("No audio was captured.");
+                }
+                byte[] bytes = new byte[(int)audioFile.length()];
+                FileInputStream input = new FileInputStream(audioFile);
+                int offset = 0;
+                while (offset < bytes.length) {
+                    int read = input.read(bytes, offset, bytes.length - offset);
+                    if (read < 0) break;
+                    offset += read;
+                }
+                input.close();
+                String encoded = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                String form = "action=dictate_transcribe_upload"
+                    + "&mime=" + enc("audio/mp4")
+                    + "&audio_data=" + enc(encoded);
+                JSONObject response = new JSONObject(requestForm("/cgi/artificer-api", form));
+                if (!response.optBoolean("success", false)) {
+                    throw new Exception(response.optString("error", "Dictation transcription failed."));
+                }
+                String text = response.optString("text", "").trim();
+                runOnUiThread(() -> {
+                    if (text.length() > 0 && activeComposer != null) {
+                        activeComposer.append((activeComposer.getText().length() > 0 ? " " : "") + text);
+                        setStatus("Dictation captured.");
+                    } else {
+                        setStatus("No speech detected.");
+                    }
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> setStatus(ex.getMessage()));
+            } finally {
+                if (audioFile != null) audioFile.delete();
+                runOnUiThread(() -> {
+                    if (dictationButton != null) dictationButton.setEnabled(true);
+                });
+            }
+        }).start();
     }
 
     private void sendMessage(String prompt) {
@@ -1140,6 +1292,7 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: $ios_bundle
       GENERATE_INFOPLIST_FILE: YES
       INFOPLIST_KEY_CFBundleDisplayName: "$app_name"
+      INFOPLIST_KEY_NSMicrophoneUsageDescription: "Artificer Mobile records dictation audio and sends it to the paired Artificer host for transcription."
       CURRENT_PROJECT_VERSION: "$version_code"
       MARKETING_VERSION: "$app_version"
 YAML
@@ -1160,6 +1313,7 @@ SWIFT
 cat >"$ios_dir/Host/ContentView.swift" <<'SWIFT'
 import Foundation
 import SwiftUI
+import AVFoundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -1353,11 +1507,14 @@ final class BridgeModel: ObservableObject {
     @Published var query = ""
     @Published var isRefreshing = false
     @Published var isSending = false
+    @Published var isDictating = false
     @Published var lastUpdated = ""
     @Published var updateAvailable = false
     @Published var updateTag = ""
     @Published var updateURL: URL?
     @Published var isCheckingUpdate = false
+    private var audioRecorder: AVAudioRecorder?
+    private var dictationAudioURL: URL?
 
     var connectionHelp: String {
         connectionMode == "tor"
@@ -1449,6 +1606,96 @@ final class BridgeModel: ObservableObject {
             await open(session)
         } catch {
             status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    func toggleDictation() async {
+        if isDictating {
+            await stopDictation()
+        } else {
+            await startDictation()
+        }
+    }
+
+    @MainActor
+    private func startDictation() async {
+        do {
+            let granted = await requestMicrophoneAccess()
+            guard granted else {
+                status = "Microphone access is needed for dictation."
+                return
+            }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("artificer-dictation-\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 64000
+            ]
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .spokenAudio)
+            try session.setActive(true)
+            let recorder = try AVAudioRecorder(url: url, settings: settings)
+            recorder.prepareToRecord()
+            guard recorder.record() else {
+                status = "Dictation could not start."
+                return
+            }
+            audioRecorder = recorder
+            dictationAudioURL = url
+            isDictating = true
+            status = "Recording dictation..."
+        } catch {
+            isDictating = false
+            status = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func stopDictation() async {
+        let recorder = audioRecorder
+        let url = dictationAudioURL
+        audioRecorder = nil
+        dictationAudioURL = nil
+        isDictating = false
+        recorder?.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        guard let url else {
+            status = "No audio was captured."
+            return
+        }
+        do {
+            status = "Transcribing dictation..."
+            let data = try Data(contentsOf: url)
+            try? FileManager.default.removeItem(at: url)
+            guard data.count > 128 else {
+                status = "No audio was captured."
+                return
+            }
+            let response = try await transcribeDictation(data: data, mime: "audio/mp4")
+            let decoded = try JSONDecoder().decode(DictationResponse.self, from: response)
+            guard decoded.success else {
+                status = decoded.error ?? "Dictation transcription failed."
+                return
+            }
+            let text = decoded.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty {
+                status = "No speech detected."
+            } else {
+                draft += (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " ") + text
+                status = "Dictation captured."
+            }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func requestMicrophoneAccess() async -> Bool {
+        await withCheckedContinuation { continuation in
+            AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                continuation.resume(returning: granted)
+            }
         }
     }
 
@@ -1548,7 +1795,7 @@ final class BridgeModel: ObservableObject {
         return parts.joined(separator: " - ")
     }
 
-    private func request(_ path: String, method: String, body: Data? = nil) throws -> URLRequest {
+    private func request(_ path: String, method: String, body: Data? = nil, contentType: String = "application/json") throws -> URLRequest {
         let base = endpoint.hasSuffix("/") ? String(endpoint.dropLast()) : endpoint
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
@@ -1556,7 +1803,7 @@ final class BridgeModel: ObservableObject {
         request.setValue(token, forHTTPHeaderField: "X-Artificer-Remote-Token")
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         return request
     }
@@ -1570,6 +1817,19 @@ final class BridgeModel: ObservableObject {
     private func post<T: Encodable>(_ path: String, body: T) async throws -> Data {
         let data = try JSONEncoder().encode(body)
         let (payload, response) = try await URLSession.shared.data(for: request(path, method: "POST", body: data))
+        try check(response, data: payload)
+        return payload
+    }
+
+    private func transcribeDictation(data: Data, mime: String) async throws -> Data {
+        var components = URLComponents()
+        components.queryItems = [
+            URLQueryItem(name: "action", value: "dictate_transcribe_upload"),
+            URLQueryItem(name: "mime", value: mime),
+            URLQueryItem(name: "audio_data", value: data.base64EncodedString())
+        ]
+        let body = components.percentEncodedQuery?.data(using: .utf8) ?? Data()
+        let (payload, response) = try await URLSession.shared.data(for: request("/cgi/artificer-api", method: "POST", body: body, contentType: "application/x-www-form-urlencoded;charset=UTF-8"))
         try check(response, data: payload)
         return payload
     }
@@ -1615,6 +1875,22 @@ struct HealthResponse: Codable {
 struct ProjectList: Codable { let projects: [BridgeProject] }
 struct SessionList: Codable { let sessions: [BridgeSession] }
 struct SessionResponse: Codable { let session: SessionDetail }
+struct DictationResponse: Codable {
+    let success: Bool
+    let text: String
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case success, text, error
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        success = (try? container.decode(Bool.self, forKey: .success)) ?? false
+        text = (try? container.decode(String.self, forKey: .text)) ?? ""
+        error = try? container.decode(String.self, forKey: .error)
+    }
+}
 struct MessageRequest: Codable {
     let workspace_id: String
     let conversation_id: String
@@ -1902,6 +2178,15 @@ struct ChatView: View {
             TextField("Message Artificer", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .font(.body)
+            Button {
+                Task { await model.toggleDictation() }
+            } label: {
+                Text(model.isDictating ? "Stop" : "Dictate")
+            }
+            .buttonStyle(.bordered)
+            .font(.body.weight(.semibold))
+            .controlSize(.regular)
+            .disabled(model.isSending)
             Button {
                 Task { await model.send() }
             } label: {

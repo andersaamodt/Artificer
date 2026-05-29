@@ -1,6 +1,7 @@
 package app.wizardry.artificer.mobile;
 
 import android.app.Activity;
+import android.Manifest;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -19,6 +20,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.media.MediaRecorder;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -41,6 +44,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import android.util.Base64;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -77,6 +81,11 @@ public final class MainActivity extends Activity {
     private JSONObject sessionDetail;
     private TextView title;
     private TextView status;
+    private EditText activeComposer;
+    private Button dictationButton;
+    private MediaRecorder dictationRecorder;
+    private File dictationAudioFile;
+    private boolean dictationRecording = false;
     private String query = "";
     private String lastUpdated = "";
     private boolean connected = false;
@@ -380,6 +389,30 @@ public final class MainActivity extends Activity {
             output.write(bytes);
             output.close();
         }
+        InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        if (stream == null) throw new Exception("Bridge request failed");
+        BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
+        StringBuilder out = new StringBuilder();
+        String lineValue;
+        while ((lineValue = reader.readLine()) != null) out.append(lineValue);
+        reader.close();
+        return out.toString();
+    }
+
+    private String requestForm(String path, String formBody) throws Exception {
+        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
+        HttpURLConnection conn = openBridgeConnection(new URL(base + path));
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(220000);
+        conn.setRequestProperty("X-Artificer-Remote-Token", token);
+        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded;charset=UTF-8");
+        byte[] bytes = formBody.getBytes("UTF-8");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Length", String.valueOf(bytes.length));
+        OutputStream output = conn.getOutputStream();
+        output.write(bytes);
+        output.close();
         InputStream stream = conn.getResponseCode() >= 400 ? conn.getErrorStream() : conn.getInputStream();
         if (stream == null) throw new Exception("Bridge request failed");
         BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
@@ -945,18 +978,136 @@ public final class MainActivity extends Activity {
         }
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         EditText composer = input("Message Artificer", "");
+        activeComposer = composer;
+        Button dictate = button("Dictate");
         Button send = button("Send");
         LinearLayout compose = new LinearLayout(this);
         compose.setOrientation(LinearLayout.HORIZONTAL);
         compose.addView(composer, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout.LayoutParams dictateParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dictateParams.setMargins(dp(10), 0, 0, 0);
+        compose.addView(dictate, dictateParams);
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sendParams.setMargins(dp(10), 0, 0, 0);
         compose.addView(send, sendParams);
         LinearLayout.LayoutParams composeParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         composeParams.setMargins(0, dp(10), 0, 0);
         root.addView(compose, composeParams);
+        dictationButton = dictate;
+        dictate.setOnClickListener(v -> toggleDictation());
         send.setOnClickListener(v -> sendMessage(composer.getText().toString()));
         slideIn(1);
+    }
+
+    private void toggleDictation() {
+        if (dictationRecording) {
+            stopDictation();
+        } else {
+            startDictation();
+        }
+    }
+
+    private void startDictation() {
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 42);
+            setStatus("Microphone access is needed for dictation.");
+            return;
+        }
+        try {
+            dictationAudioFile = File.createTempFile("artificer-dictation-", ".m4a", getCacheDir());
+            MediaRecorder recorder = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            recorder.setAudioSamplingRate(16000);
+            recorder.setAudioChannels(1);
+            recorder.setAudioEncodingBitRate(64000);
+            recorder.setOutputFile(dictationAudioFile.getAbsolutePath());
+            recorder.prepare();
+            recorder.start();
+            dictationRecorder = recorder;
+            dictationRecording = true;
+            if (dictationButton != null) dictationButton.setText("Stop");
+            setStatus("Recording dictation...");
+        } catch (Exception ex) {
+            dictationRecording = false;
+            dictationRecorder = null;
+            if (dictationButton != null) dictationButton.setText("Dictate");
+            setStatus("Dictation could not start: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 42) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startDictation();
+            } else {
+                setStatus("Microphone access is needed for dictation.");
+            }
+        }
+    }
+
+    private void stopDictation() {
+        MediaRecorder recorder = dictationRecorder;
+        dictationRecorder = null;
+        dictationRecording = false;
+        if (dictationButton != null) {
+            dictationButton.setText("Dictate");
+            dictationButton.setEnabled(false);
+        }
+        setStatus("Transcribing dictation...");
+        try {
+            if (recorder != null) {
+                recorder.stop();
+                recorder.release();
+            }
+        } catch (Exception ex) {
+            try { if (recorder != null) recorder.release(); } catch (Exception ignored) {}
+        }
+        File audioFile = dictationAudioFile;
+        dictationAudioFile = null;
+        new Thread(() -> {
+            try {
+                if (audioFile == null || !audioFile.isFile() || audioFile.length() < 128) {
+                    throw new Exception("No audio was captured.");
+                }
+                byte[] bytes = new byte[(int)audioFile.length()];
+                FileInputStream input = new FileInputStream(audioFile);
+                int offset = 0;
+                while (offset < bytes.length) {
+                    int read = input.read(bytes, offset, bytes.length - offset);
+                    if (read < 0) break;
+                    offset += read;
+                }
+                input.close();
+                String encoded = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                String form = "action=dictate_transcribe_upload"
+                    + "&mime=" + enc("audio/mp4")
+                    + "&audio_data=" + enc(encoded);
+                JSONObject response = new JSONObject(requestForm("/cgi/artificer-api", form));
+                if (!response.optBoolean("success", false)) {
+                    throw new Exception(response.optString("error", "Dictation transcription failed."));
+                }
+                String text = response.optString("text", "").trim();
+                runOnUiThread(() -> {
+                    if (text.length() > 0 && activeComposer != null) {
+                        activeComposer.append((activeComposer.getText().length() > 0 ? " " : "") + text);
+                        setStatus("Dictation captured.");
+                    } else {
+                        setStatus("No speech detected.");
+                    }
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> setStatus(ex.getMessage()));
+            } finally {
+                if (audioFile != null) audioFile.delete();
+                runOnUiThread(() -> {
+                    if (dictationButton != null) dictationButton.setEnabled(true);
+                });
+            }
+        }).start();
     }
 
     private void sendMessage(String prompt) {

@@ -28,7 +28,7 @@
       return;
     }
     var activeSessionId = trim(String(state.dictateSessionId || ""));
-    if (!activeSessionId) {
+    if (!activeSessionId || activeSessionId.indexOf("client-") === 0) {
       return;
     }
     var now = Date.now();
@@ -162,7 +162,7 @@
           return;
         }
         var activeSessionId = trim(String(state.dictateSessionId || ""));
-        if (!activeSessionId) {
+        if (!activeSessionId || activeSessionId.indexOf("client-") === 0) {
           return;
         }
         if (dictationWavePollInFlight) {

@@ -941,6 +941,56 @@
     return apiPost("dictate", { duration: "20" }, { timeoutMs: 220000 });
   }
 
+  function stopClientDictationTracks() {
+    if (!dictationClientStream) {
+      return;
+    }
+    try {
+      var tracks = dictationClientStream.getTracks ? dictationClientStream.getTracks() : [];
+      for (var i = 0; i < tracks.length; i += 1) {
+        if (tracks[i] && typeof tracks[i].stop === "function") {
+          tracks[i].stop();
+        }
+      }
+    } catch (_err) {
+      // Ignore stream cleanup failures.
+    }
+    dictationClientStream = null;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onloadend = function () {
+        var value = String(reader.result || "");
+        var comma = value.indexOf(",");
+        resolve(comma >= 0 ? value.slice(comma + 1) : value);
+      };
+      reader.onerror = function () {
+        reject(new Error("Dictation audio could not be read."));
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function preferredDictationMimeType() {
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+      return "";
+    }
+    var candidates = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+      "audio/ogg;codecs=opus"
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+      if (MediaRecorder.isTypeSupported(candidates[i])) {
+        return candidates[i];
+      }
+    }
+    return "";
+  }
+
   function startDictationCapture(options) {
     var opts = options && typeof options === "object" ? options : {};
     if (!state.dictationInstalled) {
@@ -950,12 +1000,6 @@
       return Promise.resolve(false);
     }
     var stopAfterStart = false;
-    var requestedStartedAtMs = Number(opts.startedAtMs || Date.now());
-    if (!isFinite(requestedStartedAtMs) || requestedStartedAtMs < 0) {
-      requestedStartedAtMs = Date.now();
-    } else {
-      requestedStartedAtMs = Math.floor(requestedStartedAtMs);
-    }
     dictationPrepareReadyUntil = 0;
     stopDictationPrepareLoop();
     var captureContext = buildComposerTargetContextFromState();
@@ -971,23 +1015,39 @@
     state.dictateBusy = true;
     setDictationPhase("starting");
     renderUi();
-    var startPayload = { requested_started_ms: String(requestedStartedAtMs) };
-    var requestedLanguage = dictationRequestedLanguageParam();
-    if (requestedLanguage) {
-      startPayload.language = requestedLanguage;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function" || typeof MediaRecorder === "undefined") {
+      setDictationPhase("idle");
+      clearDictationTargetContext();
+      state.dictateBusy = false;
+      renderUi();
+      return Promise.reject(new Error("This browser cannot record audio for Artificer dictation."));
     }
-    return apiPost("dictate_start", startPayload, { timeoutMs: 30000 })
-      .then(function (response) {
-        if (!response.success) {
-          throw new Error(response.error || "Dictation failed");
-        }
+    return navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    })
+      .then(function (stream) {
+        var mimeType = preferredDictationMimeType();
+        var recorderOptions = mimeType ? { mimeType: mimeType } : {};
+        dictationClientStream = stream;
+        dictationClientChunks = [];
+        dictationClientRecorder = new MediaRecorder(stream, recorderOptions);
+        dictationClientRecorder.ondataavailable = function (event) {
+          if (event && event.data && event.data.size > 0) {
+            dictationClientChunks.push(event.data);
+          }
+        };
+        dictationClientRecorder.start(250);
         state.dictateRecording = true;
-        state.dictateSessionId = trim(String((response.session && response.session.id) || ""));
+        state.dictateSessionId = "client-" + String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000000));
         registerDictationCaptureForSession(state.dictateSessionId, captureContext);
         state.dictateStartedAt = Date.now();
         state.dictateElapsedMs = 0;
         setDictationPhase("recording");
-    if (opts.fromHotkey && opts.holdShortcut && !state.dictateHotkeyHoldIntent) {
+        if (opts.fromHotkey && opts.holdShortcut && !state.dictateHotkeyHoldIntent) {
           stopAfterStart = true;
         }
         return true;
@@ -995,6 +1055,9 @@
       .catch(function (error) {
         setDictationPhase("idle");
         clearDictationTargetContext();
+        stopClientDictationTracks();
+        dictationClientRecorder = null;
+        dictationClientChunks = [];
         throw error;
       })
       .finally(function () {
@@ -1028,7 +1091,44 @@
     state.dictateRecording = false;
     setDictationPhase("processing");
     renderUi();
-    return apiPost("dictate_stop", { session_id: activeSessionId }, { timeoutMs: 220000 })
+    var recorder = dictationClientRecorder;
+    var stopPromise = new Promise(function (resolve) {
+      if (!recorder || recorder.state === "inactive") {
+        resolve();
+        return;
+      }
+      recorder.onstop = function () {
+        resolve();
+      };
+      try {
+        recorder.stop();
+      } catch (_stopErr) {
+        resolve();
+      }
+    });
+    return stopPromise
+      .then(function () {
+        stopClientDictationTracks();
+        var chunks = dictationClientChunks.slice();
+        dictationClientChunks = [];
+        dictationClientRecorder = null;
+        if (!chunks.length) {
+          throw new Error("No audio was captured.");
+        }
+        var mimeType = chunks[0] && chunks[0].type ? chunks[0].type : "audio/webm";
+        var audioBlob = new Blob(chunks, { type: mimeType });
+        return blobToBase64(audioBlob).then(function (encodedAudio) {
+          var uploadPayload = {
+            audio_data: encodedAudio,
+            mime: mimeType
+          };
+          var requestedLanguage = dictationRequestedLanguageParam();
+          if (requestedLanguage) {
+            uploadPayload.language = requestedLanguage;
+          }
+          return apiPost("dictate_transcribe_upload", uploadPayload, { timeoutMs: 220000 });
+        });
+      })
       .then(function (response) {
         if (!response.success) {
           var responseError = trim(String(response.error || "Dictation failed"));
@@ -1050,6 +1150,9 @@
         state.dictateBusy = false;
         clearDictationCaptureContextForSession(activeSessionId);
         state.dictateSessionId = "";
+        stopClientDictationTracks();
+        dictationClientRecorder = null;
+        dictationClientChunks = [];
         clearDictationTargetContext();
         setDictationPhase("idle");
         renderUi();
