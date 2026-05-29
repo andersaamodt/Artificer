@@ -204,6 +204,9 @@ backend = os.environ["ARTIFICER_REMOTE_BACKEND"]
 web_root = os.environ["ARTIFICER_REMOTE_WEB_ROOT"]
 cgi_script = os.path.join(web_root, "cgi", "artificer-api")
 token = os.environ["ARTIFICER_REMOTE_TOKEN"]
+data_root = os.environ.get("ARTIFICER_REMOTE_DATA_ROOT", "")
+state_workspace_limit = os.environ.get("ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT", "")
+state_conversation_limit = os.environ.get("ARTIFICER_REMOTE_STATE_CONVERSATION_LIMIT", "")
 allow_execute = os.environ.get("ARTIFICER_REMOTE_ALLOW_EXECUTE") == "1"
 allow_self = os.environ.get("ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION") == "1"
 
@@ -303,6 +306,12 @@ class Handler(BaseHTTPRequestHandler):
             "CONTENT_TYPE": self.headers.get("Content-Type", "") if method == "POST" else "",
             "CONTENT_LENGTH": str(len(body)) if method == "POST" else "0",
         })
+        if data_root:
+            env["ARTIFICER_DATA_ROOT"] = data_root
+        if state_workspace_limit:
+            env["ARTIFICER_STATE_WORKSPACE_LIMIT"] = state_workspace_limit
+        if state_conversation_limit:
+            env["ARTIFICER_STATE_CONVERSATION_LIMIT"] = state_conversation_limit
         proc = subprocess.run([cgi_script], input=body, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, check=False)
         output = proc.stdout.replace(b"\r\n", b"\n")
         if b"\n\n" in output:
@@ -462,15 +471,21 @@ start_bridge() {
   port=$(pref_or_default port 8765)
   allow_execute=$(pref_or_default allow_execute 0)
   allow_self_actuation=$(pref_or_default allow_self_actuation 0)
+  data_root=${ARTIFICER_DATA_ROOT:-${XDG_STATE_HOME:-"$home/.local/state"}/artificer}
+  state_workspace_limit=${ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT:-$(pref_or_default state_workspace_limit 1)}
+  state_conversation_limit=${ARTIFICER_REMOTE_STATE_CONVERSATION_LIMIT:-$(pref_or_default state_conversation_limit 50)}
   (
     ARTIFICER_REMOTE_BACKEND="$backend_script"
     ARTIFICER_REMOTE_WEB_ROOT="$(CDPATH= cd -- "$script_dir/../hosted-web" && pwd -P)"
     ARTIFICER_REMOTE_TOKEN="$(cat "$token_file")"
+    ARTIFICER_REMOTE_DATA_ROOT="$data_root"
+    ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT="$state_workspace_limit"
+    ARTIFICER_REMOTE_STATE_CONVERSATION_LIMIT="$state_conversation_limit"
     ARTIFICER_REMOTE_HOST="$bind_host"
     ARTIFICER_REMOTE_PORT="$port"
     ARTIFICER_REMOTE_ALLOW_EXECUTE="$allow_execute"
     ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION="$allow_self_actuation"
-    export ARTIFICER_REMOTE_BACKEND ARTIFICER_REMOTE_WEB_ROOT ARTIFICER_REMOTE_TOKEN ARTIFICER_REMOTE_HOST ARTIFICER_REMOTE_PORT ARTIFICER_REMOTE_ALLOW_EXECUTE ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION
+    export ARTIFICER_REMOTE_BACKEND ARTIFICER_REMOTE_WEB_ROOT ARTIFICER_REMOTE_TOKEN ARTIFICER_REMOTE_DATA_ROOT ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT ARTIFICER_REMOTE_STATE_CONVERSATION_LIMIT ARTIFICER_REMOTE_HOST ARTIFICER_REMOTE_PORT ARTIFICER_REMOTE_ALLOW_EXECUTE ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION
     spawn_detached "$state_dir/remote-bridge.log" python3 "$server_script"
   ) >"$pid_file"
   start_tor_if_needed

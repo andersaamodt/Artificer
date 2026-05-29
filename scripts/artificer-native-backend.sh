@@ -494,7 +494,8 @@ require_core_root() {
 
 runtime_client() {
   require_core_root
-  "$core_root/hosted-web/scripts/artificer-runtime-client" "$@"
+  ARTIFICER_DATA_ROOT=${ARTIFICER_DATA_ROOT:-${XDG_STATE_HOME:-"$home/.local/state"}/artificer} \
+    "$core_root/hosted-web/scripts/artificer-runtime-client" "$@"
 }
 
 automations_script() {

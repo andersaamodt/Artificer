@@ -1330,6 +1330,19 @@ emit_state() {
 
   printf '{"success":true,"state_revision":"%s","workspaces":[' "$state_revision_json"
   first_ws=1
+  state_workspace_limit_raw=${ARTIFICER_STATE_WORKSPACE_LIMIT:-0}
+  case "$state_workspace_limit_raw" in
+    ""|*[!0-9]*)
+      state_workspace_limit_raw=0
+      ;;
+  esac
+  state_conversation_limit_raw=${ARTIFICER_STATE_CONVERSATION_LIMIT:-0}
+  case "$state_conversation_limit_raw" in
+    ""|*[!0-9]*)
+      state_conversation_limit_raw=0
+      ;;
+  esac
+  state_workspace_count=0
 
   for ws_dir in "$workspaces_dir"/*; do
     [ -d "$ws_dir" ] || continue
@@ -1339,6 +1352,9 @@ emit_state() {
     ws_path_exists=0
     if [ -n "$ws_path" ] && [ -d "$ws_path" ]; then
       ws_path_exists=1
+    fi
+    if [ "$state_workspace_limit_raw" -gt 0 ] && [ "$state_workspace_count" -ge "$state_workspace_limit_raw" ]; then
+      break
     fi
     draft_file="$ws_dir/draft-first-message.txt"
     draft_exists=0
@@ -1356,6 +1372,7 @@ emit_state() {
       printf ','
     fi
     first_ws=0
+    state_workspace_count=$((state_workspace_count + 1))
 
     ws_bg_residents=0
     ws_residents_json='[]'
@@ -1376,10 +1393,15 @@ EOF_TOG
       "$ws_id_json" "$ws_name_json" "$ws_path_json" "$ws_path_exists_json" "$draft_exists_json" "$(json_escape "$ws_bg_residents")" "$ws_residents_json" "$ws_unratified_json" "$ws_toggles_json"
 
     first_conv=1
+    state_conversation_count=0
     conv_parent="$ws_dir/conversations"
     if [ -d "$conv_parent" ]; then
       for conv_dir in "$conv_parent"/*; do
         [ -d "$conv_dir" ] || continue
+        if [ "$state_conversation_limit_raw" -gt 0 ] && [ "$state_conversation_count" -ge "$state_conversation_limit_raw" ]; then
+          break
+        fi
+        state_conversation_count=$((state_conversation_count + 1))
         conv_id=$(basename "$conv_dir")
         conv_title=$(read_file_line "$conv_dir/title" "Conversation")
         conv_model=$(read_file_line "$conv_dir/model" "")
