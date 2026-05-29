@@ -5258,6 +5258,22 @@ private struct VoiceControlPreferencesTab: View {
               Task { await model.setDesktopPref("voice_automation_llm_prompts", enabled: nextValue) }
             }
           ))
+          VStack(alignment: .leading, spacing: 4) {
+            Text("Wake phrases")
+              .font(.caption.weight(.semibold))
+            TextField("artificer, hey artificer", text: Binding(
+              get: { model.voiceWakePhrases },
+              set: { nextValue in
+                model.voiceWakePhrases = nextValue
+              }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 340)
+            Button("Save Wake Phrases") {
+              Task { await model.saveVoiceWakePhrases() }
+            }
+            .disabled(model.voiceWakePhrases.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
           Toggle("Allow voice-triggered Artificer actions", isOn: Binding(
             get: { model.voiceLlmActionsEnabled },
             set: { nextValue in
@@ -6352,6 +6368,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var voiceDictationCommandsEnabled = true
   @Published var voiceLlmPromptsEnabled = false
   @Published var voiceLlmActionsEnabled = false
+  @Published var voiceWakePhrases = "artificer, hey artificer"
   @Published var voiceLocalAction1Name = ""
   @Published var voiceLocalAction1Command = ""
   @Published var voiceLocalAction1Phrases = ""
@@ -8743,6 +8760,7 @@ private final class ArtificerModel: ObservableObject {
     if let value = prefs["voice_automation_llm_actions"] {
       voiceLlmActionsEnabled = desktopLaunchBool(value)
     }
+    voiceWakePhrases = prefs["voice_wake_phrases"] ?? voiceWakePhrases
     voiceLocalAction1Name = prefs["voice_local_action_1_name"] ?? voiceLocalAction1Name
     voiceLocalAction1Command = prefs["voice_local_action_1_command"] ?? voiceLocalAction1Command
     voiceLocalAction1Phrases = prefs["voice_local_action_1_phrases"] ?? voiceLocalAction1Phrases
@@ -9723,6 +9741,15 @@ private final class ArtificerModel: ObservableObject {
     await setDesktopValue("voice_local_action_2_phrases", value: voiceLocalAction2Phrases.trimmingCharacters(in: .whitespacesAndNewlines))
   }
 
+  func saveVoiceWakePhrases() async {
+    let phrases = voiceWakePhrases.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !phrases.isEmpty else {
+      statusMessage = "Wake phrases cannot be empty."
+      return
+    }
+    await setDesktopValue("voice_wake_phrases", value: phrases)
+  }
+
   private func loadVoiceLocalActions(from prefs: DesktopPrefsResponse) {
     voiceLocalAction1Name = prefs.voiceLocalAction1Name
     voiceLocalAction1Command = prefs.voiceLocalAction1Command
@@ -9741,6 +9768,7 @@ private final class ArtificerModel: ObservableObject {
     voiceDictationCommandsEnabled = prefs.voiceDictationCommands
     voiceLlmPromptsEnabled = prefs.voiceLlmPrompts
     voiceLlmActionsEnabled = prefs.voiceLlmActions
+    voiceWakePhrases = prefs.voiceWakePhrases.isEmpty ? "artificer, hey artificer" : prefs.voiceWakePhrases
     loadVoiceLocalActions(from: prefs)
     selectedThemeID = AppTheme.resolved(prefs.themeID).id
     organizeMode = canonicalOrganizeMode(prefs.organizeMode)
@@ -11876,6 +11904,7 @@ private struct DesktopPrefsResponse: Decodable {
   let voiceDictationCommands: Bool
   let voiceLlmPrompts: Bool
   let voiceLlmActions: Bool
+  let voiceWakePhrases: String
   let voiceLocalAction1Name: String
   let voiceLocalAction1Command: String
   let voiceLocalAction1Phrases: String
@@ -11905,6 +11934,7 @@ private struct DesktopPrefsResponse: Decodable {
     case voiceDictationCommands = "voice_dictation_commands"
     case voiceLlmPrompts = "voice_automation_llm_prompts"
     case voiceLlmActions = "voice_automation_llm_actions"
+    case voiceWakePhrases = "voice_wake_phrases"
     case voiceLocalAction1Name = "voice_local_action_1_name"
     case voiceLocalAction1Command = "voice_local_action_1_command"
     case voiceLocalAction1Phrases = "voice_local_action_1_phrases"
@@ -11936,6 +11966,7 @@ private struct DesktopPrefsResponse: Decodable {
     voiceDictationCommands = container.decodeFlexibleBool(forKey: .voiceDictationCommands, defaultValue: true)
     voiceLlmPrompts = container.decodeFlexibleBool(forKey: .voiceLlmPrompts)
     voiceLlmActions = container.decodeFlexibleBool(forKey: .voiceLlmActions)
+    voiceWakePhrases = (try? container.decode(String.self, forKey: .voiceWakePhrases)) ?? "artificer, hey artificer"
     voiceLocalAction1Name = (try? container.decode(String.self, forKey: .voiceLocalAction1Name)) ?? ""
     voiceLocalAction1Command = (try? container.decode(String.self, forKey: .voiceLocalAction1Command)) ?? ""
     voiceLocalAction1Phrases = (try? container.decode(String.self, forKey: .voiceLocalAction1Phrases)) ?? ""

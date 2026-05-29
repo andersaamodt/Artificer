@@ -288,8 +288,8 @@ printf '%s\n' "$unmatched_json" | grep -q '"status":"listening"' || {
   printf '%s\n' "unmatched phrases should leave voice automations listening" >&2
   exit 1
 }
-printf '%s\n' "$unmatched_json" | grep -q 'No voice automation phrase matched' || {
-  printf '%s\n' "unmatched phrases should not report a built-in command failure" >&2
+printf '%s\n' "$unmatched_json" | grep -q 'Say Artificer first' || {
+  printf '%s\n' "unmatched non-built-in phrases should ask for the wake phrase instead of reporting a built-in failure" >&2
   exit 1
 }
 printf '%s\n' "$unmatched_json" | grep -q '"last_action":"unmatched"' || {
@@ -304,12 +304,23 @@ voice_builtin_commands=1
 voice_dictation_commands=1
 voice_automation_llm_prompts=0
 voice_automation_llm_actions=0
+voice_wake_phrases=artificer, hey artificer
 voice_local_action_1_name=Latency check
 voice_local_action_1_command=$bin_dir/local-latency-action
 voice_local_action_1_phrases=latency check, main screen turn on
 EOF
 : > "$log_file"
-run_voice "latency check" >/dev/null
+run_voice "latency check" | grep -q '"status":"listening"' || {
+  printf '%s\n' "local actions should require a wake phrase" >&2
+  exit 1
+}
+if grep -q '^local-action$' "$log_file"; then
+  printf '%s\n' "local action without wake phrase should not run" >&2
+  exit 1
+fi
+
+: > "$log_file"
+run_voice "artificer latency check" >/dev/null
 sleep 0.1
 first_feedback_lines=$(grep -E '^(afplay|local-action)' "$log_file" | head -2 | tr '\n' ' ')
 case "$first_feedback_lines" in
@@ -322,24 +333,24 @@ case "$first_feedback_lines" in
 esac
 
 : > "$log_file"
-run_voice "uh latency check now" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "local action phrases should tolerate extra recognized words around the command" >&2
+run_voice "hey artificer uh latency check now" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "wake-gated local action phrases should tolerate extra recognized words around the command" >&2
   exit 1
 }
 grep -q '^local-action$' "$log_file" || {
-  printf '%s\n' "noisy local action phrase should run the configured command" >&2
+  printf '%s\n' "noisy wake-gated local action phrase should run the configured command" >&2
   exit 1
 }
 
 : > "$log_file"
-run_voice "mainscreen turn on" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "mainscreen recognition should implicitly match main screen local action phrases" >&2
+run_voice "artificer mainscreen turn on" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "mainscreen recognition should implicitly match wake-gated main screen local action phrases" >&2
   exit 1
 }
 
 : > "$log_file"
-run_voice "latency checks" | grep -q '"status":"triggered"' || {
-  printf '%s\n' "custom phrase matching should tolerate small transcription edits" >&2
+run_voice "artificer latency checks" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "wake-gated custom phrase matching should tolerate small transcription edits" >&2
   exit 1
 }
 grep -q '^local-action$' "$log_file" || {

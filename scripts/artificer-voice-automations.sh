@@ -151,6 +151,53 @@ raise SystemExit(1)
 PY
 }
 
+default_wake_phrases() {
+  printf '%s\n' 'artificer, hey artificer'
+}
+
+wake_phrases() {
+  phrases=$(pref_text voice_wake_phrases)
+  if [ -n "$phrases" ]; then
+    printf '%s\n' "$phrases"
+  else
+    default_wake_phrases
+  fi
+}
+
+strip_wake_phrase() {
+  phrase=$1
+  phrases=$2
+  python3 - "$phrase" "$phrases" <<'PY'
+import re
+import sys
+
+phrase = sys.argv[1] if len(sys.argv) > 1 else ""
+items = sys.argv[2] if len(sys.argv) > 2 else ""
+
+def normalize(text):
+    text = text.lower()
+    text = re.sub(r"\bcode\s+x\b", "codex", text)
+    text = re.sub(r"[^a-z0-9 ]+", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+phrase = normalize(phrase)
+wakes = sorted(
+    {normalize(item) for item in re.split(r"[,;|]", items) if normalize(item)},
+    key=lambda item: (-len(item.split()), -len(item)),
+)
+for wake in wakes:
+    if phrase == wake:
+        print("")
+        raise SystemExit(0)
+    prefix = wake + " "
+    if phrase.startswith(prefix):
+        print(phrase[len(prefix):].strip())
+        raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
 ensure_dirs() {
   mkdir -p "$daemon_dir" "$config_root" "$home/Library/LaunchAgents"
 }
@@ -419,19 +466,9 @@ dictation_builtin_active() {
   [ -f "$daemon_dir/dictation-mode" ]
 }
 
-llm_prompt_from_phrase() {
-  phrase=$1
-  case "$phrase" in
-    "artificer "*) printf '%s\n' "${phrase#artificer }" ;;
-    "ask artificer "*) printf '%s\n' "${phrase#ask artificer }" ;;
-    "hey artificer "*) printf '%s\n' "${phrase#hey artificer }" ;;
-    *) return 1 ;;
-  esac
-}
-
 queue_llm_prompt() {
   phrase=$1
-  prompt=$(llm_prompt_from_phrase "$phrase" || true)
+  prompt=$phrase
   [ -n "$prompt" ] || return 2
   [ "$(pref_bool voice_automation_llm_prompts)" = 1 ] || return 2
 
@@ -543,15 +580,6 @@ handle_phrase() {
     return 0
   fi
 
-  action_rc=0
-  run_known_action "$phrase" || action_rc=$?
-  if [ "$action_rc" = 0 ]; then
-    return 0
-  fi
-  if [ "$action_rc" != 2 ]; then
-    return 0
-  fi
-
   builtin_rc=0
   run_builtin_action "$phrase" || builtin_rc=$?
   if [ "$builtin_rc" = 0 ]; then
@@ -561,8 +589,39 @@ handle_phrase() {
     return 0
   fi
 
+  configured_wake_phrases=$(wake_phrases)
+  wake_rc=0
+  wake_body=$(strip_wake_phrase "$phrase" "$configured_wake_phrases") || wake_rc=$?
+  if [ "$wake_rc" != 0 ]; then
+    write_status listening "Say Artificer first for custom actions or chat." "$phrase" "unmatched"
+    return 0
+  fi
+
+  if [ -z "$wake_body" ]; then
+    write_status listening "Wake phrase heard." "$phrase" "wake"
+    return 0
+  fi
+
+  builtin_rc=0
+  run_builtin_action "$wake_body" || builtin_rc=$?
+  if [ "$builtin_rc" = 0 ]; then
+    return 0
+  fi
+  if [ "$builtin_rc" != 2 ]; then
+    return 0
+  fi
+
+  action_rc=0
+  run_known_action "$wake_body" || action_rc=$?
+  if [ "$action_rc" = 0 ]; then
+    return 0
+  fi
+  if [ "$action_rc" != 2 ]; then
+    return 0
+  fi
+
   prompt_rc=0
-  queue_llm_prompt "$phrase" || prompt_rc=$?
+  queue_llm_prompt "$wake_body" || prompt_rc=$?
   if [ "$prompt_rc" = 0 ]; then
     return 0
   fi
@@ -570,7 +629,7 @@ handle_phrase() {
     return 0
   fi
 
-  write_status listening "No voice automation phrase matched." "$phrase" "unmatched"
+  write_status listening "No voice automation phrase matched after wake phrase." "$phrase" "unmatched"
 }
 
 handle_text() {
