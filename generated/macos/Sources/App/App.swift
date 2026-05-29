@@ -11,6 +11,7 @@ private let fallbackProjectDir = "/Users/andersaamodt/git/artificer"
 private let appDisplayName = "Artificer"
 private let voiceAutomationCaptureSeconds: TimeInterval = 6.0
 private let voiceAutomationLoopPauseNanoseconds: UInt64 = 80_000_000
+private let voiceAutomationInputUnavailablePauseNanoseconds: UInt64 = 5_000_000_000
 private let voiceAutomationMeterPollNanoseconds: UInt64 = 50_000_000
 private let voiceAutomationSpeechThresholdDecibels: Float = -65.0
 private let voiceAutomationSpeechConfirmationSeconds: TimeInterval = 0.18
@@ -9642,6 +9643,11 @@ private final class ArtificerModel: ObservableObject {
       recorder.prepareToRecord()
       guard recorder.record() else {
         appendVoiceAutomationLog("native recorder did not start")
+        writeVoiceAutomationStatus(
+          status: "waiting",
+          message: "Microphone input is unavailable."
+        )
+        try? await Task.sleep(nanoseconds: voiceAutomationInputUnavailablePauseNanoseconds)
         return nil
       }
       appendVoiceAutomationLog("native recorder started")
@@ -9663,6 +9669,11 @@ private final class ArtificerModel: ObservableObject {
     } catch {
       try? FileManager.default.removeItem(at: audioURL)
       appendVoiceAutomationLog("native recorder failed: \(error.localizedDescription)")
+      writeVoiceAutomationStatus(
+        status: "waiting",
+        message: "Microphone input is unavailable."
+      )
+      try? await Task.sleep(nanoseconds: voiceAutomationInputUnavailablePauseNanoseconds)
       return nil
     }
   }
