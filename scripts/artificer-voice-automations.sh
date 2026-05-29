@@ -569,6 +569,17 @@ dictation_builtin_active() {
   [ -f "$daemon_dir/dictation-mode" ]
 }
 
+start_voice_prompt_run_next() {
+  start_voice_prompt_run_next_workspace_id=$1
+  start_voice_prompt_run_next_conversation_id=$2
+
+  if command -v nohup >/dev/null 2>&1; then
+    nohup "$backend_script" session-run-next "$start_voice_prompt_run_next_workspace_id" "$start_voice_prompt_run_next_conversation_id" >/dev/null 2>&1 </dev/null &
+  else
+    "$backend_script" session-run-next "$start_voice_prompt_run_next_workspace_id" "$start_voice_prompt_run_next_conversation_id" >/dev/null 2>&1 </dev/null &
+  fi
+}
+
 queue_llm_prompt() {
   phrase=$1
   prompt=$phrase
@@ -631,7 +642,7 @@ PY
   fi
 
   "$backend_script" session-message "$workspace_id" "$conversation_id" "$prompt" auto medium "$command_mode" default 1 2 0 "$self_actuation" "" >/dev/null
-  "$backend_script" session-run-next "$workspace_id" "$conversation_id" >/dev/null
+  start_voice_prompt_run_next "$workspace_id" "$conversation_id"
   play_recognition_sound
   show_recognition_toast "$phrase"
   open -b com.artificer.app >/dev/null 2>&1 || open -a Artificer >/dev/null 2>&1 || true
