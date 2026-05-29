@@ -14,6 +14,7 @@ Actions:
   desktop-value-set KEY VALUE
   desktop-selection-set WORKSPACE_ID CONVERSATION_ID
   voice-automations-status
+  voice-audio-isolation-status
   voice-audio-outputs
   voice-automations-tick
   mobile-status
@@ -816,6 +817,9 @@ case "$action" in
     ;;
   voice-automations-status)
     voice_automations_script status
+    ;;
+  voice-audio-isolation-status)
+    "$script_dir/artificer-voice-audio-isolation.sh" status
     ;;
   voice-audio-outputs)
     "$script_dir/artificer-ack-sound.sh" list

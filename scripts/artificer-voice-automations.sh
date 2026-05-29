@@ -6,6 +6,7 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 backend_script="$script_dir/artificer-native-backend.sh"
 builtins_script="$script_dir/artificer-voice-builtins.sh"
 ack_sound_script="$script_dir/artificer-ack-sound.sh"
+audio_isolation_script="$script_dir/artificer-voice-audio-isolation.sh"
 home=${HOME:?}
 state_root=${ARTIFICER_NATIVE_STATE_ROOT:-${XDG_STATE_HOME:-"$home/.local/state"}/artificer-native}
 config_root=${XDG_CONFIG_HOME:-"$home/.config"}/artificer
@@ -336,7 +337,16 @@ status_json() {
   last_phrase=$(status_value last_phrase 2>/dev/null || printf '')
   last_action=$(status_value last_action 2>/dev/null || printf '')
   updated_at=$(status_value updated_at 2>/dev/null || printf '0')
-  printf '{"success":true,"supported":true,"enabled":%s,"launchd_enabled":%s,"active":%s,"status":%s,"message":%s,"last_phrase":%s,"last_action":%s,"updated_at":%s,"label":%s,"log_path":%s}\n' \
+  isolation_json=$("$audio_isolation_script" status 2>/dev/null || printf '{}')
+  isolation_state=$(json_get "$isolation_json" state)
+  isolation_message=$(json_get "$isolation_json" message)
+  isolation_adapter=$(json_get "$isolation_json" adapter)
+  isolation_render_reference=$(json_get "$isolation_json" render_reference)
+  [ -n "$isolation_state" ] || isolation_state=unavailable
+  [ -n "$isolation_message" ] || isolation_message="Voice audio isolation status is unavailable."
+  [ -n "$isolation_adapter" ] || isolation_adapter=none
+  [ "$isolation_render_reference" = 1 ] && isolation_render_reference=true || isolation_render_reference=false
+  printf '{"success":true,"supported":true,"enabled":%s,"launchd_enabled":%s,"active":%s,"status":%s,"message":%s,"last_phrase":%s,"last_action":%s,"updated_at":%s,"label":%s,"log_path":%s,"audio_isolation_state":%s,"audio_isolation_message":%s,"audio_isolation_adapter":%s,"audio_render_reference":%s}\n' \
     "$enabled" \
     "$launchd_enabled" \
     "$active" \
@@ -346,7 +356,11 @@ status_json() {
     "$(json_escape "$last_action")" \
     "$(json_escape "$updated_at")" \
     "$(json_escape "$label")" \
-    "$(json_escape "$log_file")"
+    "$(json_escape "$log_file")" \
+    "$(json_escape "$isolation_state")" \
+    "$(json_escape "$isolation_message")" \
+    "$(json_escape "$isolation_adapter")" \
+    "$isolation_render_reference"
 }
 
 enable_launchd() {

@@ -5286,8 +5286,15 @@ private struct VoiceControlPreferencesTab: View {
         .disabled(!model.voiceAutomationsEnabled)
         if let voice = model.voiceAutomationStatus {
           SettingsInfoRow(title: "Voice", value: voice.status)
+          SettingsInfoRow(title: "Audio isolation", value: voice.audioIsolationState)
           if !voice.message.isEmpty {
             Text(voice.message)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          if !voice.audioIsolationMessage.isEmpty {
+            Text(voice.audioIsolationMessage)
               .font(.caption)
               .foregroundStyle(.secondary)
               .fixedSize(horizontal: false, vertical: true)
@@ -12089,12 +12096,20 @@ private struct VoiceAutomationStatus: Decodable {
   let lastPhrase: String
   let lastAction: String
   let logPath: String
+  let audioIsolationState: String
+  let audioIsolationMessage: String
+  let audioIsolationAdapter: String
+  let audioRenderReference: Bool
 
   enum CodingKeys: String, CodingKey {
     case success, enabled, active, status, message
     case lastPhrase = "last_phrase"
     case lastAction = "last_action"
     case logPath = "log_path"
+    case audioIsolationState = "audio_isolation_state"
+    case audioIsolationMessage = "audio_isolation_message"
+    case audioIsolationAdapter = "audio_isolation_adapter"
+    case audioRenderReference = "audio_render_reference"
   }
 
   init(success: Bool, enabled: Bool, active: Bool, status: String, message: String, lastPhrase: String, lastAction: String, logPath: String) {
@@ -12106,6 +12121,10 @@ private struct VoiceAutomationStatus: Decodable {
     self.lastPhrase = lastPhrase
     self.lastAction = lastAction
     self.logPath = logPath
+    self.audioIsolationState = "unknown"
+    self.audioIsolationMessage = ""
+    self.audioIsolationAdapter = "none"
+    self.audioRenderReference = false
   }
 
   init(from decoder: Decoder) throws {
@@ -12118,6 +12137,10 @@ private struct VoiceAutomationStatus: Decodable {
     lastPhrase = (try? container.decode(String.self, forKey: .lastPhrase)) ?? ""
     lastAction = (try? container.decode(String.self, forKey: .lastAction)) ?? ""
     logPath = (try? container.decode(String.self, forKey: .logPath)) ?? ""
+    audioIsolationState = (try? container.decode(String.self, forKey: .audioIsolationState)) ?? "unknown"
+    audioIsolationMessage = (try? container.decode(String.self, forKey: .audioIsolationMessage)) ?? ""
+    audioIsolationAdapter = (try? container.decode(String.self, forKey: .audioIsolationAdapter)) ?? "none"
+    audioRenderReference = container.decodeFlexibleBool(forKey: .audioRenderReference)
   }
 }
 
