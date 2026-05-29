@@ -139,11 +139,11 @@ EOF
     chmod +x "$runner_script"
 
     capture_pid=$(spawn_detached_job "$runner_script" "$audio_file" "$log_file" "$levels_file")
-    sleep 0.005
-    if ! kill -0 "$capture_pid" 2>/dev/null; then
+    if ! wait_for_audio_capture_start "$capture_pid" "$audio_file" "1400"; then
       capture_error=$(strip_terminal_noise "$(cat "$log_file" 2>/dev/null || true)")
+      stop_capture_pid_gracefully "$capture_pid" >/dev/null 2>&1 || true
       clear_dictation_live_session
-      [ -n "$capture_error" ] || capture_error="Microphone capture failed to start."
+      [ -n "$capture_error" ] || capture_error="Microphone input is unavailable."
       emit_error "$capture_error"
       exit 0
     fi

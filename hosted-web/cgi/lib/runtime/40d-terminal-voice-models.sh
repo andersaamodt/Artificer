@@ -960,6 +960,35 @@ wait_for_audio_capture_file() {
   return 1
 }
 
+wait_for_audio_capture_start() {
+  capture_pid=$1
+  audio_file=$2
+  max_wait_ms=$3
+  case "$max_wait_ms" in
+    ""|*[!0-9]*)
+      max_wait_ms=1400
+      ;;
+  esac
+  waited=0
+  while [ "$waited" -le "$max_wait_ms" ]; do
+    if [ -f "$audio_file" ]; then
+      bytes=$(wc -c < "$audio_file" 2>/dev/null | tr -d ' ')
+      case "$bytes" in
+        ""|*[!0-9]*) bytes=0 ;;
+      esac
+      if [ "$bytes" -ge 44 ]; then
+        return 0
+      fi
+    fi
+    if ! kill -0 "$capture_pid" 2>/dev/null; then
+      return 1
+    fi
+    sleep 0.05
+    waited=$((waited + 50))
+  done
+  return 1
+}
+
 transcribe_dictation_audio() {
   backend=$1
   model_name=$2
@@ -2213,4 +2242,3 @@ list_models_from_workspace_data() {
     done
   done | awk '!seen[$0]++'
 }
-
