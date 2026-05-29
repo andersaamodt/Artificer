@@ -1829,7 +1829,6 @@ private struct SessionDetailView: View {
         if let session = model.selectedSession {
           SessionAttentionStrip(model: model, session: session)
           RunTraceSummaryView(model: model, session: session)
-          QueueInlineBar(model: model, session: session)
         }
         ScrollViewReader { proxy in
           ZStack(alignment: .bottomTrailing) {
@@ -1872,6 +1871,7 @@ private struct SessionDetailView: View {
           }
         }
         Divider()
+        ActiveWorkPanel(model: model, session: model.selectedSession)
 	        ComposerView(model: model)
 	      }
 	    }
@@ -1912,16 +1912,12 @@ private struct DetailHeader: View {
           }
         }
         HStack(spacing: 10) {
-          if let session = model.selectedSession {
-            Label(session.model, systemImage: "cpu")
-            Label("pending \(session.queue.pending)", systemImage: "tray")
-            Label("running \(session.queue.running)", systemImage: "play.circle")
-          } else if model.activeDraftProjectID != nil {
+          if model.activeDraftProjectID != nil {
             Label("unsent draft", systemImage: "square.and.pencil")
             if let project = model.activeDraftProject {
               Label(project.name, systemImage: "folder")
             }
-          } else {
+          } else if model.selectedSession == nil {
             Text("Native runtime console")
           }
         }
@@ -2146,9 +2142,6 @@ private struct RunTraceSummaryView: View {
             .lineLimit(4)
             .textSelection(.enabled)
         }
-        if let taskStatus = event.taskStatus, taskStatus.total > 0 {
-          RunTaskStatusView(taskStatus: taskStatus, isRunning: event.status == "running")
-        }
         if event.hasGitChanges {
           RunChangesMiniCard(summary: event.changeSummary)
         }
@@ -2160,45 +2153,6 @@ private struct RunTraceSummaryView: View {
       .padding(.horizontal, 12)
       .padding(.top, 8)
     }
-  }
-}
-
-private struct RunTaskStatusView: View {
-  let taskStatus: RunTaskStatus
-  let isRunning: Bool
-
-  var body: some View {
-    DisclosureGroup {
-      VStack(alignment: .leading, spacing: 6) {
-        ForEach(taskStatus.tasks.prefix(18)) { task in
-          HStack(alignment: .top, spacing: 7) {
-            Image(systemName: task.done ? "checkmark.circle.fill" : task.status == "active" ? "arrow.triangle.2.circlepath.circle" : "circle")
-              .font(.system(size: 12, weight: .semibold))
-              .foregroundStyle(task.done ? Color.green : task.status == "active" ? Color.accentColor : Color.secondary)
-              .frame(width: 14)
-            Text(task.text)
-              .font(.caption)
-              .foregroundStyle(task.done ? .secondary : .primary)
-              .strikethrough(task.done, color: .secondary)
-              .lineLimit(2)
-          }
-        }
-      }
-      .padding(.top, 6)
-    } label: {
-      HStack(spacing: 8) {
-        Label(taskStatus.summaryText, systemImage: "checklist")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        if isRunning {
-          ProgressView()
-            .controlSize(.mini)
-        }
-      }
-    }
-    .padding(8)
-    .background(Color(nsColor: .textBackgroundColor))
-    .clipShape(RoundedRectangle(cornerRadius: 7))
   }
 }
 
@@ -2228,6 +2182,158 @@ private struct RunChangesMiniCard: View {
     .padding(8)
     .background(Color(nsColor: .textBackgroundColor))
     .clipShape(RoundedRectangle(cornerRadius: 7))
+  }
+}
+
+private struct ActiveWorkPanel: View {
+  @ObservedObject var model: ArtificerModel
+  let session: SessionDetail?
+
+  private var latestTaskEvent: RunEvent? {
+    guard let event = session?.latestRunEvent,
+          let taskStatus = event.taskStatus,
+          taskStatus.hasPendingWork || event.status == "running" else {
+      return nil
+    }
+    return event
+  }
+
+  private var showsQueue: Bool {
+    guard let session else { return false }
+    return session.queue.pending > 0 ||
+      session.queue.running > 0 ||
+      session.queue.lastStatus == "awaiting_approval" ||
+      session.queue.lastStatus == "awaiting_decision"
+  }
+
+  private var isVisible: Bool {
+    showsQueue || latestTaskEvent != nil || model.terminalRunning
+  }
+
+  var body: some View {
+    if isVisible {
+      VStack(spacing: 0) {
+        if showsQueue, let session {
+          QueueInlineBar(model: model, session: session)
+        }
+        if let event = latestTaskEvent, let taskStatus = event.taskStatus {
+          PendingTasksPanel(taskStatus: taskStatus, isRunning: event.status == "running")
+        }
+        if model.terminalRunning {
+          RunningTerminalPanel(model: model)
+        }
+      }
+      .background(Color(nsColor: .controlBackgroundColor).opacity(0.36))
+    }
+  }
+}
+
+private struct PendingTasksPanel: View {
+  let taskStatus: RunTaskStatus
+  let isRunning: Bool
+
+  var body: some View {
+    ActiveWorkDisclosure(
+      title: taskStatus.summaryText,
+      systemImage: "checklist",
+      tint: .accentColor,
+      trailing: {
+        if isRunning {
+          ProgressView()
+            .controlSize(.mini)
+        }
+      }
+    ) {
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(taskStatus.tasks.prefix(18)) { task in
+          HStack(alignment: .top, spacing: 7) {
+            Image(systemName: task.done ? "checkmark.circle.fill" : task.status == "active" ? "arrow.triangle.2.circlepath.circle" : "circle")
+              .font(.system(size: 12, weight: .semibold))
+              .foregroundStyle(task.done ? Color.green : task.status == "active" ? Color.accentColor : Color.secondary)
+              .frame(width: 14)
+            Text(task.text)
+              .font(.caption)
+              .foregroundStyle(task.done ? .secondary : .primary)
+              .strikethrough(task.done, color: .secondary)
+              .lineLimit(2)
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct RunningTerminalPanel: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    ActiveWorkDisclosure(
+      title: "Running terminal",
+      systemImage: "terminal",
+      tint: .secondary,
+      trailing: {
+        Button {
+          Task { await model.stopTerminalSession() }
+        } label: {
+          Label("Stop", systemImage: "stop.fill")
+        }
+        .buttonStyle(.bordered)
+        .fixedSize()
+      }
+    ) {
+      Text(model.terminalOutput.isEmpty ? "No terminal output yet." : model.terminalOutput)
+        .font(.system(size: 11, design: .monospaced))
+        .foregroundStyle(model.terminalOutput.isEmpty ? .secondary : .primary)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(Color(nsColor: .textBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 7))
+    }
+    .task {
+      await model.pollTerminalSession()
+    }
+  }
+}
+
+private struct ActiveWorkDisclosure<Trailing: View, Content: View>: View {
+  let title: String
+  let systemImage: String
+  let tint: Color
+  let trailing: Trailing
+  let content: Content
+
+  init(
+    title: String,
+    systemImage: String,
+    tint: Color,
+    @ViewBuilder trailing: () -> Trailing,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.title = title
+    self.systemImage = systemImage
+    self.tint = tint
+    self.trailing = trailing()
+    self.content = content()
+  }
+
+  var body: some View {
+    DisclosureGroup {
+      content
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    } label: {
+      HStack(spacing: 8) {
+        Label(title, systemImage: systemImage)
+          .font(.footnote)
+          .foregroundStyle(tint)
+        Spacer(minLength: 8)
+        trailing
+      }
+      .padding(.vertical, 2)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 7)
   }
 }
 
@@ -2262,7 +2368,6 @@ private struct QueueInlineBar: View {
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 8)
-      .background(Color(nsColor: .controlBackgroundColor).opacity(0.42))
     }
   }
 
@@ -11906,6 +12011,10 @@ private struct RunTaskStatus: Decodable, Hashable {
 
   var summaryText: String {
     "\(completed) out of \(total) task\(total == 1 ? "" : "s") completed"
+  }
+
+  var hasPendingWork: Bool {
+    total > completed || tasks.contains { !$0.done }
   }
 }
 
