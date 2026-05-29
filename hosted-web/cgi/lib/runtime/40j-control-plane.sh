@@ -215,6 +215,23 @@ control_plane_queue_json_for_conversation() {
     "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
 }
 
+control_plane_queue_summary_json_for_conversation() {
+  conv_dir=$1
+  queue_dir=$(conversation_queue_dir_for "$conv_dir")
+  queue_last_status=$(read_file_line "$queue_dir/last_status" "")
+  queue_first_id=$(read_file_line "$queue_dir/running.id" "")
+  queue_running=0
+  if [ -n "$queue_first_id" ] || [ -s "$queue_dir/running.txt" ]; then
+    queue_running=1
+  fi
+  queue_done=0
+  if [ "$queue_running" -eq 0 ] && [ "$queue_last_status" = "done" ]; then
+    queue_done=1
+  fi
+  printf '{"pending":0,"running":%s,"done":%s,"first_id":"%s","last_status":"%s"}' \
+    "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+}
+
 control_plane_trace_json_for_conversation() {
   conv_dir=$1
   include_events=${2:-1}
@@ -307,6 +324,36 @@ control_plane_session_object_json() {
     "$messages_json"
 }
 
+control_plane_session_summary_json() {
+  workspace_id=$1
+  conversation_id=$2
+
+  if ! valid_workspace_id "$workspace_id" || ! valid_id "$conversation_id"; then
+    printf '%s' ''
+    return 1
+  fi
+
+  ws_dir=$(workspace_dir_for "$workspace_id")
+  conv_dir=$(conversation_dir_for "$workspace_id" "$conversation_id")
+  [ -d "$ws_dir" ] || return 1
+  [ -d "$conv_dir" ] || return 1
+
+  title=$(read_file_line "$conv_dir/title" "Conversation")
+  model=$(read_file_line "$conv_dir/model" "$(default_model)")
+  created=$(read_file_line "$conv_dir/created" "0")
+  updated=$(read_file_line "$conv_dir/updated" "0")
+  queue_json=$(control_plane_queue_summary_json_for_conversation "$conv_dir")
+
+  printf '{"id":"%s","workspace_id":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","queue":%s}' \
+    "$(json_escape "$conversation_id")" \
+    "$(json_escape "$workspace_id")" \
+    "$(json_escape "$title")" \
+    "$(json_escape "$model")" \
+    "$(json_escape "$created")" \
+    "$(json_escape "$updated")" \
+    "$queue_json"
+}
+
 control_plane_projects_list_json() {
   printf '{"success":true,"api_version":"%s","projects":[' "$(json_escape "$(control_plane_api_version)")"
   first=1
@@ -366,6 +413,80 @@ control_plane_project_get_json() {
 
 control_plane_sessions_list_array_json() {
   workspace_filter=${1:-}
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$workspaces_dir" "$workspace_filter" <<'PY'
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+workspace_filter = sys.argv[2] if len(sys.argv) > 2 else ""
+
+def read_line(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            line = handle.readline()
+    except OSError:
+        return default
+    line = line.rstrip("\r\n")
+    return line if line != "" else default
+
+def queue_summary(conv_dir):
+    queue_dir = os.path.join(conv_dir, "queue")
+    last_status = read_line(os.path.join(queue_dir, "last_status"), "")
+    first_id = read_line(os.path.join(queue_dir, "running.id"), "")
+    running_file = os.path.join(queue_dir, "running.txt")
+    running = 1 if first_id else 0
+    if not running:
+        try:
+            running = 1 if os.path.getsize(running_file) > 0 else 0
+        except OSError:
+            running = 0
+    done = 1 if running == 0 and last_status == "done" else 0
+    return {
+        "pending": 0,
+        "running": running,
+        "done": done,
+        "first_id": first_id,
+        "last_status": last_status,
+    }
+
+sessions = []
+try:
+    workspace_names = sorted(os.listdir(workspaces_dir))
+except OSError:
+    workspace_names = []
+
+for workspace_id in workspace_names:
+    if workspace_filter and workspace_id != workspace_filter:
+        continue
+    ws_dir = os.path.join(workspaces_dir, workspace_id)
+    if not os.path.isdir(ws_dir):
+        continue
+    conv_parent = os.path.join(ws_dir, "conversations")
+    try:
+        conversation_ids = sorted(os.listdir(conv_parent))
+    except OSError:
+        continue
+    for conversation_id in conversation_ids:
+        conv_dir = os.path.join(conv_parent, conversation_id)
+        if not os.path.isdir(conv_dir):
+            continue
+        sessions.append({
+            "id": conversation_id,
+            "workspace_id": workspace_id,
+            "title": read_line(os.path.join(conv_dir, "title"), "Conversation"),
+            "model": read_line(os.path.join(conv_dir, "model"), ""),
+            "created": read_line(os.path.join(conv_dir, "created"), "0"),
+            "updated": read_line(os.path.join(conv_dir, "updated"), "0"),
+            "queue": queue_summary(conv_dir),
+        })
+
+print(json.dumps(sessions, separators=(",", ":")))
+PY
+    return 0
+  fi
+
   printf '['
   first=1
   for ws_dir in "$workspaces_dir"/*; do
@@ -379,7 +500,7 @@ control_plane_sessions_list_array_json() {
     for conv_dir in "$conv_parent"/*; do
       [ -d "$conv_dir" ] || continue
       conversation_id=$(basename "$conv_dir")
-      session_json=$(control_plane_session_object_json "$workspace_id" "$conversation_id" 0 0 || true)
+      session_json=$(control_plane_session_summary_json "$workspace_id" "$conversation_id" || true)
       [ -n "$session_json" ] || continue
       if [ "$first" -eq 0 ]; then
         printf ','
