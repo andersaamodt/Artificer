@@ -407,6 +407,8 @@ desktop_prefs_json() {
   organize_show=$(read_desktop_value organize_show 2>/dev/null || printf 'all')
   workspace_order=$(read_desktop_value workspace_order 2>/dev/null || printf '[]')
   conversation_order_by_workspace=$(read_desktop_value conversation_order_by_workspace 2>/dev/null || printf '{}')
+  selected_workspace_id=$(read_desktop_value selected_workspace_id 2>/dev/null || printf '')
+  selected_conversation_id=$(read_desktop_value selected_conversation_id 2>/dev/null || printf '')
   remote_bridge=$(read_desktop_pref remote_bridge 2>/dev/null || printf '%s\n' 0)
   remote_tor=$(read_desktop_pref remote_tor 2>/dev/null || printf '%s\n' 0)
   remote_lan=$(read_desktop_pref remote_lan 2>/dev/null || printf '%s\n' 0)
@@ -428,7 +430,7 @@ desktop_prefs_json() {
   remote_lan=$(bool_pref_value "$remote_lan" 2>/dev/null || printf '%s\n' 0)
   remote_allow_execute=$(bool_pref_value "$remote_allow_execute" 2>/dev/null || printf '%s\n' 0)
   remote_allow_self_actuation=$(bool_pref_value "$remote_allow_self_actuation" 2>/dev/null || printf '%s\n' 0)
-  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_automation_sound_output":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_wake_phrases":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"remote_bridge":%s,"remote_tor":%s,"remote_lan":%s,"remote_allow_execute":%s,"remote_allow_self_actuation":%s}\n' \
+  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_automation_sound_output":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_wake_phrases":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"selected_workspace_id":%s,"selected_conversation_id":%s,"remote_bridge":%s,"remote_tor":%s,"remote_lan":%s,"remote_allow_execute":%s,"remote_allow_self_actuation":%s}\n' \
     "$([ "$background_mode" = 1 ] && printf true || printf false)" \
     "$([ "$menu_bar_icon" = 1 ] && printf true || printf false)" \
     "$([ "$voice_automations" = 1 ] && printf true || printf false)" \
@@ -451,6 +453,8 @@ desktop_prefs_json() {
     "$(json_escape "$organize_show")" \
     "$(json_escape "$workspace_order")" \
     "$(json_escape "$conversation_order_by_workspace")" \
+    "$(json_escape "$selected_workspace_id")" \
+    "$(json_escape "$selected_conversation_id")" \
     "$([ "$remote_bridge" = 1 ] && printf true || printf false)" \
     "$([ "$remote_tor" = 1 ] && printf true || printf false)" \
     "$([ "$remote_lan" = 1 ] && printf true || printf false)" \

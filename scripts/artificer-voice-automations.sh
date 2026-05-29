@@ -275,6 +275,78 @@ play_recognition_sound() {
   fi
 }
 
+show_recognition_toast() {
+  heard_text=$1
+  [ -n "$heard_text" ] || return 0
+  command -v swift >/dev/null 2>&1 || return 0
+  swift - "$heard_text" <<'SWIFT' >/dev/null 2>&1 &
+import AppKit
+
+final class VoiceCommandToastWindow: NSPanel {}
+
+let heard = CommandLine.arguments.dropFirst().joined(separator: " ")
+guard !heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+  exit(0)
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+
+let text = "\"\(heard)\""
+let font = NSFontManager.shared.convert(
+  NSFont.systemFont(ofSize: 20, weight: .semibold),
+  toHaveTrait: .italicFontMask
+)
+let attributes: [NSAttributedString.Key: Any] = [
+  .font: font,
+  .foregroundColor: NSColor.labelColor
+]
+let label = NSTextField(labelWithAttributedString: NSAttributedString(string: text, attributes: attributes))
+label.alignment = .center
+label.lineBreakMode = .byTruncatingTail
+
+let horizontalPadding: CGFloat = 34
+let verticalPadding: CGFloat = 18
+let maxWidth: CGFloat = 760
+let measured = label.intrinsicContentSize
+let width = min(maxWidth, max(220, measured.width + horizontalPadding * 2))
+let height = measured.height + verticalPadding * 2
+label.frame = NSRect(x: horizontalPadding, y: verticalPadding, width: width - horizontalPadding * 2, height: measured.height)
+
+let content = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+content.material = .hudWindow
+content.blendingMode = .behindWindow
+content.state = .active
+content.wantsLayer = true
+content.layer?.cornerRadius = 18
+content.layer?.masksToBounds = true
+content.addSubview(label)
+
+let screen = NSScreen.main ?? NSScreen.screens.first
+let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+let origin = NSPoint(x: frame.midX - width / 2, y: frame.maxY - height - 56)
+let panel = VoiceCommandToastWindow(
+  contentRect: NSRect(origin: origin, size: NSSize(width: width, height: height)),
+  styleMask: [.borderless, .nonactivatingPanel],
+  backing: .buffered,
+  defer: false
+)
+panel.contentView = content
+panel.isOpaque = false
+panel.backgroundColor = .clear
+panel.level = .screenSaver
+panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+panel.ignoresMouseEvents = true
+panel.orderFrontRegardless()
+
+DispatchQueue.main.asyncAfter(deadline: .now() + 1.65) {
+  panel.orderOut(nil)
+  app.terminate(nil)
+}
+app.run()
+SWIFT
+}
+
 resolve_action_command() {
   command_text=$1
   case "$command_text" in
@@ -425,6 +497,7 @@ run_known_action() {
       play_recognition_sound
       if /bin/sh -c "$resolved_command" >/dev/null 2>&1; then
         log_event "recognized phrase='$phrase' action='$resolved_command'"
+        show_recognition_toast "$phrase"
         write_status triggered "Ran local action: $name." "$phrase" "$resolved_command"
         return 0
       fi
@@ -454,6 +527,7 @@ run_builtin_action() {
     fi
     play_recognition_sound
     log_event "recognized phrase='$phrase' action='builtin'"
+    show_recognition_toast "$phrase"
     write_status triggered "$output" "$phrase" "builtin"
     return 0
   else
@@ -487,11 +561,51 @@ queue_llm_prompt() {
   [ "$(pref_bool voice_automation_llm_prompts)" = 1 ] || return 2
 
   workspace_id=$(pref_text selected_workspace_id)
-  conversation_id=$(pref_text selected_conversation_id)
-  if [ -z "$workspace_id" ] || [ -z "$conversation_id" ]; then
-    write_status error "Voice prompt has no selected Artificer thread." "$phrase" "llm-prompt"
+  if [ -z "$workspace_id" ]; then
+    projects_json=$("$backend_script" projects-state 2>/dev/null || "$backend_script" projects 2>/dev/null || printf '{}')
+    workspace_id=$(python3 - "$projects_json" <<'PY'
+import json
+import sys
+payload = json.loads(sys.argv[1] if len(sys.argv) > 1 else "{}")
+projects = payload.get("projects") or payload.get("workspaces") or []
+for project in projects:
+    if isinstance(project, dict) and (project.get("path_exists", True) is not False):
+        print(project.get("id") or project.get("workspace_id") or "")
+        raise SystemExit(0)
+print("")
+PY
+)
+  fi
+  if [ -z "$workspace_id" ]; then
+    write_status error "Voice prompt has no Artificer workspace." "$phrase" "llm-prompt"
     return 1
   fi
+
+  title=$(python3 - "$prompt" <<'PY'
+import re
+import sys
+words = re.sub(r"\s+", " ", sys.argv[1] if len(sys.argv) > 1 else "").strip().split()
+title = " ".join(words[:9]).strip() or "Voice prompt"
+print(title[:80])
+PY
+)
+  session_json=$("$backend_script" session-create "$workspace_id" "$title" "" 2>/dev/null || printf '{}')
+  conversation_id=$(python3 - "$session_json" <<'PY'
+import json
+import sys
+try:
+    payload = json.loads(sys.argv[1] if len(sys.argv) > 1 else "{}")
+except Exception:
+    payload = {}
+session = payload.get("session") or payload.get("conversation") or {}
+print(session.get("id") or payload.get("conversation_id") or payload.get("id") or "")
+PY
+)
+  if [ -z "$conversation_id" ]; then
+    write_status error "Voice prompt could not create an Artificer thread." "$phrase" "llm-prompt"
+    return 1
+  fi
+  "$backend_script" desktop-selection-set "$workspace_id" "$conversation_id" >/dev/null 2>&1 || true
 
   if [ "$(pref_bool voice_automation_llm_actions)" = 1 ]; then
     command_mode=all
@@ -504,6 +618,8 @@ queue_llm_prompt() {
   "$backend_script" session-message "$workspace_id" "$conversation_id" "$prompt" auto medium "$command_mode" default 1 2 0 "$self_actuation" "" >/dev/null
   "$backend_script" session-run-next "$workspace_id" "$conversation_id" >/dev/null
   play_recognition_sound
+  show_recognition_toast "$phrase"
+  open -b com.artificer.app >/dev/null 2>&1 || open -a Artificer >/dev/null 2>&1 || true
   write_status triggered "Queued voice prompt for Artificer." "$phrase" "llm-prompt"
   return 0
 }

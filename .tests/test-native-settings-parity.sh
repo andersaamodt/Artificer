@@ -27,6 +27,14 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should expose voice controls in their own tab: $file" >&2
     exit 1
   }
+  grep -q 'VoiceCommandToastController.shared.show' "$file" || {
+    printf '%s\n' "Native voice commands should have a global system toast acknowledgement: $file" >&2
+    exit 1
+  }
+  grep -q 'applyHandledVoiceAutomationStatus' "$file" || {
+    printf '%s\n' "Native voice prompt handling should refresh the selected thread after backend recognition: $file" >&2
+    exit 1
+  }
   grep -q 'ApprovalRulesPreferencesTab(model: model)' "$file" || {
     printf '%s\n' "Native Settings should expose command approval rules in their own tab: $file" >&2
     exit 1

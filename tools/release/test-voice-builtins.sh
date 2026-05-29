@@ -9,9 +9,10 @@ trap 'rm -rf "$tmp_dir"' EXIT INT HUP TERM
 home_dir="$tmp_dir/home"
 bin_dir="$tmp_dir/bin"
 app_dir="$tmp_dir/Applications"
+core_dir="$tmp_dir/core"
 log_file="$tmp_dir/actions.log"
 clipboard_file="$tmp_dir/clipboard.txt"
-mkdir -p "$home_dir/.config/artificer" "$bin_dir" "$app_dir/Safari.app" "$app_dir/Codex.app" "$app_dir/Counterspell.app"
+mkdir -p "$home_dir/.config/artificer" "$bin_dir" "$app_dir/Safari.app" "$app_dir/Codex.app" "$app_dir/Counterspell.app" "$core_dir/hosted-web/scripts" "$core_dir/hosted-web/cgi"
 : > "$log_file"
 : > "$clipboard_file"
 
@@ -53,6 +54,10 @@ cat > "$bin_dir/swift" <<EOF
 script_text=\$(cat 2>/dev/null || true)
 printf 'swift %s\n' "\$*" >> "$log_file"
 [ -z "\${ARTIFICER_STUB_SWIFT_FAIL-}" ] || exit 1
+if printf '%s\n' "\$script_text" | grep -q 'VoiceCommandToastWindow'; then
+  printf 'toast %s\n' "\$*" >> "$log_file"
+  exit 0
+fi
 printf '%s\n' "\$script_text" | grep -q 'postMediaKey' || exit 1
 exit 0
 EOF
@@ -103,10 +108,37 @@ EOF
 
 chmod +x "$bin_dir"/*
 
+cat > "$core_dir/hosted-web/cgi/artificer-api" <<'EOF'
+#!/bin/sh
+printf 'Content-Type: application/json\n\n{"success":true}\n'
+EOF
+
+cat > "$core_dir/hosted-web/scripts/artificer-runtime-client" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$log_file"
+case "\$1 \$2" in
+  "session create")
+    printf '{"success":true,"session":{"id":"conversation-voice","workspace_id":"workspace-voice","title":"Voice","model":"","created":1,"updated":1,"queue":{}}}\n'
+    ;;
+  "session message")
+    printf '{"success":true,"session":{"id":"conversation-voice","workspace_id":"workspace-voice","title":"Voice","model":"","created":1,"updated":2,"queue":{}}}\n'
+    ;;
+  "session run-next")
+    printf '{"success":true,"session":{"id":"conversation-voice","workspace_id":"workspace-voice","title":"Voice","model":"","created":1,"updated":3,"queue":{}}}\n'
+    ;;
+  *)
+    printf '{"success":true}\n'
+    ;;
+esac
+EOF
+
+chmod +x "$core_dir/hosted-web/cgi/artificer-api" "$core_dir/hosted-web/scripts/artificer-runtime-client"
+
 run_voice() {
   HOME="$home_dir" \
   XDG_CONFIG_HOME="$home_dir/.config" \
   ARTIFICER_NATIVE_STATE_ROOT="$tmp_dir/state" \
+  ARTIFICER_CORE_ROOT="$core_dir" \
   ARTIFICER_VOICE_APP_DIRS="$app_dir" \
   PATH="$bin_dir:/usr/bin:/bin" \
   sh "$repo_root/scripts/artificer-voice-automations.sh" handle-text "$1"
@@ -206,6 +238,58 @@ grep -q 'cliclick c:450,450' "$log_file" || {
   exit 1
 }
 
+: > "$log_file"
+run_voice "play it" | grep -q '"status":"triggered"' || {
+  printf '%s\n' "play it should trigger a built-in media command" >&2
+  exit 1
+}
+grep -q 'swift - play it' "$log_file" || {
+  printf '%s\n' "play it should post a system media key" >&2
+  exit 1
+}
+sleep 0.2
+grep -q 'toast - play it' "$log_file" || {
+  printf '%s\n' "recognized built-in commands should show a global toast with the heard phrase" >&2
+  exit 1
+}
+
+cat > "$home_dir/.config/artificer/ui-prefs.env" <<'PREFS'
+voice_automations=1
+voice_automation_sound=0
+voice_builtin_commands=1
+voice_dictation_commands=1
+voice_automation_llm_prompts=1
+voice_automation_llm_actions=0
+selected_workspace_id=workspace-voice
+PREFS
+: > "$log_file"
+run_voice "Artificer, explain the build status" | grep -q '"last_action":"llm-prompt"' || {
+  printf '%s\n' "wake phrase prompt should queue an Artificer LLM prompt" >&2
+  exit 1
+}
+grep -q 'session create --workspace-id workspace-voice --title explain the build status --model' "$log_file" || {
+  printf '%s\n' "wake phrase prompt should create a fresh Artificer thread" >&2
+  exit 1
+}
+grep -q 'selected_conversation_id=conversation-voice' "$home_dir/.config/artificer/ui-prefs.env" || {
+  printf '%s\n' "wake phrase prompt should persist the newly selected thread" >&2
+  exit 1
+}
+sleep 0.2
+grep -q 'toast - explain the build status' "$log_file" || {
+  printf '%s\n' "wake phrase prompt should show a global toast with the heard prompt" >&2
+  exit 1
+}
+
+cat > "$home_dir/.config/artificer/ui-prefs.env" <<'PREFS'
+voice_automations=1
+voice_automation_sound=0
+voice_builtin_commands=1
+voice_dictation_commands=1
+voice_automation_llm_prompts=0
+voice_automation_llm_actions=0
+PREFS
+
 ARTIFICER_STUB_NOTIFICATION='Messages
 Alice
 Dinner is ready' run_voice "read it" >/dev/null
@@ -273,7 +357,7 @@ voice_automation_llm_actions=0
 EOF
 : > "$log_file"
 run_voice "start listening" >/dev/null
-sleep 0.2
+sleep 0.5
 : > "$log_file"
 run_voice "background fan word" >/dev/null
 sleep 0.1

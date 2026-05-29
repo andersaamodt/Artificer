@@ -69,6 +69,84 @@ private struct NativeMediaVoiceCommand {
   let message: String
 }
 
+@MainActor
+private final class VoiceCommandToastController {
+  static let shared = VoiceCommandToastController()
+  private var panel: NSPanel?
+  private var closeWorkItem: DispatchWorkItem?
+
+  func show(heard phrase: String) {
+    let heard = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !heard.isEmpty else { return }
+
+    closeWorkItem?.cancel()
+
+    let text = "\"\(heard)\""
+    let font = NSFontManager.shared.convert(
+      NSFont.systemFont(ofSize: 20, weight: .semibold),
+      toHaveTrait: .italicFontMask
+    )
+    let label = NSTextField(labelWithAttributedString: NSAttributedString(
+      string: text,
+      attributes: [
+        .font: font,
+        .foregroundColor: NSColor.labelColor
+      ]
+    ))
+    label.alignment = .center
+    label.lineBreakMode = .byTruncatingTail
+
+    let horizontalPadding: CGFloat = 34
+    let verticalPadding: CGFloat = 18
+    let maxWidth: CGFloat = 760
+    let measured = label.intrinsicContentSize
+    let width = min(maxWidth, max(220, measured.width + horizontalPadding * 2))
+    let height = measured.height + verticalPadding * 2
+    label.frame = NSRect(
+      x: horizontalPadding,
+      y: verticalPadding,
+      width: width - horizontalPadding * 2,
+      height: measured.height
+    )
+
+    let content = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+    content.material = .hudWindow
+    content.blendingMode = .behindWindow
+    content.state = .active
+    content.wantsLayer = true
+    content.layer?.cornerRadius = 18
+    content.layer?.masksToBounds = true
+    content.addSubview(label)
+
+    let screen = NSScreen.main ?? NSScreen.screens.first
+    let frame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let origin = NSPoint(x: frame.midX - width / 2, y: frame.maxY - height - 56)
+    let panel = NSPanel(
+      contentRect: NSRect(origin: origin, size: NSSize(width: width, height: height)),
+      styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered,
+      defer: false
+    )
+    panel.contentView = content
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.level = .screenSaver
+    panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
+    panel.ignoresMouseEvents = true
+    panel.orderFrontRegardless()
+
+    self.panel?.orderOut(nil)
+    self.panel = panel
+
+    let close = DispatchWorkItem { [weak self] in
+      self?.panel?.orderOut(nil)
+      self?.panel = nil
+    }
+    closeWorkItem = close
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.65, execute: close)
+  }
+}
+
 private func waitForVoiceAutomationCaptureWindow(_ recorder: AVAudioRecorder, maxSeconds: TimeInterval) async -> VoiceAutomationRecorderWindow {
   let startedAt = Date()
   var heardSpeech = false
@@ -9415,6 +9493,7 @@ private final class ArtificerModel: ObservableObject {
     let normalizedPhrase = normalizeNativeMediaVoicePhrase(phrase)
     appendVoiceAutomationLog("heard phrase='\(normalizedPhrase)'")
     sendNativeSystemMediaKey(command.keyType)
+    VoiceCommandToastController.shared.show(heard: normalizedPhrase)
     writeVoiceAutomationStatus(
       status: "triggered",
       message: command.message,
@@ -9616,25 +9695,18 @@ private final class ArtificerModel: ObservableObject {
         let data = handleResult.stdout.data(using: .utf8),
         let status = try? JSONDecoder().decode(VoiceAutomationStatus.self, from: data)
       {
-        await MainActor.run {
-          voiceAutomationStatus = status
-        }
+        await applyHandledVoiceAutomationStatus(status)
       }
       return
     }
 
-    if await MainActor.run(body: { self.handleNativeMediaVoiceCommandIfNeeded(transcription.text) }) {
-      return
-    }
     let handleResult = await Backend.run(action: "voice-automations-handle-text", arguments: [transcription.text])
     if
       handleResult.exitCode == 0,
       let data = handleResult.stdout.data(using: .utf8),
       let status = try? JSONDecoder().decode(VoiceAutomationStatus.self, from: data)
     {
-      await MainActor.run {
-        voiceAutomationStatus = status
-      }
+      await applyHandledVoiceAutomationStatus(status)
     }
   }
 
@@ -9957,6 +10029,17 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  func applyHandledVoiceAutomationStatus(_ status: VoiceAutomationStatus) async {
+    voiceAutomationStatus = status
+    guard status.status == "triggered", status.lastAction == "llm-prompt" else {
+      return
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    await loadDesktopPrefs()
+    await loadProjects()
+    statusMessage = status.message
+  }
+
   func loadVoiceAudioOutputs() async {
     let result = await runBackend("voice-audio-outputs", trackBusy: false)
     if let response = decode(VoiceAudioOutputsResponse.self, from: result), !response.outputs.isEmpty {
@@ -10032,6 +10115,12 @@ private final class ArtificerModel: ObservableObject {
     organizeShow = canonicalOrganizeShow(prefs.organizeShow)
     workspaceOrderIDs = decodeJSONString([String].self, from: prefs.workspaceOrder, fallback: [])
     conversationOrderIDsByWorkspace = decodeJSONString([String: [String]].self, from: prefs.conversationOrderByWorkspace, fallback: [:])
+    if !prefs.selectedWorkspaceID.isEmpty {
+      selectedProjectID = prefs.selectedWorkspaceID
+    }
+    if !prefs.selectedConversationID.isEmpty {
+      selectedSessionID = prefs.selectedConversationID
+    }
     pruneSidebarOrdering()
     remoteBridgeEnabled = prefs.remoteBridge
     remoteTorEnabled = prefs.remoteTor
@@ -12341,6 +12430,8 @@ private struct DesktopPrefsResponse: Decodable {
   let organizeShow: String
   let workspaceOrder: String
   let conversationOrderByWorkspace: String
+  let selectedWorkspaceID: String
+  let selectedConversationID: String
   let remoteBridge: Bool
   let remoteTor: Bool
   let remoteLan: Bool
@@ -12371,6 +12462,8 @@ private struct DesktopPrefsResponse: Decodable {
     case organizeShow = "organize_show"
     case workspaceOrder = "workspace_order"
     case conversationOrderByWorkspace = "conversation_order_by_workspace"
+    case selectedWorkspaceID = "selected_workspace_id"
+    case selectedConversationID = "selected_conversation_id"
     case remoteBridge = "remote_bridge"
     case remoteTor = "remote_tor"
     case remoteLan = "remote_lan"
@@ -12403,6 +12496,8 @@ private struct DesktopPrefsResponse: Decodable {
     organizeShow = (try? container.decode(String.self, forKey: .organizeShow)) ?? "all"
     workspaceOrder = (try? container.decode(String.self, forKey: .workspaceOrder)) ?? "[]"
     conversationOrderByWorkspace = (try? container.decode(String.self, forKey: .conversationOrderByWorkspace)) ?? "{}"
+    selectedWorkspaceID = (try? container.decode(String.self, forKey: .selectedWorkspaceID)) ?? ""
+    selectedConversationID = (try? container.decode(String.self, forKey: .selectedConversationID)) ?? ""
     remoteBridge = container.decodeFlexibleBool(forKey: .remoteBridge)
     remoteTor = container.decodeFlexibleBool(forKey: .remoteTor)
     remoteLan = container.decodeFlexibleBool(forKey: .remoteLan)
