@@ -4724,7 +4724,7 @@ private struct DictationStatusPill: View {
     .foregroundStyle(isError ? Color.red : Color.secondary)
     .padding(.horizontal, 8)
     .padding(.vertical, 4)
-    .frame(maxWidth: 260, alignment: .leading)
+    .frame(width: 180, alignment: .leading)
     .background((isError ? Color.red : Color.accentColor).opacity(0.08))
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .help(message)
