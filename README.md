@@ -167,6 +167,8 @@ Deferred on purpose:
 
 Voice control expansion ideas for later:
 
+- FOSS-first audio isolation and playback contamination handling:
+  [docs/VOICE_AUDIO_ISOLATION_DESIGN.md](docs/VOICE_AUDIO_ISOLATION_DESIGN.md)
 - context-sensitive command lists that change with the active app
 - more reliable named-control clicking for commands like `Click Done` across
   every native app
