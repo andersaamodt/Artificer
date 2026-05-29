@@ -39,6 +39,7 @@
   }
 
   function setArtificerBootPhase(phase, text) {
+    updateArtificerBootOverlay(phase, text);
     if (typeof window !== "undefined") {
       window.__artificerBooted = String(phase || "loading");
     }
@@ -46,6 +47,70 @@
     if (statusText) {
       notifyHostBoot("status", { text: statusText });
     }
+  }
+
+  function bootPhaseProgress(phase) {
+    switch (String(phase || "")) {
+      case "loading-modules": return 16;
+      case "loading-state": return 38;
+      case "loading-conversation": return 64;
+      case "loading-models": return 78;
+      case "loading-ui": return 88;
+      case "ready": return 100;
+      case "error": return 100;
+      default: return 10;
+    }
+  }
+
+  function updateArtificerBootOverlay(phase, text, progress) {
+    if (typeof document === "undefined") {
+      return;
+    }
+    var overlay = document.getElementById("artificer-boot-overlay");
+    if (!overlay) {
+      return;
+    }
+    var phaseName = String(phase || "loading");
+    var statusNode = document.getElementById("artificer-boot-status");
+    var detailNode = document.getElementById("artificer-boot-detail");
+    var barNode = document.getElementById("artificer-boot-progress-fill");
+    var progressValue = Number(progress);
+    if (!isFinite(progressValue)) {
+      progressValue = bootPhaseProgress(phaseName);
+    }
+    progressValue = Math.max(4, Math.min(100, Math.floor(progressValue)));
+    if (statusNode && text) {
+      statusNode.textContent = String(text);
+    }
+    if (detailNode) {
+      if (phaseName === "loading-state") {
+        detailNode.textContent = "Remote thread lists can take a moment over Tor or a cold bridge.";
+      } else if (phaseName === "loading-conversation") {
+        detailNode.textContent = "Opening the selected thread.";
+      } else if (phaseName === "loading-models" || phaseName === "loading-ui") {
+        detailNode.textContent = "The workspace is ready soon; secondary status checks are still running.";
+      } else if (phaseName === "ready") {
+        detailNode.textContent = "Ready.";
+      } else if (phaseName === "error") {
+        detailNode.textContent = "Artificer could not finish loading. The error banner has the details.";
+      }
+    }
+    if (barNode) {
+      barNode.style.width = String(progressValue) + "%";
+    }
+    if (phaseName === "ready") {
+      document.body.classList.add("artificer-boot-ready");
+      window.setTimeout(function () {
+        overlay.setAttribute("hidden", "hidden");
+      }, 360);
+    } else {
+      overlay.removeAttribute("hidden");
+      document.body.classList.remove("artificer-boot-ready");
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.artificerSetBootOverlay = updateArtificerBootOverlay;
   }
 
   var seenConversationStorageKey = "artificer.conversationSeenUpdated";

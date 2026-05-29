@@ -763,6 +763,7 @@
     if (typeof window !== "undefined") {
       window.__artificerBooted = true;
     }
+    setArtificerBootPhase("ready", "Artificer Web ready.");
     notifyHostBoot("ready", {});
     if (!(window && window.wizardry && typeof window.wizardry.rpc === "function")) {
       return;
@@ -795,6 +796,7 @@
     })
     .catch(function (error) {
       state.initialLoadComplete = true;
+      setArtificerBootPhase("error", "Artificer Web could not finish loading.");
       // Keep model data self-healing even when initial state bootstrap fails.
       startModelAutoRefreshLoop();
       refreshModelData({ force: true, silent: false }).catch(function () {

@@ -4,6 +4,14 @@ pagetitle: "Artificer"
 ---
 <link rel="stylesheet" href="/static/style.css?v=20260325-selfimprovecomp1" />
 <link id="artificer-theme-stylesheet" rel="stylesheet" href="/static/themes/psionic.css" />
+<div id="artificer-boot-overlay" class="artificer-boot-overlay" role="status" aria-live="polite" aria-busy="true">
+<div class="artificer-boot-panel">
+<div class="artificer-boot-title">Artificer Web</div>
+<div id="artificer-boot-status" class="artificer-boot-status">Loading interface...</div>
+<div class="artificer-boot-bar" aria-hidden="true"><div id="artificer-boot-progress-fill" class="artificer-boot-progress-fill"></div></div>
+<div id="artificer-boot-detail" class="artificer-boot-detail">Starting the browser client.</div>
+</div>
+</div>
 <div class="artificer-shell" id="artificer-shell">
 <aside class="workspace-sidebar" id="workspace-dropzone" tabindex="0">
 <div id="organize-menu" class="floating-menu organize-menu hidden" role="menu" aria-label="Organize menu">
@@ -719,7 +727,28 @@ pagetitle: "Artificer"
     launchKey = String(Date.now());
   }
 
+  window.artificerSetBootOverlay = window.artificerSetBootOverlay || function (phase, text, progress) {
+    var statusNode = document.getElementById("artificer-boot-status");
+    var detailNode = document.getElementById("artificer-boot-detail");
+    var barNode = document.getElementById("artificer-boot-progress-fill");
+    var progressValue = Number(progress);
+    if (!isFinite(progressValue)) {
+      progressValue = 10;
+    }
+    progressValue = Math.max(4, Math.min(100, Math.floor(progressValue)));
+    if (statusNode && text) {
+      statusNode.textContent = String(text);
+    }
+    if (detailNode && phase === "loading-modules") {
+      detailNode.textContent = "Loading browser modules.";
+    }
+    if (barNode) {
+      barNode.style.width = String(progressValue) + "%";
+    }
+  };
+
   function loadBundleFallback() {
+    window.artificerSetBootOverlay("loading-modules", "Loading fallback interface...", 18);
     var script = document.createElement("script");
     script.src = "/static/artificer-app.js?v=" + encodeURIComponent(versionTag) + "&launch=" + encodeURIComponent(launchKey);
     document.body.appendChild(script);
@@ -737,6 +766,11 @@ pagetitle: "Artificer"
       document.body.appendChild(runtimeScript);
       return;
     }
+    window.artificerSetBootOverlay(
+      "loading-modules",
+      "Loading interface modules " + String(index + 1) + " of " + String(modules.length) + "...",
+      8 + ((index + 1) / modules.length) * 20
+    );
     var moduleUrl = "/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag) + "&launch=" + encodeURIComponent(launchKey);
     fetch(moduleUrl, { cache: "no-store" })
       .then(function (response) {

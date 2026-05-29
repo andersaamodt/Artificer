@@ -114,6 +114,65 @@ body {
   color: var(--text);
 }
 
+.artificer-boot-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 92%, var(--surface-1) 8%);
+  color: var(--text);
+  transition: opacity 260ms ease;
+}
+
+body.artificer-boot-ready .artificer-boot-overlay {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.artificer-boot-panel {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 10px;
+}
+
+.artificer-boot-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.artificer-boot-status {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.artificer-boot-bar {
+  height: 7px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.artificer-boot-progress-fill {
+  width: 7%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--success));
+  transition: width 240ms ease;
+}
+
+.artificer-boot-detail {
+  min-height: 18px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
 h2,
 h3,
 p {

@@ -1435,7 +1435,6 @@
         }
 
         state.modelDataLoading = true;
-        setArtificerBootPhase("loading-models", "Loading models…");
 
         var modelPromise = Promise.all([
           runWithRetry(loadModels, 3, 220).catch(function (err) {
@@ -1463,9 +1462,8 @@
           modelAutoRefreshLastAt = Date.now();
         }).finally(function () {
           state.modelDataLoading = false;
+          renderUi();
         });
-
-        setArtificerBootPhase("loading-ui", "Loading interface state…");
 
         var uiPromise = Promise.all([
           syncCommandExecModeForWorkspace(state.activeWorkspaceId).catch(function () {
@@ -1517,9 +1515,15 @@
           })
         ]);
 
-        return Promise.all([activeConversationPromise, modelPromise, uiPromise]).then(function () {
+        return activeConversationPromise.then(function () {
           state.initialLoadComplete = true;
           renderUi();
+          setArtificerBootPhase("loading-models", "Checking models and preferences...");
+          Promise.all([modelPromise, uiPromise]).then(function () {
+            renderUi();
+          }).catch(function () {
+            return null;
+          });
           return null;
         });
       });
