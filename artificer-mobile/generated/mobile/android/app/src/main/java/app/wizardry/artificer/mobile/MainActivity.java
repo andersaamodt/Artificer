@@ -370,7 +370,7 @@ public final class MainActivity extends Activity {
         conn.setRequestMethod(method);
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(20000);
-        conn.setRequestProperty("X-Artificer-Mobile-Token", token);
+        conn.setRequestProperty("X-Artificer-Remote-Token", token);
         if (body != null) {
             byte[] bytes = body.toString().getBytes("UTF-8");
             conn.setDoOutput(true);
@@ -572,11 +572,11 @@ public final class MainActivity extends Activity {
 
     private void showConnect() {
         base("Artificer Mobile");
-        TextView hint = text("Pair this phone with the Mobile tab in Artificer Preferences.", 16, Typeface.NORMAL);
+        TextView hint = text("Pair this phone with the Remote tab in Artificer Preferences.", 16, Typeface.NORMAL);
         hint.setTextColor(Color.rgb(83, 78, 71));
         hint.setPadding(0, dp(16), 0, dp(10));
         root.addView(hint);
-        TextView steps = text("1. Enable Mobile bridge\n2. Choose IP or Tor in Artificer Preferences\n3. Copy the matching URL and pairing token", 15, Typeface.NORMAL);
+        TextView steps = text("1. Enable Remote Bridge\n2. Choose IP or Tor in Artificer Preferences\n3. Copy the matching URL and pairing token", 15, Typeface.NORMAL);
         steps.setTextColor(Color.rgb(83, 78, 71));
         steps.setPadding(dp(14), dp(12), dp(14), dp(12));
         steps.setBackground(rounded(Color.rgb(239, 235, 226), line, dp(10)));

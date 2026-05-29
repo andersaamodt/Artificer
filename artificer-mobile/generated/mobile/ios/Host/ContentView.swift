@@ -393,7 +393,7 @@ final class BridgeModel: ObservableObject {
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.setValue(token, forHTTPHeaderField: "X-Artificer-Mobile-Token")
+        request.setValue(token, forHTTPHeaderField: "X-Artificer-Remote-Token")
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -489,7 +489,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Artificer")
                     .font(.title2.bold())
-                Text(model.lastUpdated.isEmpty ? "Mobile bridge" : "Updated \(model.lastUpdated)")
+                Text(model.lastUpdated.isEmpty ? "Remote Bridge" : "Updated \(model.lastUpdated)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -514,7 +514,7 @@ struct ContentView: View {
     private var bridgeSection: some View {
         Section("Bridge") {
             if model.projects.isEmpty {
-                Text("Pair this phone with the Mobile tab in Artificer Preferences.")
+                Text("Pair this phone with the Remote tab in Artificer Preferences.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

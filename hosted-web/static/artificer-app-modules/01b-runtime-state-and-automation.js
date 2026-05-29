@@ -148,9 +148,19 @@
         externalSignal.addEventListener("abort", onExternalAbort, { once: true });
       }
 
+      var requestHeaders = options.headers || {};
+      try {
+        var remoteToken = window.ARTIFICER_REMOTE_TOKEN || window.localStorage.getItem("artificerRemoteToken") || "";
+        if (remoteToken) {
+          requestHeaders = Object.assign({}, requestHeaders, { "X-Artificer-Remote-Token": remoteToken });
+        }
+      } catch (_tokenErr) {
+        requestHeaders = options.headers || {};
+      }
+
       fetch(url, {
         method: options.method,
-        headers: options.headers,
+        headers: requestHeaders,
         body: options.body,
         cache: options.cacheMode || "default",
         signal: controller.signal
@@ -354,7 +364,13 @@
     if (!keys.length) {
       return;
     }
-    if (typeof navigator !== "undefined" && navigator && typeof navigator.sendBeacon === "function") {
+    var remoteToken = "";
+    try {
+      remoteToken = window.ARTIFICER_REMOTE_TOKEN || window.localStorage.getItem("artificerRemoteToken") || "";
+    } catch (_tokenErr) {
+      remoteToken = "";
+    }
+    if (!remoteToken && typeof navigator !== "undefined" && navigator && typeof navigator.sendBeacon === "function") {
       for (var i = 0; i < keys.length; i += 1) {
         var key = keys[i];
         var payload = new URLSearchParams();

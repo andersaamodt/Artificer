@@ -17,12 +17,12 @@ Actions:
   voice-audio-isolation-status
   voice-audio-outputs
   voice-automations-tick
-  mobile-status
-  mobile-enable
-  mobile-disable
-  mobile-restart
-  mobile-install-tor
-  mobile-set KEY VALUE
+  remote-status
+  remote-enable
+  remote-disable
+  remote-restart
+  remote-install-tor
+  remote-set KEY VALUE
   health
   projects
   projects-state
@@ -306,7 +306,7 @@ canonical_desktop_pref_key() {
   key=$1
   reject_line_breaks "$key" "desktop preference key"
   case "$key" in
-    background_mode|menu_bar_icon|voice_automations|voice_automation_sound|voice_builtin_commands|voice_dictation_commands|voice_automation_llm_prompts|voice_automation_llm_actions|mobile_bridge|mobile_tor|mobile_lan|mobile_allow_execute|mobile_allow_self_actuation)
+    background_mode|menu_bar_icon|voice_automations|voice_automation_sound|voice_builtin_commands|voice_dictation_commands|voice_automation_llm_prompts|voice_automation_llm_actions|remote_bridge|remote_tor|remote_lan|remote_allow_execute|remote_allow_self_actuation)
       printf '%s\n' "$key"
       ;;
     *)
@@ -407,11 +407,11 @@ desktop_prefs_json() {
   organize_show=$(read_desktop_value organize_show 2>/dev/null || printf 'all')
   workspace_order=$(read_desktop_value workspace_order 2>/dev/null || printf '[]')
   conversation_order_by_workspace=$(read_desktop_value conversation_order_by_workspace 2>/dev/null || printf '{}')
-  mobile_bridge=$(read_desktop_pref mobile_bridge 2>/dev/null || printf '%s\n' 0)
-  mobile_tor=$(read_desktop_pref mobile_tor 2>/dev/null || printf '%s\n' 0)
-  mobile_lan=$(read_desktop_pref mobile_lan 2>/dev/null || printf '%s\n' 0)
-  mobile_allow_execute=$(read_desktop_pref mobile_allow_execute 2>/dev/null || printf '%s\n' 0)
-  mobile_allow_self_actuation=$(read_desktop_pref mobile_allow_self_actuation 2>/dev/null || printf '%s\n' 0)
+  remote_bridge=$(read_desktop_pref remote_bridge 2>/dev/null || printf '%s\n' 0)
+  remote_tor=$(read_desktop_pref remote_tor 2>/dev/null || printf '%s\n' 0)
+  remote_lan=$(read_desktop_pref remote_lan 2>/dev/null || printf '%s\n' 0)
+  remote_allow_execute=$(read_desktop_pref remote_allow_execute 2>/dev/null || printf '%s\n' 0)
+  remote_allow_self_actuation=$(read_desktop_pref remote_allow_self_actuation 2>/dev/null || printf '%s\n' 0)
   background_mode=$(bool_pref_value "$background_mode" 2>/dev/null || printf '%s\n' 0)
   menu_bar_icon=$(bool_pref_value "$menu_bar_icon" 2>/dev/null || printf '%s\n' 0)
   voice_automations=$(bool_pref_value "$voice_automations" 2>/dev/null || printf '%s\n' 0)
@@ -423,12 +423,12 @@ desktop_prefs_json() {
   case "$organize_mode" in project|chrono) ;; *) organize_mode=project ;; esac
   case "$organize_sort" in updated|created) ;; *) organize_sort=updated ;; esac
   case "$organize_show" in all|relevant|running) ;; *) organize_show=all ;; esac
-  mobile_bridge=$(bool_pref_value "$mobile_bridge" 2>/dev/null || printf '%s\n' 0)
-  mobile_tor=$(bool_pref_value "$mobile_tor" 2>/dev/null || printf '%s\n' 0)
-  mobile_lan=$(bool_pref_value "$mobile_lan" 2>/dev/null || printf '%s\n' 0)
-  mobile_allow_execute=$(bool_pref_value "$mobile_allow_execute" 2>/dev/null || printf '%s\n' 0)
-  mobile_allow_self_actuation=$(bool_pref_value "$mobile_allow_self_actuation" 2>/dev/null || printf '%s\n' 0)
-  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_automation_sound_output":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_wake_phrases":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"mobile_bridge":%s,"mobile_tor":%s,"mobile_lan":%s,"mobile_allow_execute":%s,"mobile_allow_self_actuation":%s}\n' \
+  remote_bridge=$(bool_pref_value "$remote_bridge" 2>/dev/null || printf '%s\n' 0)
+  remote_tor=$(bool_pref_value "$remote_tor" 2>/dev/null || printf '%s\n' 0)
+  remote_lan=$(bool_pref_value "$remote_lan" 2>/dev/null || printf '%s\n' 0)
+  remote_allow_execute=$(bool_pref_value "$remote_allow_execute" 2>/dev/null || printf '%s\n' 0)
+  remote_allow_self_actuation=$(bool_pref_value "$remote_allow_self_actuation" 2>/dev/null || printf '%s\n' 0)
+  printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"voice_automations":%s,"voice_automation_sound":%s,"voice_automation_sound_output":%s,"voice_builtin_commands":%s,"voice_dictation_commands":%s,"voice_automation_llm_prompts":%s,"voice_automation_llm_actions":%s,"voice_wake_phrases":%s,"voice_local_action_1_name":%s,"voice_local_action_1_command":%s,"voice_local_action_1_phrases":%s,"voice_local_action_2_name":%s,"voice_local_action_2_command":%s,"voice_local_action_2_phrases":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"remote_bridge":%s,"remote_tor":%s,"remote_lan":%s,"remote_allow_execute":%s,"remote_allow_self_actuation":%s}\n' \
     "$([ "$background_mode" = 1 ] && printf true || printf false)" \
     "$([ "$menu_bar_icon" = 1 ] && printf true || printf false)" \
     "$([ "$voice_automations" = 1 ] && printf true || printf false)" \
@@ -451,11 +451,11 @@ desktop_prefs_json() {
     "$(json_escape "$organize_show")" \
     "$(json_escape "$workspace_order")" \
     "$(json_escape "$conversation_order_by_workspace")" \
-    "$([ "$mobile_bridge" = 1 ] && printf true || printf false)" \
-    "$([ "$mobile_tor" = 1 ] && printf true || printf false)" \
-    "$([ "$mobile_lan" = 1 ] && printf true || printf false)" \
-    "$([ "$mobile_allow_execute" = 1 ] && printf true || printf false)" \
-    "$([ "$mobile_allow_self_actuation" = 1 ] && printf true || printf false)"
+    "$([ "$remote_bridge" = 1 ] && printf true || printf false)" \
+    "$([ "$remote_tor" = 1 ] && printf true || printf false)" \
+    "$([ "$remote_lan" = 1 ] && printf true || printf false)" \
+    "$([ "$remote_allow_execute" = 1 ] && printf true || printf false)" \
+    "$([ "$remote_allow_self_actuation" = 1 ] && printf true || printf false)"
 }
 
 candidate_core_roots() {
@@ -506,8 +506,8 @@ voice_automations_script() {
   sh "$script_dir/artificer-voice-automations.sh" "$@"
 }
 
-mobile_bridge_script() {
-  sh "$script_dir/artificer-mobile-bridge.sh" "$@"
+remote_bridge_script() {
+  sh "$script_dir/artificer-remote-bridge.sh" "$@"
 }
 
 api_script() {
@@ -762,40 +762,40 @@ case "$action" in
       else
         voice_automations_script disable >/dev/null
       fi
-    elif [ "$key" = "mobile_bridge" ]; then
+    elif [ "$key" = "remote_bridge" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
       if [ "$normalized_enabled" = 1 ]; then
-        mobile_bridge_script enable >/dev/null
+        remote_bridge_script enable >/dev/null
       else
-        mobile_bridge_script disable >/dev/null
+        remote_bridge_script disable >/dev/null
       fi
-    elif [ "$key" = "mobile_tor" ]; then
+    elif [ "$key" = "remote_tor" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
-      mobile_bridge_script set tor_enabled "$normalized_enabled" >/dev/null
-      if [ "$(read_desktop_pref mobile_bridge 2>/dev/null || printf 0)" = 1 ]; then
-        mobile_bridge_script restart >/dev/null
+      remote_bridge_script set tor_enabled "$normalized_enabled" >/dev/null
+      if [ "$(read_desktop_pref remote_bridge 2>/dev/null || printf 0)" = 1 ]; then
+        remote_bridge_script restart >/dev/null
       fi
-    elif [ "$key" = "mobile_lan" ]; then
+    elif [ "$key" = "remote_lan" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
       if [ "$normalized_enabled" = 1 ]; then
-        mobile_bridge_script set bind_host 0.0.0.0 >/dev/null
+        remote_bridge_script set bind_host 0.0.0.0 >/dev/null
       else
-        mobile_bridge_script set bind_host 127.0.0.1 >/dev/null
+        remote_bridge_script set bind_host 127.0.0.1 >/dev/null
       fi
-      if [ "$(read_desktop_pref mobile_bridge 2>/dev/null || printf 0)" = 1 ]; then
-        mobile_bridge_script restart >/dev/null
+      if [ "$(read_desktop_pref remote_bridge 2>/dev/null || printf 0)" = 1 ]; then
+        remote_bridge_script restart >/dev/null
       fi
-    elif [ "$key" = "mobile_allow_execute" ]; then
+    elif [ "$key" = "remote_allow_execute" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
-      mobile_bridge_script set allow_execute "$normalized_enabled" >/dev/null
-      if [ "$(read_desktop_pref mobile_bridge 2>/dev/null || printf 0)" = 1 ]; then
-        mobile_bridge_script restart >/dev/null
+      remote_bridge_script set allow_execute "$normalized_enabled" >/dev/null
+      if [ "$(read_desktop_pref remote_bridge 2>/dev/null || printf 0)" = 1 ]; then
+        remote_bridge_script restart >/dev/null
       fi
-    elif [ "$key" = "mobile_allow_self_actuation" ]; then
+    elif [ "$key" = "remote_allow_self_actuation" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
-      mobile_bridge_script set allow_self_actuation "$normalized_enabled" >/dev/null
-      if [ "$(read_desktop_pref mobile_bridge 2>/dev/null || printf 0)" = 1 ]; then
-        mobile_bridge_script restart >/dev/null
+      remote_bridge_script set allow_self_actuation "$normalized_enabled" >/dev/null
+      if [ "$(read_desktop_pref remote_bridge 2>/dev/null || printf 0)" = 1 ]; then
+        remote_bridge_script restart >/dev/null
       fi
     fi
     desktop_prefs_json
@@ -831,27 +831,27 @@ case "$action" in
     text=${1-}
     voice_automations_script handle-text "$text"
     ;;
-  mobile-status)
-    mobile_bridge_script status
+  remote-status)
+    remote_bridge_script status
     ;;
-  mobile-enable)
-    write_desktop_pref mobile_bridge 1
-    mobile_bridge_script enable
+  remote-enable)
+    write_desktop_pref remote_bridge 1
+    remote_bridge_script enable
     ;;
-  mobile-disable)
-    write_desktop_pref mobile_bridge 0
-    mobile_bridge_script disable
+  remote-disable)
+    write_desktop_pref remote_bridge 0
+    remote_bridge_script disable
     ;;
-  mobile-restart)
-    mobile_bridge_script restart
+  remote-restart)
+    remote_bridge_script restart
     ;;
-  mobile-install-tor)
-    mobile_bridge_script install-tor
+  remote-install-tor)
+    remote_bridge_script install-tor
     ;;
-  mobile-set)
+  remote-set)
     key=${1-}
     value=${2-}
-    mobile_bridge_script set "$key" "$value"
+    remote_bridge_script set "$key" "$value"
     ;;
   health)
     runtime_client health
@@ -1482,8 +1482,11 @@ case "$action" in
     api_post git_runtime_settings_set workflow_policy "$workflow_policy" ambiguity_policy "$ambiguity_policy"
     ;;
   open-web)
-    require_core_root
-    url=$(sh "$core_root/run-artificer" url)
+    status_payload=$(remote_bridge_script enable)
+    url=$(python3 -c 'import json,sys; p=json.load(sys.stdin); u=p.get("local_url") or "http://127.0.0.1:8765"; t=p.get("pairing_token") or ""; print((u + ("?token=" + t if t else "")))' <<PY
+$status_payload
+PY
+)
     open_url "$url" || true
     printf '{"success":true,"url":%s}\n' "$(json_escape "$url")"
     ;;

@@ -333,8 +333,8 @@ struct ArtificerNativeApp: App {
           Task { await model.toggleDictation() }
         }
         .keyboardShortcut("d", modifiers: [.command, .shift])
-        Button("Open Hosted Artificer") {
-          Task { await model.openHostedArtificer() }
+        Button("Open Artificer Web") {
+          Task { await model.openArtificerWeb() }
         }
       }
       CommandGroup(replacing: .appSettings) {
@@ -501,7 +501,7 @@ private final class ArtificerStatusItemController: NSObject {
     guard let item = statusItem else { return }
     let menu = NSMenu()
     menu.addItem(NSMenuItem(title: "Open Artificer", action: #selector(openArtificer), keyEquivalent: ""))
-    menu.addItem(NSMenuItem(title: "Open Hosted Artificer", action: #selector(openHostedArtificer), keyEquivalent: ""))
+    menu.addItem(NSMenuItem(title: "Open Artificer Web", action: #selector(openArtificerWeb), keyEquivalent: ""))
     menu.addItem(.separator())
     let pauseTitle = (model.daemonStatus?.paused ?? false) ? "Resume Runtime" : "Pause Runtime"
     let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(toggleAutomationDaemonPaused), keyEquivalent: "")
@@ -524,8 +524,8 @@ private final class ArtificerStatusItemController: NSObject {
     NSApp.activate(ignoringOtherApps: true)
   }
 
-  @objc private func openHostedArtificer() {
-    Task { await model.openHostedArtificer() }
+  @objc private func openArtificerWeb() {
+    Task { await model.openArtificerWeb() }
   }
 
   @objc private func toggleAutomationDaemonPaused() {
@@ -4647,8 +4647,8 @@ private struct SettingsView: View {
       SelfImprovePreferencesTab(model: model)
     case "runtime":
       RuntimePreferencesTab(model: model)
-    case "mobile":
-      MobilePreferencesTab(model: model)
+    case "remote":
+      RemotePreferencesTab(model: model)
     case "git":
       GitPreferencesTab(model: model)
     default:
@@ -4670,7 +4670,7 @@ private let preferencesTabs = [
   PreferencesTabDescriptor(id: "approvals", title: "Approvals", systemImage: "terminal"),
   PreferencesTabDescriptor(id: "self-improve", title: "Self-improve", systemImage: "wand.and.stars"),
   PreferencesTabDescriptor(id: "runtime", title: "Runtime", systemImage: "slider.horizontal.3"),
-  PreferencesTabDescriptor(id: "mobile", title: "Mobile", systemImage: "iphone"),
+  PreferencesTabDescriptor(id: "remote", title: "Remote", systemImage: "network"),
   PreferencesTabDescriptor(id: "git", title: "Git", systemImage: "arrow.triangle.branch")
 ]
 
@@ -6112,43 +6112,43 @@ private struct VoiceCommandPhraseFlow: View {
   }
 }
 
-private struct MobilePreferencesTab: View {
+private struct RemotePreferencesTab: View {
   @ObservedObject var model: ArtificerModel
 
   var body: some View {
     PreferencesPane {
       PreferencesSection("Bridge") {
-        Toggle("Enable Mobile bridge", isOn: Binding(
-          get: { model.mobileBridgeEnabled },
+        Toggle("Enable Remote Bridge", isOn: Binding(
+          get: { model.remoteBridgeEnabled },
           set: { nextValue in
-            Task { await model.setDesktopPref("mobile_bridge", enabled: nextValue) }
+            Task { await model.setDesktopPref("remote_bridge", enabled: nextValue) }
           }
         ))
         Picker("Connection", selection: Binding(
-          get: { model.mobileConnectionMode },
+          get: { model.remoteConnectionMode },
           set: { nextValue in
-            Task { await model.setMobileConnectionMode(nextValue) }
+            Task { await model.setRemoteConnectionMode(nextValue) }
           }
         )) {
           Text("IP").tag("ip")
           Text("Tor").tag("tor")
         }
         .pickerStyle(.radioGroup)
-        if let mobile = model.mobileStatus {
-          if model.mobileConnectionMode == "tor" {
+        if let remote = model.remoteStatus {
+          if model.remoteConnectionMode == "tor" {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
               Text("Tor hidden service")
                 .font(.callout)
               Spacer()
-              Button(mobile.torInstalled ? "Installed" : "Install Tor") { Task { await model.installMobileTor() } }
-                .disabled(mobile.torInstalled)
+              Button(remote.torInstalled ? "Installed" : "Install Tor") { Task { await model.installRemoteTor() } }
+                .disabled(remote.torInstalled)
             }
             .buttonStyle(.bordered)
-            Text(mobile.torStatusLabel)
+            Text(remote.torStatusLabel)
               .font(.footnote)
-              .foregroundColor(mobile.torInstalled ? .secondary : .red)
-            if mobile.torEnabled && mobile.torInstalled && !mobile.running {
-              Text("The hidden service starts with the mobile bridge.")
+              .foregroundColor(remote.torInstalled ? .secondary : .red)
+            if remote.torEnabled && remote.torInstalled && !remote.running {
+              Text("The hidden service starts with the Remote Bridge.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             }
@@ -6158,53 +6158,57 @@ private struct MobilePreferencesTab: View {
               .foregroundStyle(.secondary)
           }
         } else {
-          Text("Checking mobile bridge status...")
+          Text("Checking Remote Bridge status...")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
         HStack {
-          Button("Restart Bridge") { Task { await model.restartMobileBridge() } }
-            .disabled(!model.mobileBridgeEnabled)
+          Button("Host Artificer Web on IP") { Task { await model.hostRemote(mode: "ip") } }
+          Button("Host over Tor") { Task { await model.hostRemote(mode: "tor") } }
+            .disabled(model.remoteStatus?.torInstalled == false)
+          Button("Restart Bridge") { Task { await model.restartRemoteBridge() } }
+            .disabled(!model.remoteBridgeEnabled)
         }
         .buttonStyle(.bordered)
-        if let mobile = model.mobileStatus {
-          if model.mobileConnectionMode == "tor" {
-            SettingsInfoRow(title: "Tor URL", value: mobile.torAddressDisplay)
-          } else if !mobile.lanURL.isEmpty {
-            SettingsInfoRow(title: "IP", value: mobile.lanURL)
+        if let remote = model.remoteStatus {
+          if model.remoteConnectionMode == "tor" {
+            SettingsInfoRow(title: "Tor URL", value: remote.torAddressDisplay)
+          } else if !remote.lanURL.isEmpty {
+            SettingsInfoRow(title: "IP", value: remote.lanURL)
           } else {
             SettingsInfoRow(title: "IP", value: "Enable bridge to show the network address")
           }
-          SettingsInfoRow(title: "Local", value: mobile.localURL)
-          if !mobile.torPath.isEmpty {
-            SettingsInfoRow(title: "Tor binary", value: mobile.torPath)
+          SettingsInfoRow(title: "Artificer Web", value: remote.webURLDisplay(for: model.remoteConnectionMode))
+          SettingsInfoRow(title: "Local", value: remote.localURL)
+          if !remote.torPath.isEmpty {
+            SettingsInfoRow(title: "Tor binary", value: remote.torPath)
           }
-          SettingsInfoRow(title: "Pairing token", value: mobile.pairingToken)
-          SettingsInfoRow(title: "State", value: mobile.running ? "Running" : "Stopped")
+          SettingsInfoRow(title: "Pairing token", value: remote.pairingToken)
+          SettingsInfoRow(title: "State", value: remote.running ? "Running" : "Stopped")
         } else {
-          Text("Mobile bridge status has not loaded yet.")
+          Text("Remote Bridge status has not loaded yet.")
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
       }
       PreferencesSection("Permissions") {
-        Toggle("Allow command execution from mobile", isOn: Binding(
-          get: { model.mobileAllowExecute },
+        Toggle("Allow command execution from remote clients", isOn: Binding(
+          get: { model.remoteAllowExecute },
           set: { nextValue in
-            Task { await model.setDesktopPref("mobile_allow_execute", enabled: nextValue) }
+            Task { await model.setDesktopPref("remote_allow_execute", enabled: nextValue) }
           }
         ))
-        Toggle("Allow self-actuation from mobile", isOn: Binding(
-          get: { model.mobileAllowSelfActuation },
+        Toggle("Allow self-actuation from remote clients", isOn: Binding(
+          get: { model.remoteAllowSelfActuation },
           set: { nextValue in
-            Task { await model.setDesktopPref("mobile_allow_self_actuation", enabled: nextValue) }
+            Task { await model.setDesktopPref("remote_allow_self_actuation", enabled: nextValue) }
           }
         ))
-        .disabled(!model.mobileAllowExecute)
+        .disabled(!model.remoteAllowExecute)
       }
     }
     .task {
-      await model.loadMobileStatus()
+      await model.loadRemoteStatus()
     }
   }
 }
@@ -6383,14 +6387,14 @@ private final class ArtificerModel: ObservableObject {
   @Published var voiceLocalAction2Command = ""
   @Published var voiceLocalAction2Phrases = ""
   @Published var voiceAutomationStatus: VoiceAutomationStatus?
-  @Published var mobileBridgeEnabled = false
-  @Published var mobileTorEnabled = false
-  @Published var mobileLanEnabled = false
-  @Published var mobileAllowExecute = false
-  @Published var mobileAllowSelfActuation = false
-  @Published var mobileStatus: MobileBridgeStatus?
-  var mobileConnectionMode: String {
-    mobileTorEnabled ? "tor" : "ip"
+  @Published var remoteBridgeEnabled = false
+  @Published var remoteTorEnabled = false
+  @Published var remoteLanEnabled = false
+  @Published var remoteAllowExecute = false
+  @Published var remoteAllowSelfActuation = false
+  @Published var remoteStatus: RemoteBridgeStatus?
+  var remoteConnectionMode: String {
+    remoteTorEnabled ? "tor" : "ip"
   }
   @Published var installedModels: [String] = []
   @Published var modelCatalog: [ModelCatalogEntry] = []
@@ -7821,7 +7825,7 @@ private final class ArtificerModel: ObservableObject {
     await loadDesktopPrefs()
     await loadVoiceAudioOutputs()
     await loadVoiceAutomationStatus()
-    await loadMobileStatus()
+    await loadRemoteStatus()
     await loadDictationStatus()
     await loadDictationPreferences()
     await loadSelfImproveSettings()
@@ -7843,7 +7847,7 @@ private final class ArtificerModel: ObservableObject {
     await loadDesktopPrefs()
     await loadVoiceAudioOutputs()
     await loadVoiceAutomationStatus()
-    await loadMobileStatus()
+    await loadRemoteStatus()
     await loadDictationStatus()
     await loadDictationPreferences()
     await loadSelfImproveSettings()
@@ -8775,20 +8779,20 @@ private final class ArtificerModel: ObservableObject {
     voiceLocalAction2Command = prefs["voice_local_action_2_command"] ?? voiceLocalAction2Command
     voiceLocalAction2Phrases = prefs["voice_local_action_2_phrases"] ?? voiceLocalAction2Phrases
     selectedThemeID = AppTheme.resolved(prefs["theme_id"] ?? selectedThemeID).id
-    if let value = prefs["mobile_bridge"] {
-      mobileBridgeEnabled = desktopLaunchBool(value)
+    if let value = prefs["remote_bridge"] {
+      remoteBridgeEnabled = desktopLaunchBool(value)
     }
-    if let value = prefs["mobile_tor"] {
-      mobileTorEnabled = desktopLaunchBool(value)
+    if let value = prefs["remote_tor"] {
+      remoteTorEnabled = desktopLaunchBool(value)
     }
-    if let value = prefs["mobile_lan"] {
-      mobileLanEnabled = desktopLaunchBool(value)
+    if let value = prefs["remote_lan"] {
+      remoteLanEnabled = desktopLaunchBool(value)
     }
-    if let value = prefs["mobile_allow_execute"] {
-      mobileAllowExecute = desktopLaunchBool(value)
+    if let value = prefs["remote_allow_execute"] {
+      remoteAllowExecute = desktopLaunchBool(value)
     }
-    if let value = prefs["mobile_allow_self_actuation"] {
-      mobileAllowSelfActuation = desktopLaunchBool(value)
+    if let value = prefs["remote_allow_self_actuation"] {
+      remoteAllowSelfActuation = desktopLaunchBool(value)
     }
     organizeMode = canonicalOrganizeMode(prefs["organize_mode"] ?? organizeMode)
     organizeSort = canonicalOrganizeSort(prefs["organize_sort"] ?? organizeSort)
@@ -8822,18 +8826,25 @@ private final class ArtificerModel: ObservableObject {
     if let prefs = decode(DesktopPrefsResponse.self, from: result) {
       applyDesktopPrefs(prefs)
       await loadVoiceAutomationStatus()
-      await loadMobileStatus()
+      await loadRemoteStatus()
     }
   }
 
-  func setMobileConnectionMode(_ mode: String) async {
+  func setRemoteConnectionMode(_ mode: String) async {
     if mode == "tor" {
-      await setDesktopPref("mobile_lan", enabled: false)
-      await setDesktopPref("mobile_tor", enabled: true)
+      await setDesktopPref("remote_lan", enabled: false)
+      await setDesktopPref("remote_tor", enabled: true)
     } else {
-      await setDesktopPref("mobile_tor", enabled: false)
-      await setDesktopPref("mobile_lan", enabled: true)
+      await setDesktopPref("remote_tor", enabled: false)
+      await setDesktopPref("remote_lan", enabled: true)
     }
+  }
+
+  func hostRemote(mode: String) async {
+    await setRemoteConnectionMode(mode)
+    await setDesktopPref("remote_bridge", enabled: true)
+    await loadRemoteStatus()
+    statusMessage = mode == "tor" ? "Remote Bridge hosting over Tor." : "Remote Bridge hosting on your local network."
   }
 
   func syncVoiceAutomationLoop() {
@@ -9784,34 +9795,34 @@ private final class ArtificerModel: ObservableObject {
     workspaceOrderIDs = decodeJSONString([String].self, from: prefs.workspaceOrder, fallback: [])
     conversationOrderIDsByWorkspace = decodeJSONString([String: [String]].self, from: prefs.conversationOrderByWorkspace, fallback: [:])
     pruneSidebarOrdering()
-    mobileBridgeEnabled = prefs.mobileBridge
-    mobileTorEnabled = prefs.mobileTor
-    mobileLanEnabled = prefs.mobileLan
-    mobileAllowExecute = prefs.mobileAllowExecute
-    mobileAllowSelfActuation = prefs.mobileAllowSelfActuation
+    remoteBridgeEnabled = prefs.remoteBridge
+    remoteTorEnabled = prefs.remoteTor
+    remoteLanEnabled = prefs.remoteLan
+    remoteAllowExecute = prefs.remoteAllowExecute
+    remoteAllowSelfActuation = prefs.remoteAllowSelfActuation
     syncVoiceAutomationLoop()
   }
 
-  func loadMobileStatus() async {
-    let result = await runBackend("mobile-status", trackBusy: false)
-    if let status = decode(MobileBridgeStatus.self, from: result) {
-      mobileStatus = status
+  func loadRemoteStatus() async {
+    let result = await runBackend("remote-status", trackBusy: false)
+    if let status = decode(RemoteBridgeStatus.self, from: result) {
+      remoteStatus = status
     }
   }
 
-  func restartMobileBridge() async {
-    let result = await runBackend("mobile-restart")
-    if let status = decode(MobileBridgeStatus.self, from: result) {
-      mobileStatus = status
-      statusMessage = "Mobile bridge restarted."
+  func restartRemoteBridge() async {
+    let result = await runBackend("remote-restart")
+    if let status = decode(RemoteBridgeStatus.self, from: result) {
+      remoteStatus = status
+      statusMessage = "Remote Bridge restarted."
     }
   }
 
-  func installMobileTor() async {
-    let result = await runBackend("mobile-install-tor")
+  func installRemoteTor() async {
+    let result = await runBackend("remote-install-tor")
     if decode(GenericSuccessResponse.self, from: result) != nil {
-      await loadMobileStatus()
-      if mobileStatus?.torInstalled == true {
+      await loadRemoteStatus()
+      if remoteStatus?.torInstalled == true {
         statusMessage = "Tor is installed."
       } else {
         statusMessage = "Tor install did not complete."
@@ -9850,7 +9861,7 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func openHostedArtificer() async {
+  func openArtificerWeb() async {
     let result = await runBackend("open-web")
     if let response = decode(OpenWebResponse.self, from: result) {
       statusMessage = "Opened \(response.url)"
@@ -11924,11 +11935,11 @@ private struct DesktopPrefsResponse: Decodable {
   let organizeShow: String
   let workspaceOrder: String
   let conversationOrderByWorkspace: String
-  let mobileBridge: Bool
-  let mobileTor: Bool
-  let mobileLan: Bool
-  let mobileAllowExecute: Bool
-  let mobileAllowSelfActuation: Bool
+  let remoteBridge: Bool
+  let remoteTor: Bool
+  let remoteLan: Bool
+  let remoteAllowExecute: Bool
+  let remoteAllowSelfActuation: Bool
 
   enum CodingKeys: String, CodingKey {
     case success
@@ -11954,11 +11965,11 @@ private struct DesktopPrefsResponse: Decodable {
     case organizeShow = "organize_show"
     case workspaceOrder = "workspace_order"
     case conversationOrderByWorkspace = "conversation_order_by_workspace"
-    case mobileBridge = "mobile_bridge"
-    case mobileTor = "mobile_tor"
-    case mobileLan = "mobile_lan"
-    case mobileAllowExecute = "mobile_allow_execute"
-    case mobileAllowSelfActuation = "mobile_allow_self_actuation"
+    case remoteBridge = "remote_bridge"
+    case remoteTor = "remote_tor"
+    case remoteLan = "remote_lan"
+    case remoteAllowExecute = "remote_allow_execute"
+    case remoteAllowSelfActuation = "remote_allow_self_actuation"
   }
 
   init(from decoder: Decoder) throws {
@@ -11986,15 +11997,15 @@ private struct DesktopPrefsResponse: Decodable {
     organizeShow = (try? container.decode(String.self, forKey: .organizeShow)) ?? "all"
     workspaceOrder = (try? container.decode(String.self, forKey: .workspaceOrder)) ?? "[]"
     conversationOrderByWorkspace = (try? container.decode(String.self, forKey: .conversationOrderByWorkspace)) ?? "{}"
-    mobileBridge = container.decodeFlexibleBool(forKey: .mobileBridge)
-    mobileTor = container.decodeFlexibleBool(forKey: .mobileTor)
-    mobileLan = container.decodeFlexibleBool(forKey: .mobileLan)
-    mobileAllowExecute = container.decodeFlexibleBool(forKey: .mobileAllowExecute)
-    mobileAllowSelfActuation = container.decodeFlexibleBool(forKey: .mobileAllowSelfActuation)
+    remoteBridge = container.decodeFlexibleBool(forKey: .remoteBridge)
+    remoteTor = container.decodeFlexibleBool(forKey: .remoteTor)
+    remoteLan = container.decodeFlexibleBool(forKey: .remoteLan)
+    remoteAllowExecute = container.decodeFlexibleBool(forKey: .remoteAllowExecute)
+    remoteAllowSelfActuation = container.decodeFlexibleBool(forKey: .remoteAllowSelfActuation)
   }
 }
 
-private struct MobileBridgeStatus: Decodable {
+private struct RemoteBridgeStatus: Decodable {
   let success: Bool
   let enabled: Bool
   let running: Bool
@@ -12084,6 +12095,21 @@ private struct MobileBridgeStatus: Decodable {
       return "Starting..."
     }
     return "Off"
+  }
+
+  func webURLDisplay(for mode: String) -> String {
+    func withToken(_ url: String) -> String {
+      guard !url.isEmpty, !pairingToken.isEmpty else { return url }
+      return "\(url)?token=\(pairingToken)"
+    }
+    if mode == "tor" {
+      let url = torAddressDisplay
+      return url.hasPrefix("http") ? withToken(url) : url
+    }
+    if !lanURL.isEmpty {
+      return withToken(lanURL)
+    }
+    return localURL.isEmpty ? "Not running" : withToken(localURL)
   }
 }
 

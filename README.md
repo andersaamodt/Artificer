@@ -1,8 +1,8 @@
 # Artificer
 
 Artificer is a local-first AI assistant that runs against local models, keeps
-workspaces on disk, and exposes native desktop, hosted desktop, headless, and
-mobile thin-client surfaces from one repository.
+workspaces on disk, and exposes native desktop, Artificer Web, headless, and
+native mobile client surfaces from one repository.
 
 The public runtime contract is simple:
 
@@ -17,7 +17,7 @@ reproducible across platforms.
 ## Supported Platforms
 
 Artificer currently targets the same desktop platform set tracked in Wizardry,
-plus Android and iOS mobile thin clients.
+plus Artificer Web and Android/iOS native mobile clients.
 
 | Platform | Status | Artifact |
 | --- | --- | --- |
@@ -25,8 +25,9 @@ plus Android and iOS mobile thin clients.
 | Debian / Ubuntu | supported via portable Linux bundle | `.tar.gz` |
 | NixOS | supported via portable Linux bundle | `.tar.gz` |
 | Arch | supported via portable Linux bundle | `.tar.gz` |
-| Android | supported as a mobile thin client | APK artifact |
-| iOS | supported as a mobile thin client | simulator app zip artifact |
+| Browser | supported through Artificer Web and Remote Bridge | web client |
+| Android | supported as Artificer Mobile native client | APK artifact |
+| iOS | supported as Artificer Mobile native client | simulator app zip artifact |
 | Windows | no native support planned (WSL only if you know what you are doing) | none |
 
 ## Runtime Requirements
@@ -80,7 +81,7 @@ artificer
 
 The launcher will:
 
-1. prepare the served Artificer site
+1. prepare Artificer Web
 2. start the local Artificer server if needed
 3. print the local URL
 4. open the app in your browser
@@ -122,7 +123,7 @@ Implemented natively:
 - dictation controls backed by Artificer's local dictation backend, with native
   install/check/cancel controls and live waveform telemetry while recording
 - Codex Desktop work-check setting for Artificer self-improvement runs, backed
-  by the same `codex_work_check_enabled` option as hosted Artificer
+  by the same `codex_work_check_enabled` option as Artificer Web
 - run policy controls for mode, compute budget, command execution, permission,
   programmer review, reflexive knowledge, and self-actuation
 - Automations sidebar panel with add/list/run controls plus Preferences controls
@@ -133,9 +134,11 @@ Implemented natively:
   voice dictation into the frontmost app, current-notification reading aloud,
   and separate opt-ins for voice-to-Artificer prompts and voice-triggered
   Artificer actions
-- Artificer Mobile as a native Android/iOS thin client, paired to this computer
-  through the desktop Mobile bridge over localhost, explicit LAN exposure, or
-  an optional Tor hidden service
+- Artificer Web as a browser client for a local or remote Artificer runtime,
+  served by the Remote Bridge over localhost, explicit LAN exposure, or an
+  optional Tor hidden service
+- Artificer Mobile as a native Android/iOS thick client paired to the same
+  Remote Bridge contract
 - native Preferences for selecting the Artificer core root
 - macOS and Linux generated source targets through the Forge native desktop IR
   pipeline
@@ -159,9 +162,9 @@ TestFlight, or an approved alternative marketplace.
 
 Deferred on purpose:
 
-- rich attachment previews and download/open affordances remain hosted for now;
-  native upload and queued-run attachment handling are implemented
-- the detailed self-improvement/assay dashboards stay in hosted Artificer; the
+- rich attachment previews and download/open affordances remain in Artificer
+  Web for now; native upload and queued-run attachment handling are implemented
+- the detailed self-improvement/assay dashboards stay in Artificer Web; the
   native app exposes the underlying run/session controls without cloning every
   diagnostic visualization
 
@@ -184,7 +187,7 @@ Voice control expansion ideas for later:
 - [tools/release](tools/release): installers, packagers, publish audit helpers
 - [scripts/artificer-backend.sh](scripts/artificer-backend.sh): internal
   launcher/runtime helper
-- [artificer-mobile](artificer-mobile): Android and iOS mobile thin-client
+- [artificer-mobile](artificer-mobile): Android and iOS mobile thick-client
   source and generated projects
 
 ## Release Artifacts
@@ -198,10 +201,10 @@ The GitHub Actions builds create:
 - `artificer-mobile-ios`
 
 The Linux bundles are portable artifacts for Debian, Ubuntu, NixOS, and Arch on
-their corresponding CPU architecture. The mobile artifacts are CI-built
-thin-client packages for testing against an Artificer desktop bridge. Tagged
-release builds also attach the mobile artifacts to the GitHub Release so direct
-Android builds can discover them for updates.
+their corresponding CPU architecture. The mobile artifacts are CI-built native
+client packages for testing against an Artificer Remote Bridge. Tagged release
+builds also attach the mobile artifacts to the GitHub Release so direct Android
+builds can discover them for updates.
 
 ## Documentation
 

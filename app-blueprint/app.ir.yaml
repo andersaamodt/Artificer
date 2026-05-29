@@ -39,8 +39,8 @@
         "label": "Run Next"
       },
       {
-        "id": "open_hosted_artificer",
-        "label": "Open Hosted Artificer"
+        "id": "open_artificer_web",
+        "label": "Open Artificer Web"
       },
       {
         "id": "automation_daemon_enable",
@@ -133,10 +133,10 @@
                 "action": "attach_file"
               },
               {
-                "id": "menuitem.openHosted",
+                "id": "menuitem.openWeb",
                 "type": "MenuItem",
-                "title": "Open Hosted Artificer",
-                "action": "open_hosted_artificer"
+                "title": "Open Artificer Web",
+                "action": "open_artificer_web"
               }
             ]
           },

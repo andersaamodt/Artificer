@@ -505,7 +505,7 @@ public final class MainActivity extends Activity {
         conn.setRequestMethod(method);
         conn.setConnectTimeout(8000);
         conn.setReadTimeout(20000);
-        conn.setRequestProperty("X-Artificer-Mobile-Token", token);
+        conn.setRequestProperty("X-Artificer-Remote-Token", token);
         if (body != null) {
             byte[] bytes = body.toString().getBytes("UTF-8");
             conn.setDoOutput(true);
@@ -707,11 +707,11 @@ public final class MainActivity extends Activity {
 
     private void showConnect() {
         base("Artificer Mobile");
-        TextView hint = text("Pair this phone with the Mobile tab in Artificer Preferences.", 16, Typeface.NORMAL);
+        TextView hint = text("Pair this phone with the Remote tab in Artificer Preferences.", 16, Typeface.NORMAL);
         hint.setTextColor(Color.rgb(83, 78, 71));
         hint.setPadding(0, dp(16), 0, dp(10));
         root.addView(hint);
-        TextView steps = text("1. Enable Mobile bridge\n2. Choose IP or Tor in Artificer Preferences\n3. Copy the matching URL and pairing token", 15, Typeface.NORMAL);
+        TextView steps = text("1. Enable Remote Bridge\n2. Choose IP or Tor in Artificer Preferences\n3. Copy the matching URL and pairing token", 15, Typeface.NORMAL);
         steps.setTextColor(Color.rgb(83, 78, 71));
         steps.setPadding(dp(14), dp(12), dp(14), dp(12));
         steps.setBackground(rounded(Color.rgb(239, 235, 226), line, dp(10)));
@@ -1553,7 +1553,7 @@ final class BridgeModel: ObservableObject {
         guard let url = URL(string: base + path) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.setValue(token, forHTTPHeaderField: "X-Artificer-Mobile-Token")
+        request.setValue(token, forHTTPHeaderField: "X-Artificer-Remote-Token")
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1649,7 +1649,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Artificer")
                     .font(.title2.bold())
-                Text(model.lastUpdated.isEmpty ? "Mobile bridge" : "Updated \(model.lastUpdated)")
+                Text(model.lastUpdated.isEmpty ? "Remote Bridge" : "Updated \(model.lastUpdated)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1674,7 +1674,7 @@ struct ContentView: View {
     private var bridgeSection: some View {
         Section("Bridge") {
             if model.projects.isEmpty {
-                Text("Pair this phone with the Mobile tab in Artificer Preferences.")
+                Text("Pair this phone with the Remote tab in Artificer Preferences.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -1958,7 +1958,7 @@ Generated from \`app-blueprint/mobile.ir.yaml\`.
 
 - Android output is a plain Gradle Android project with no app-store SDK dependency.
 - iOS output is a SwiftUI project generated through XcodeGen.
-- The app is a thin client for the Artificer Mobile bridge exposed by desktop Preferences.
+- The app is a native thick client for the Artificer Remote Bridge exposed by desktop Preferences.
 - Android direct builds check GitHub Releases, auto-download newer APK assets, and expose an Update pill that launches Android's package installer.
 - iOS builds can detect GitHub mobile releases and open the release page; installing a replacement app still uses Apple-supported update channels.
 README

@@ -3,7 +3,7 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 mobile="$root/artificer-mobile"
-bridge="$root/scripts/artificer-mobile-bridge.sh"
+bridge="$root/scripts/artificer-remote-bridge.sh"
 backend="$root/scripts/artificer-native-backend.sh"
 template="$root/templates/macos/App.swift.template"
 renderer="$mobile/scripts/render-native-mobile.sh"
@@ -15,47 +15,47 @@ trap cleanup EXIT HUP INT TERM
 
 sh "$mobile/scripts/validate-native-mobile-ir.sh" "$mobile/app-blueprint/mobile.ir.yaml" "$mobile/schemas/native-mobile-ir-v1.json" >/dev/null
 
-grep -q 'MobilePreferencesTab(model: model)' "$template" || {
-  printf '%s\n' "desktop Preferences should include a Mobile tab" >&2
+grep -q 'RemotePreferencesTab(model: model)' "$template" || {
+  printf '%s\n' "desktop Preferences should include a Remote tab" >&2
   exit 1
 }
 
-grep -q 'mobile-status' "$backend" || {
-  printf '%s\n' "native backend should expose mobile bridge status" >&2
+grep -q 'remote-status' "$backend" || {
+  printf '%s\n' "native backend should expose Remote Bridge status" >&2
   exit 1
 }
 
 grep -q '127.0.0.1' "$bridge" || {
-  printf '%s\n' "mobile bridge should default to localhost-only access" >&2
+  printf '%s\n' "Remote Bridge should default to localhost-only access" >&2
   exit 1
 }
 
-grep -q 'X-Artificer-Mobile-Token' "$bridge" || {
-  printf '%s\n' "mobile bridge should require pairing-token auth" >&2
+grep -q 'X-Artificer-Remote-Token' "$bridge" || {
+  printf '%s\n' "Remote Bridge should require pairing-token auth" >&2
   exit 1
 }
 
 grep -q 'allow_execute' "$bridge" || {
-  printf '%s\n' "mobile bridge should gate execution permission" >&2
+  printf '%s\n' "Remote Bridge should gate execution permission" >&2
   exit 1
 }
 
 grep -q 'path_exists' "$bridge" || {
-  printf '%s\n' "mobile bridge should filter stale workspaces before mobile list rendering" >&2
+  printf '%s\n' "Remote Bridge should filter stale workspaces before mobile list rendering" >&2
   exit 1
 }
 
 XDG_CONFIG_HOME="$tmp_dir/config" XDG_STATE_HOME="$tmp_dir/state" sh "$bridge" set port 18765 >/dev/null
 XDG_CONFIG_HOME="$tmp_dir/config" XDG_STATE_HOME="$tmp_dir/state" sh "$bridge" set bind_host 127.0.0.1 >/dev/null
 XDG_CONFIG_HOME="$tmp_dir/config" XDG_STATE_HOME="$tmp_dir/state" sh "$bridge" status | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p["port"] == "18765", p; assert p["bind_host"] == "127.0.0.1", p' || {
-  printf '%s\n' "mobile bridge settings should round-trip through temp config" >&2
+  printf '%s\n' "Remote Bridge settings should round-trip through temp config" >&2
   exit 1
 }
 
-mkdir -p "$tmp_dir/state/artificer-native/mobile-bridge"
-printf '%s\n' 999999 >"$tmp_dir/state/artificer-native/mobile-bridge/mobile-bridge.pid"
+mkdir -p "$tmp_dir/state/artificer-native/remote-bridge"
+printf '%s\n' 999999 >"$tmp_dir/state/artificer-native/remote-bridge/remote-bridge.pid"
 XDG_CONFIG_HOME="$tmp_dir/config" XDG_STATE_HOME="$tmp_dir/state" sh "$bridge" status | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p["running"] is False, p; assert p["pid"] == "", p' || {
-  printf '%s\n' "mobile bridge status should not report stale pid files as active" >&2
+  printf '%s\n' "Remote Bridge status should not report stale pid files as active" >&2
   exit 1
 }
 
@@ -72,17 +72,17 @@ SH
 chmod +x "$fake_bin/tor"
 
 PATH="$fake_bin:/usr/bin:/bin" XDG_CONFIG_HOME="$tmp_dir/config-path" XDG_STATE_HOME="$tmp_dir/state-path" sh "$bridge" status | python3 -c 'import json,sys; p=json.load(sys.stdin); assert p["tor_installed"] is True, p; assert p["tor_path"].endswith("/tor"), p' || {
-  printf '%s\n' "mobile bridge should expose Tor install detection in status" >&2
+  printf '%s\n' "Remote Bridge should expose Tor install detection in status" >&2
   exit 1
 }
 
 grep -q '/opt/homebrew/bin:/opt/homebrew/sbin:/opt/pkg/bin:/opt/pkg/sbin:/usr/local/bin:/usr/local/sbin' "$bridge" || {
-  printf '%s\n' "mobile bridge should bootstrap package-manager paths before probing Tor" >&2
+  printf '%s\n' "Remote Bridge should bootstrap package-manager paths before probing Tor" >&2
   exit 1
 }
 
 grep -q 'start_new_session=True' "$bridge" || {
-  printf '%s\n' "mobile bridge should detach child processes from the launching shell" >&2
+  printf '%s\n' "Remote Bridge should detach child processes from the launching shell" >&2
   exit 1
 }
 
@@ -91,7 +91,7 @@ grep -q 'spawn_detached "$state_dir/tor-launch.log" "$tor_cmd" -f "$torrc_file"'
   exit 1
 }
 
-grep -q 'Button(mobile.torInstalled ? "Installed" : "Install Tor")' "$template" || {
+grep -q 'Button(remote.torInstalled ? "Installed" : "Install Tor")' "$template" || {
   printf '%s\n' "Native Settings should render Tor install state from backend status" >&2
   exit 1
 }
@@ -101,18 +101,38 @@ grep -q 'Picker("Connection"' "$template" || {
   exit 1
 }
 
-grep -q 'setMobileConnectionMode' "$template" || {
+grep -q 'setRemoteConnectionMode' "$template" || {
   printf '%s\n' "Native Settings should apply IP/Tor mode changes to bridge settings" >&2
   exit 1
 }
 
-grep -q 'mobile.torStatusLabel' "$template" || {
+grep -q 'remote.torStatusLabel' "$template" || {
   printf '%s\n' "Native Settings should show Tor readiness beside the hidden-service toggle" >&2
   exit 1
 }
 
 grep -q 'parsed.path == "/tree"' "$bridge" || {
-  printf '%s\n' "mobile bridge should expose a full folder/chat tree endpoint" >&2
+  printf '%s\n' "Remote Bridge should expose a full folder/chat tree endpoint" >&2
+  exit 1
+}
+
+grep -q 'ArtificerRemoteBridge' "$bridge" || {
+  printf '%s\n' "Remote Bridge should use Remote Bridge identity" >&2
+  exit 1
+}
+
+grep -q 'ARTIFICER_REMOTE_WEB_ROOT' "$bridge" || {
+  printf '%s\n' "Remote Bridge should serve Artificer Web from the same endpoint" >&2
+  exit 1
+}
+
+grep -q 'parsed.path == "/cgi/artificer-api"' "$bridge" || {
+  printf '%s\n' "Remote Bridge should proxy Artificer Web API requests" >&2
+  exit 1
+}
+
+grep -q 'artificerRemoteToken' "$root/hosted-web/static/artificer-app-modules/01b-runtime-state-and-automation.js" || {
+  printf '%s\n' "Artificer Web should attach the Remote Bridge pairing token to API requests" >&2
   exit 1
 }
 

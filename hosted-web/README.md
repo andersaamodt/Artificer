@@ -1,10 +1,10 @@
-# Defunct Non-Native Artificer Reference
+# Artificer Web
 
-This directory contains the old hosted/non-native Artificer surface. It is defunct and kept only as reference material for historical behavior and implementation details.
+This directory contains Artificer Web, the browser client for a remote Artificer runtime.
 
-Do not implement new Artificer product work here unless the task explicitly names the defunct hosted/non-native version. Current Artificer UI work belongs in the native app surfaces, especially `generated/macos/` for macOS.
+Artificer Web is a peer remote client alongside Artificer Mobile. It can be served by Artificer Native's Remote Bridge for local/LAN/Tor access, or deployed separately and pointed at a Remote Bridge endpoint when the browser UI should live away from the LLM/runtime machine.
 
-## Reference Layout
+## Layout
 
 - `pages/`: page source
 - `static/`: frontend assets
@@ -15,4 +15,4 @@ Do not implement new Artificer product work here unless the task explicitly name
 - `scripts/`: probes, family gates, wrappers, release gates, and the headless runtime client
 - `tests/fixtures/`: assay and regression inputs
 
-This directory is developer-facing. End users should install and run Artificer through the top-level public entrypoints instead.
+Native desktop work still lives in the generated native surfaces. Browser-client work belongs here when it improves Artificer Web or the Remote Bridge contract it consumes.

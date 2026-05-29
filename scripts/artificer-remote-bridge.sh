@@ -3,7 +3,7 @@
 case "${1-}" in
 --help|--usage|-h)
   cat <<'USAGE'
-Usage: artificer-mobile-bridge.sh ACTION [ARGS...]
+Usage: artificer-remote-bridge.sh ACTION [ARGS...]
 
 Actions:
   status
@@ -37,10 +37,10 @@ home=${HOME:?}
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 backend_script=${ARTIFICER_NATIVE_BACKEND:-"$script_dir/artificer-native-backend.sh"}
 config_dir="${XDG_CONFIG_HOME:-"$home/.config"}/artificer"
-state_dir="${XDG_STATE_HOME:-"$home/.local/state"}/artificer-native/mobile-bridge"
-prefs_file="$config_dir/mobile-bridge.env"
-pid_file="$state_dir/mobile-bridge.pid"
-server_script="$state_dir/mobile-bridge-server.py"
+state_dir="${XDG_STATE_HOME:-"$home/.local/state"}/artificer-native/remote-bridge"
+prefs_file="$config_dir/remote-bridge.env"
+pid_file="$state_dir/remote-bridge.pid"
+server_script="$state_dir/remote-bridge-server.py"
 tor_pid_file="$state_dir/tor.pid"
 torrc_file="$state_dir/torrc"
 token_file="$state_dir/pairing-token"
@@ -51,7 +51,7 @@ reject_line_breaks() {
   rlb_value=${1-}
   rlb_label=${2-value}
   case "$rlb_value" in
-    *"$nl"*) printf '%s\n' "artificer-mobile-bridge: $rlb_label must not contain line breaks" >&2; exit 2 ;;
+    *"$nl"*) printf '%s\n' "artificer-remote-bridge: $rlb_label must not contain line breaks" >&2; exit 2 ;;
   esac
 }
 
@@ -76,18 +76,18 @@ write_pref() {
   reject_line_breaks "$value" "setting value"
   case "$key" in
     bind_host)
-      case "$value" in 127.0.0.1|0.0.0.0) ;; *) printf '%s\n' "artificer-mobile-bridge: bind_host must be 127.0.0.1 or 0.0.0.0" >&2; exit 2 ;; esac
+      case "$value" in 127.0.0.1|0.0.0.0) ;; *) printf '%s\n' "artificer-remote-bridge: bind_host must be 127.0.0.1 or 0.0.0.0" >&2; exit 2 ;; esac
       ;;
     port)
-      case "$value" in *[!0-9]*|"") printf '%s\n' "artificer-mobile-bridge: port must be numeric" >&2; exit 2 ;; esac
+      case "$value" in *[!0-9]*|"") printf '%s\n' "artificer-remote-bridge: port must be numeric" >&2; exit 2 ;; esac
       ;;
     tor_enabled|allow_execute|allow_self_actuation)
-      case "$value" in 0|1|true|false|yes|no|on|off) value=$(bool_value "$value") ;; *) printf '%s\n' "artificer-mobile-bridge: $key must be boolean" >&2; exit 2 ;; esac
+      case "$value" in 0|1|true|false|yes|no|on|off) value=$(bool_value "$value") ;; *) printf '%s\n' "artificer-remote-bridge: $key must be boolean" >&2; exit 2 ;; esac
       ;;
-    *) printf '%s\n' "artificer-mobile-bridge: unsupported setting key" >&2; exit 2 ;;
+    *) printf '%s\n' "artificer-remote-bridge: unsupported setting key" >&2; exit 2 ;;
   esac
   mkdir -p "$config_dir"
-  tmp_file=$(mktemp "${TMPDIR:-/tmp}/artificer-mobile-bridge-prefs.XXXXXX")
+  tmp_file=$(mktemp "${TMPDIR:-/tmp}/artificer-remote-bridge-prefs.XXXXXX")
   if [ -f "$prefs_file" ]; then
     awk -F= -v wanted="$key" '$1 != wanted' "$prefs_file" >"$tmp_file"
   fi
@@ -193,16 +193,19 @@ write_server() {
   mkdir -p "$state_dir"
   cat >"$server_script" <<'PY'
 import json
+import mimetypes
 import os
 import subprocess
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-backend = os.environ["ARTIFICER_MOBILE_BACKEND"]
-token = os.environ["ARTIFICER_MOBILE_TOKEN"]
-allow_execute = os.environ.get("ARTIFICER_MOBILE_ALLOW_EXECUTE") == "1"
-allow_self = os.environ.get("ARTIFICER_MOBILE_ALLOW_SELF_ACTUATION") == "1"
+backend = os.environ["ARTIFICER_REMOTE_BACKEND"]
+web_root = os.environ["ARTIFICER_REMOTE_WEB_ROOT"]
+cgi_script = os.path.join(web_root, "cgi", "artificer-api")
+token = os.environ["ARTIFICER_REMOTE_TOKEN"]
+allow_execute = os.environ.get("ARTIFICER_REMOTE_ALLOW_EXECUTE") == "1"
+allow_self = os.environ.get("ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION") == "1"
 
 def run_backend(args):
     proc = subprocess.run([backend] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
@@ -219,13 +222,13 @@ def existing_projects(payload):
     ]
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ArtificerMobileBridge/0.1"
+    server_version = "ArtificerRemoteBridge/0.1"
 
     def log_message(self, fmt, *args):
         return
 
     def authed(self):
-        return self.headers.get("X-Artificer-Mobile-Token", "") == token
+        return self.headers.get("X-Artificer-Remote-Token", "") == token
 
     def write_json(self, code, payload):
         body = json.dumps(payload).encode("utf-8") if not isinstance(payload, bytes) else payload
@@ -234,6 +237,80 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def write_bytes(self, code, body, content_type):
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def static_file_path(self, parsed):
+        path = urllib.parse.unquote(parsed.path)
+        if path in ("", "/"):
+            path = "/pages/index.html"
+        if path.endswith("/"):
+            path += "index.html"
+        normalized = os.path.normpath(path.lstrip("/"))
+        if normalized.startswith("..") or os.path.isabs(normalized):
+            return ""
+        candidate = os.path.realpath(os.path.join(web_root, normalized))
+        root = os.path.realpath(web_root)
+        if candidate != root and not candidate.startswith(root + os.sep):
+            return ""
+        return candidate
+
+    def inject_remote_token_bootstrap(self, body):
+        marker = b"</head>"
+        if marker not in body:
+            return body
+        snippet = b"""<script>
+(function () {
+  try {
+    var params = new URLSearchParams(window.location.search || "");
+    var token = params.get("token") || params.get("artificer_remote_token") || "";
+    if (token) {
+      window.localStorage.setItem("artificerRemoteToken", token);
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    }
+    window.ARTIFICER_REMOTE_TOKEN = window.localStorage.getItem("artificerRemoteToken") || "";
+  } catch (_err) {
+    window.ARTIFICER_REMOTE_TOKEN = "";
+  }
+})();
+</script>
+"""
+        return body.replace(marker, snippet + marker, 1)
+
+    def serve_static(self, parsed):
+        path = self.static_file_path(parsed)
+        if not path or not os.path.isfile(path):
+            self.write_json(404, {"success": False, "error": "not found"})
+            return
+        with open(path, "rb") as handle:
+            body = handle.read()
+        content_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        if path.endswith(".html"):
+            body = self.inject_remote_token_bootstrap(body)
+            content_type = "text/html; charset=utf-8"
+        self.write_bytes(200, body, content_type)
+
+    def run_cgi(self, method, parsed, body):
+        env = os.environ.copy()
+        env.update({
+            "REQUEST_METHOD": method,
+            "QUERY_STRING": parsed.query if method == "GET" else "",
+            "CONTENT_TYPE": self.headers.get("Content-Type", "") if method == "POST" else "",
+            "CONTENT_LENGTH": str(len(body)) if method == "POST" else "0",
+        })
+        proc = subprocess.run([cgi_script], input=body, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, check=False)
+        output = proc.stdout.replace(b"\r\n", b"\n")
+        if b"\n\n" in output:
+            output = output.split(b"\n\n", 1)[1]
+        if proc.returncode != 0:
+            self.write_json(500, {"success": False, "error": output.decode("utf-8", "replace").strip()})
+            return
+        self.write_bytes(200, output.strip() or b"{}", "application/json; charset=utf-8")
 
     def backend_json(self, args):
         return json.loads(run_backend(args))
@@ -245,12 +322,20 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.path == "/status":
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/status":
             self.write_json(200, {"success": True, "bridge": "ready"})
+            return
+        if parsed.path == "/cgi/artificer-api":
+            if not self.require_auth():
+                return
+            self.run_cgi("GET", parsed, b"")
+            return
+        if parsed.path.startswith("/pages/") or parsed.path.startswith("/static/") or parsed.path in ("", "/"):
+            self.serve_static(parsed)
             return
         if not self.require_auth():
             return
-        parsed = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(parsed.query)
         try:
             if parsed.path == "/health":
@@ -284,12 +369,17 @@ class Handler(BaseHTTPRequestHandler):
             self.write_json(500, {"success": False, "error": str(exc)})
 
     def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
         if not self.require_auth():
             return
         length = int(self.headers.get("Content-Length", "0") or "0")
+        body = self.rfile.read(length)
+        if parsed.path == "/cgi/artificer-api":
+            self.run_cgi("POST", parsed, body)
+            return
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-            if self.path != "/message":
+            payload = json.loads(body.decode("utf-8") or "{}")
+            if parsed.path != "/message":
                 self.write_json(404, {"success": False, "error": "unknown endpoint"})
                 return
             prompt = str(payload.get("prompt", "")).strip()
@@ -325,8 +415,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             self.write_json(500, {"success": False, "error": str(exc)})
 
-host = os.environ.get("ARTIFICER_MOBILE_HOST", "127.0.0.1")
-port = int(os.environ.get("ARTIFICER_MOBILE_PORT", "8765"))
+host = os.environ.get("ARTIFICER_REMOTE_HOST", "127.0.0.1")
+port = int(os.environ.get("ARTIFICER_REMOTE_PORT", "8765"))
 ThreadingHTTPServer((host, port), Handler).serve_forever()
 PY
   chmod 700 "$server_script"
@@ -373,14 +463,15 @@ start_bridge() {
   allow_execute=$(pref_or_default allow_execute 0)
   allow_self_actuation=$(pref_or_default allow_self_actuation 0)
   (
-    ARTIFICER_MOBILE_BACKEND="$backend_script"
-    ARTIFICER_MOBILE_TOKEN="$(cat "$token_file")"
-    ARTIFICER_MOBILE_HOST="$bind_host"
-    ARTIFICER_MOBILE_PORT="$port"
-    ARTIFICER_MOBILE_ALLOW_EXECUTE="$allow_execute"
-    ARTIFICER_MOBILE_ALLOW_SELF_ACTUATION="$allow_self_actuation"
-    export ARTIFICER_MOBILE_BACKEND ARTIFICER_MOBILE_TOKEN ARTIFICER_MOBILE_HOST ARTIFICER_MOBILE_PORT ARTIFICER_MOBILE_ALLOW_EXECUTE ARTIFICER_MOBILE_ALLOW_SELF_ACTUATION
-    spawn_detached "$state_dir/mobile-bridge.log" python3 "$server_script"
+    ARTIFICER_REMOTE_BACKEND="$backend_script"
+    ARTIFICER_REMOTE_WEB_ROOT="$(CDPATH= cd -- "$script_dir/../hosted-web" && pwd -P)"
+    ARTIFICER_REMOTE_TOKEN="$(cat "$token_file")"
+    ARTIFICER_REMOTE_HOST="$bind_host"
+    ARTIFICER_REMOTE_PORT="$port"
+    ARTIFICER_REMOTE_ALLOW_EXECUTE="$allow_execute"
+    ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION="$allow_self_actuation"
+    export ARTIFICER_REMOTE_BACKEND ARTIFICER_REMOTE_WEB_ROOT ARTIFICER_REMOTE_TOKEN ARTIFICER_REMOTE_HOST ARTIFICER_REMOTE_PORT ARTIFICER_REMOTE_ALLOW_EXECUTE ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION
+    spawn_detached "$state_dir/remote-bridge.log" python3 "$server_script"
   ) >"$pid_file"
   start_tor_if_needed
 }
@@ -493,7 +584,7 @@ case "$action" in
   set)
     key=${1-}
     value=${2-}
-    [ -n "$key" ] || { printf '%s\n' "artificer-mobile-bridge: set requires KEY" >&2; exit 2; }
+    [ -n "$key" ] || { printf '%s\n' "artificer-remote-bridge: set requires KEY" >&2; exit 2; }
     write_pref "$key" "$value"
     status_json
     ;;
@@ -501,7 +592,7 @@ case "$action" in
     install_tor
     ;;
   *)
-    printf '%s\n' "artificer-mobile-bridge: unknown action: $action" >&2
+    printf '%s\n' "artificer-remote-bridge: unknown action: $action" >&2
     exit 2
     ;;
 esac
