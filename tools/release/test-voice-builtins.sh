@@ -212,6 +212,26 @@ if grep -q '^open ' "$log_file"; then
 fi
 
 : > "$log_file"
+run_voice "switch to choose application" | grep -q '"status":"listening"' || {
+  printf '%s\n' "unknown switch-to app phrase should stay unmatched instead of falling back to macOS app selection" >&2
+  exit 1
+}
+if grep -q '^open \|^osascript ' "$log_file"; then
+  printf '%s\n' "unknown switch-to app phrase should not run open -a or AppleScript" >&2
+  exit 1
+fi
+
+: > "$log_file"
+run_voice "open nowhere" | grep -q '"status":"listening"' || {
+  printf '%s\n' "unknown open app phrase should stay unmatched instead of falling back to macOS app selection" >&2
+  exit 1
+}
+if grep -q '^open \|^osascript ' "$log_file"; then
+  printf '%s\n' "unknown open app phrase should not run open -a or AppleScript" >&2
+  exit 1
+fi
+
+: > "$log_file"
 run_voice "to unleash it in our hearts i think" | grep -q '"status":"listening"' || {
   printf '%s\n' "ambient video speech starting with to should not trigger an app switch" >&2
   exit 1

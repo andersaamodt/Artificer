@@ -71,17 +71,13 @@ run_open_app() {
 
 activate_app() {
   app_name=$1
-  app_name=$(resolve_app_name "$app_name")
+  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 resolve_app_name "$app_name") || return 2
   if run_open_app "$app_name"; then
     message "Switched to $app_name."
     return 0
   fi
-  osascript - "$app_name" <<'OSA' >/dev/null
-on run argv
-  tell application (item 1 of argv) to activate
-end run
-OSA
-  message "Switched to $app_name."
+  message "Could not open $app_name."
+  return 1
 }
 
 resolve_app_name() {
@@ -202,7 +198,7 @@ activate_known_app() {
 
 quit_app() {
   app_name=$1
-  app_name=$(resolve_app_name "$app_name")
+  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 resolve_app_name "$app_name") || return 2
   osascript - "$app_name" <<'OSA' >/dev/null
 on run argv
   tell application (item 1 of argv) to quit
@@ -213,7 +209,7 @@ OSA
 
 hide_app() {
   app_name=$1
-  app_name=$(resolve_app_name "$app_name")
+  app_name=$(ARTIFICER_VOICE_APP_MATCH_REQUIRED=1 resolve_app_name "$app_name") || return 2
   osascript - "$app_name" <<'OSA' >/dev/null
 on run argv
   tell application "System Events"
