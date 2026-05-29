@@ -3638,6 +3638,9 @@ private struct ComposerControlRow: View {
       if model.isDictating {
         DictationWaveView(levels: model.dictationLevels, elapsed: model.dictationElapsedText)
           .transition(.opacity.combined(with: .move(edge: .trailing)))
+      } else if !model.dictationComposerMessage.isEmpty {
+        DictationStatusPill(message: model.dictationComposerMessage, isError: model.dictationComposerIsError)
+          .transition(.opacity.combined(with: .move(edge: .trailing)))
       }
 
       FloatingIconButton(
@@ -3664,6 +3667,7 @@ private struct ComposerControlRow: View {
     .padding(.vertical, 6)
     .background(Color(nsColor: .textBackgroundColor))
     .animation(.easeInOut(duration: 0.16), value: model.isDictating)
+    .animation(.easeInOut(duration: 0.16), value: model.dictationComposerMessage)
   }
 }
 
@@ -4700,6 +4704,29 @@ private struct DictationWaveView: View {
     .background(Color.red.opacity(0.08))
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .help("Recording dictation")
+  }
+}
+
+private struct DictationStatusPill: View {
+  let message: String
+  let isError: Bool
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: isError ? "exclamationmark.triangle.fill" : "waveform")
+        .font(.caption)
+      Text(message)
+        .font(.caption)
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+    .foregroundStyle(isError ? Color.red : Color.secondary)
+    .padding(.horizontal, 8)
+    .padding(.vertical, 4)
+    .frame(maxWidth: 260, alignment: .leading)
+    .background((isError ? Color.red : Color.accentColor).opacity(0.08))
+    .clipShape(RoundedRectangle(cornerRadius: 8))
+    .help(message)
   }
 }
 
@@ -6438,6 +6465,8 @@ private final class ArtificerModel: ObservableObject {
   @Published var dictationLevels: [Double] = []
   @Published var dictationStartedAt: Date?
   @Published var isDictationTranscribing = false
+  @Published var dictationComposerMessage = ""
+  @Published var dictationComposerIsError = false
   @Published var dictationInstallJobID = ""
   @Published var dictationInstallMessage = ""
   @Published var isDictationInstalling = false
@@ -10282,6 +10311,7 @@ private final class ArtificerModel: ObservableObject {
 
   func toggleDictation() async {
     if isDictationTranscribing {
+      setDictationComposerMessage("Finishing dictation...", isError: false)
       return
     }
     if isDictating {
@@ -10293,17 +10323,20 @@ private final class ArtificerModel: ObservableObject {
 
   func startDictation() async {
     guard !isDictating else { return }
+    setDictationComposerMessage("Starting dictation...", isError: false)
     appendVoiceAutomationLog("chat dictation start requested")
     await loadDictationStatus()
     if let dictationStatus, !dictationStatus.installed {
       lastError = "Artificer's local voice-recognition system is not installed."
       statusMessage = "Dictation unavailable."
+      setDictationComposerMessage("Dictation is not installed.", isError: true)
       return
     }
 
     guard await requestMicrophoneAccessForVoiceAutomations() else {
       lastError = "Microphone access is required for dictation."
       statusMessage = "Dictation needs microphone access."
+      setDictationComposerMessage("Microphone access is required.", isError: true)
       return
     }
 
@@ -10320,6 +10353,7 @@ private final class ArtificerModel: ObservableObject {
     } catch {
       lastError = "Could not create dictation capture directory: \(error.localizedDescription)"
       statusMessage = "Dictation could not start."
+      setDictationComposerMessage("Dictation could not start.", isError: true)
       resumeVoiceAutomationLoopAfterDictation()
       return
     }
@@ -10340,6 +10374,7 @@ private final class ArtificerModel: ObservableObject {
       dictationStartedAt = Date()
       dictationLevels = []
       statusMessage = "Dictation recording."
+      setDictationComposerMessage("", isError: false)
       dictationMeterTask?.cancel()
       dictationMeterTask = Task { @MainActor in
         await pollNativeDictationLevels(sessionID: sessionID, captureSession: captureSession)
@@ -10348,6 +10383,8 @@ private final class ArtificerModel: ObservableObject {
       lastError = "Dictation recording failed: \(error.localizedDescription)"
       statusMessage = "Dictation could not start."
       appendVoiceAutomationLog("chat dictation capture failed: \(error.localizedDescription)")
+      setDictationComposerMessage(userFacingDictationCaptureError(error), isError: true)
+      NSSound.beep()
       try? FileManager.default.removeItem(at: audioURL)
       resumeVoiceAutomationLoopAfterDictation()
     }
@@ -10372,6 +10409,7 @@ private final class ArtificerModel: ObservableObject {
     }
     isDictationTranscribing = true
     statusMessage = "Transcribing dictation."
+    setDictationComposerMessage("Transcribing dictation...", isError: false)
     resumeVoiceAutomationLoopAfterDictation()
     Task { @MainActor in
       await finishDictationTranscription(audioURL: audioURL, sessionID: sessionID)
@@ -10411,6 +10449,7 @@ private final class ArtificerModel: ObservableObject {
     guard size > 44 else {
       lastError = "No audio was captured."
       statusMessage = "Dictation captured no audio."
+      setDictationComposerMessage("No audio was captured.", isError: true)
       return
     }
 
@@ -10428,15 +10467,18 @@ private final class ArtificerModel: ObservableObject {
        !apiError.error.isEmpty {
       lastError = apiError.error
       statusMessage = apiError.error
+      setDictationComposerMessage(apiError.error, isError: true)
       return
     }
     if !result.stderr.isEmpty {
       lastError = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
       statusMessage = lastError
+      setDictationComposerMessage(lastError, isError: true)
       return
     }
     lastError = "Dictation transcription failed."
     statusMessage = lastError
+    setDictationComposerMessage(lastError, isError: true)
   }
 
   private func appendDictatedText(_ text: String) {
@@ -10444,6 +10486,7 @@ private final class ArtificerModel: ObservableObject {
     guard !dictated.isEmpty else {
       lastError = "No speech detected."
       statusMessage = "No speech detected."
+      setDictationComposerMessage("No speech detected.", isError: true)
       return
     }
     if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -10452,6 +10495,24 @@ private final class ArtificerModel: ObservableObject {
       prompt += "\n" + dictated
     }
     statusMessage = "Dictation captured."
+    setDictationComposerMessage("Dictation captured.", isError: false)
+  }
+
+  private func setDictationComposerMessage(_ message: String, isError: Bool) {
+    dictationComposerMessage = message
+    dictationComposerIsError = isError
+  }
+
+  private func userFacingDictationCaptureError(_ error: Error) -> String {
+    let description = error.localizedDescription
+    let nsError = error as NSError
+    if nsError.domain.contains("avfaudio") && nsError.code == 2_003_329_396 {
+      return "Microphone input is unavailable."
+    }
+    if description.contains("2003329396") || description.contains("kAUStartIO") {
+      return "Microphone input is unavailable."
+    }
+    return "Dictation could not start."
   }
 
   private func pollNativeDictationLevels(sessionID: String, captureSession: ManualDictationCaptureSession) async {
