@@ -165,6 +165,21 @@ wake_phrases() {
   fi
 }
 
+primary_wake_phrase() {
+  python3 - "$1" <<'PY'
+import re
+import sys
+
+items = sys.argv[1] if len(sys.argv) > 1 else ""
+for item in re.split(r"[,;|]", items):
+    phrase = re.sub(r"\s+", " ", item).strip()
+    if phrase:
+        print(phrase)
+        raise SystemExit(0)
+print("configured address phrase")
+PY
+}
+
 strip_wake_phrase() {
   phrase=$1
   phrases=$2
@@ -723,7 +738,8 @@ handle_phrase() {
   wake_rc=0
   wake_body=$(strip_wake_phrase "$phrase" "$configured_wake_phrases") || wake_rc=$?
   if [ "$wake_rc" != 0 ]; then
-    write_status listening "Say Artificer first for custom actions or chat." "$phrase" "unmatched"
+    primary_wake=$(primary_wake_phrase "$configured_wake_phrases")
+    write_status listening "Say $primary_wake first for custom actions or chat." "$phrase" "unmatched"
     return 0
   fi
 

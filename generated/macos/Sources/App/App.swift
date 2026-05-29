@@ -5552,14 +5552,14 @@ private struct VoiceControlPreferencesTab: View {
         }
         .padding(.leading, 18)
         VStack(alignment: .leading, spacing: 8) {
-          Toggle("Allow voice phrases to ask Artificer", isOn: Binding(
+          Toggle("Allow addressed voice phrases to ask Artificer", isOn: Binding(
             get: { model.voiceLlmPromptsEnabled },
             set: { nextValue in
               Task { await model.setDesktopPref("voice_automation_llm_prompts", enabled: nextValue) }
             }
           ))
           VStack(alignment: .leading, spacing: 4) {
-            Text("Wake phrases")
+            Text("Address words")
               .font(.caption.weight(.semibold))
             TextField("artificer, hey artificer", text: Binding(
               get: { model.voiceWakePhrases },
@@ -5569,7 +5569,7 @@ private struct VoiceControlPreferencesTab: View {
             ))
             .textFieldStyle(.roundedBorder)
             .frame(maxWidth: 340)
-            Button("Save Wake Phrases") {
+            Button("Save Address Words") {
               Task { await model.saveVoiceWakePhrases() }
             }
             .disabled(model.voiceWakePhrases.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

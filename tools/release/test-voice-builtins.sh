@@ -283,6 +283,20 @@ voice_automation_llm_actions=0
 selected_workspace_id=workspace-voice
 PREFS
 : > "$log_file"
+run_voice "Artificer, play it" | grep -q '"last_action":"builtin"' || {
+  printf '%s\n' "addressed built-in commands should trigger the built-in instead of creating a thread" >&2
+  exit 1
+}
+grep -q 'swift - play it' "$log_file" || {
+  printf '%s\n' "addressed play it should post a system media key" >&2
+  exit 1
+}
+if grep -q '^session create ' "$log_file"; then
+  printf '%s\n' "addressed built-in commands should not create a new Artificer thread" >&2
+  exit 1
+fi
+
+: > "$log_file"
 run_voice "Artificer, explain the build status" | grep -q '"last_action":"llm-prompt"' || {
   printf '%s\n' "wake phrase prompt should queue an Artificer LLM prompt" >&2
   exit 1
@@ -392,8 +406,8 @@ printf '%s\n' "$unmatched_json" | grep -q '"status":"listening"' || {
   printf '%s\n' "unmatched phrases should leave voice automations listening" >&2
   exit 1
 }
-printf '%s\n' "$unmatched_json" | grep -q 'Say Artificer first' || {
-  printf '%s\n' "unmatched non-built-in phrases should ask for the wake phrase instead of reporting a built-in failure" >&2
+printf '%s\n' "$unmatched_json" | grep -q 'Say artificer first' || {
+  printf '%s\n' "unmatched non-built-in phrases should ask for the configured address phrase instead of reporting a built-in failure" >&2
   exit 1
 }
 printf '%s\n' "$unmatched_json" | grep -q '"last_action":"unmatched"' || {
@@ -406,9 +420,10 @@ voice_automations=1
 voice_automation_sound=1
 voice_builtin_commands=1
 voice_dictation_commands=1
-voice_automation_llm_prompts=0
+voice_automation_llm_prompts=1
 voice_automation_llm_actions=0
 voice_wake_phrases=artificer, hey artificer
+selected_workspace_id=workspace-voice
 voice_local_action_1_name=Latency check
 voice_local_action_1_command=$bin_dir/local-latency-action
 voice_local_action_1_phrases=latency check, main screen turn on
@@ -435,6 +450,10 @@ case "$first_feedback_lines" in
     exit 1
     ;;
 esac
+if grep -q '^session create ' "$log_file"; then
+  printf '%s\n' "addressed local actions should not create a new Artificer thread" >&2
+  exit 1
+fi
 
 : > "$log_file"
 run_voice "hey artificer uh latency check now" | grep -q '"status":"triggered"' || {
@@ -471,6 +490,21 @@ if grep -q '^local-action$' "$log_file"; then
   printf '%s\n' "short stray recognition should not run the local action" >&2
   exit 1
 fi
+
+cat > "$home_dir/.config/artificer/ui-prefs.env" <<'EOF'
+voice_automations=1
+voice_automation_sound=0
+voice_builtin_commands=1
+voice_dictation_commands=1
+voice_automation_llm_prompts=0
+voice_automation_llm_actions=0
+voice_wake_phrases=computer, assistant
+EOF
+custom_wake_json=$(run_voice "you")
+printf '%s\n' "$custom_wake_json" | grep -q 'Say computer first' || {
+  printf '%s\n' "unmatched phrases should name the configured address phrase, not a hardcoded one" >&2
+  exit 1
+}
 
 : > "$log_file"
 run_voice "play it" | grep -q '"status":"triggered"' || {
