@@ -697,7 +697,6 @@ pagetitle: "Artificer"
 
 <script>
 (function loadArtificerRuntime() {
-  var launchKey = "";
   var versionTag = "20260326-runtime-modules1";
   var modules = [
     "01-boot-and-storage.js",
@@ -717,16 +716,6 @@ pagetitle: "Artificer"
     "08-event-bindings-and-boot.js",
     "08b-event-bindings-and-boot-tail.js"
   ];
-  try {
-    var search = new URLSearchParams(window.location.search || "");
-    launchKey = String(search.get("launch") || "");
-  } catch (_err) {
-    launchKey = "";
-  }
-  if (!launchKey) {
-    launchKey = String(Date.now());
-  }
-
   window.artificerSetBootOverlay = window.artificerSetBootOverlay || function (phase, text, progress) {
     var statusNode = document.getElementById("artificer-boot-status");
     var detailNode = document.getElementById("artificer-boot-detail");
@@ -750,7 +739,7 @@ pagetitle: "Artificer"
   function loadBundleFallback() {
     window.artificerSetBootOverlay("loading-modules", "Loading fallback interface...", 18);
     var script = document.createElement("script");
-    script.src = "/static/artificer-app.js?v=" + encodeURIComponent(versionTag) + "&launch=" + encodeURIComponent(launchKey);
+    script.src = "/static/artificer-app.js?v=" + encodeURIComponent(versionTag);
     document.body.appendChild(script);
   }
 
@@ -771,8 +760,8 @@ pagetitle: "Artificer"
       "Loading interface modules " + String(index + 1) + " of " + String(modules.length) + "...",
       8 + ((index + 1) / modules.length) * 20
     );
-    var moduleUrl = "/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag) + "&launch=" + encodeURIComponent(launchKey);
-    fetch(moduleUrl, { cache: "no-store" })
+    var moduleUrl = "/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag);
+    fetch(moduleUrl, { cache: "default" })
       .then(function (response) {
         if (!response.ok) {
           throw new Error("failed module " + modules[index] + ": " + response.status);
