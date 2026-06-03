@@ -697,7 +697,7 @@ pagetitle: "Artificer"
 
 <script>
 (function loadArtificerRuntime() {
-  var versionTag = "20260326-runtime-modules1";
+  var versionTag = "20260603-remote-tree-state2";
   var modules = [
     "01-boot-and-storage.js",
     "01b-runtime-state-and-automation.js",

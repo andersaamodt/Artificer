@@ -118,6 +118,41 @@
     return queryText ? "/cgi/artificer-api?" + queryText : "/cgi/artificer-api";
   }
 
+  function isRemoteBridgeRuntime() {
+    try {
+      if (window.ARTIFICER_REMOTE_TOKEN || window.localStorage.getItem("artificerRemoteToken")) {
+        return true;
+      }
+      return new URL(window.location.href).pathname.indexOf("/cgi/blog-artificer-web") !== -1;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function artificerRemoteBridgeUrl(path, query) {
+    var remotePath = String(path || "/");
+    var queryText = String(query || "");
+    if (queryText.charAt(0) === "?") {
+      queryText = queryText.slice(1);
+    }
+    try {
+      var currentUrl = new URL(window.location.href);
+      if (currentUrl.pathname.indexOf("/cgi/blog-artificer-web") !== -1) {
+        var params = new URLSearchParams(currentUrl.search || "");
+        params.set("path", remotePath);
+        if (queryText) {
+          new URLSearchParams(queryText).forEach(function (value, key) {
+            params.set(key, value);
+          });
+        }
+        return currentUrl.pathname + "?" + params.toString();
+      }
+    } catch (_err) {
+      return queryText ? remotePath + "?" + queryText : remotePath;
+    }
+    return queryText ? remotePath + "?" + queryText : remotePath;
+  }
+
   function requestJson(url, options) {
     var controller = new AbortController();
     var externalSignal = options && options.signal ? options.signal : null;

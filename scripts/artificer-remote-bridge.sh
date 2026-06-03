@@ -211,18 +211,110 @@ allow_execute = os.environ.get("ARTIFICER_REMOTE_ALLOW_EXECUTE") == "1"
 allow_self = os.environ.get("ARTIFICER_REMOTE_ALLOW_SELF_ACTUATION") == "1"
 
 def run_backend(args):
-    proc = subprocess.run([backend] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+    env = os.environ.copy()
+    if data_root:
+        env["ARTIFICER_DATA_ROOT"] = data_root
+    proc = subprocess.run([backend] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, check=False)
     text = proc.stdout.strip()
     if proc.returncode != 0:
         raise RuntimeError(text or "backend action failed")
     return text or "{}"
 
-def existing_projects(payload):
+def visible_projects(payload):
     projects = payload.get("projects", [])
-    return [
-        project for project in projects
-        if str(project.get("path_exists", "1")).lower() not in ("0", "false", "no")
-    ]
+    if not isinstance(projects, list):
+        return []
+    return projects
+
+def read_line(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            line = handle.readline().rstrip("\r\n")
+    except OSError:
+        return default
+    return line if line != "" else default
+
+def workspaces_dir():
+    if not data_root:
+        return ""
+    return os.path.join(data_root, "workspaces")
+
+def direct_projects():
+    root = workspaces_dir()
+    projects = []
+    try:
+        workspace_ids = sorted(os.listdir(root))
+    except OSError:
+        workspace_ids = []
+    for workspace_id in workspace_ids:
+        ws_dir = os.path.join(root, workspace_id)
+        if not os.path.isdir(ws_dir):
+            continue
+        path = read_line(os.path.join(ws_dir, "path"), "")
+        conv_parent = os.path.join(ws_dir, "conversations")
+        try:
+            session_count = sum(
+                1 for name in os.listdir(conv_parent)
+                if os.path.isdir(os.path.join(conv_parent, name))
+            )
+        except OSError:
+            session_count = 0
+        projects.append({
+            "id": workspace_id,
+            "name": read_line(os.path.join(ws_dir, "name"), workspace_id),
+            "path": path,
+            "path_exists": 1 if path and os.path.isdir(path) else 0,
+            "session_count": session_count,
+        })
+    return projects
+
+def queue_summary(conv_dir):
+    queue_dir = os.path.join(conv_dir, "queue")
+    last_status = read_line(os.path.join(queue_dir, "last_status"), "")
+    first_id = read_line(os.path.join(queue_dir, "running.id"), "")
+    running_file = os.path.join(queue_dir, "running.txt")
+    running = 1 if first_id else 0
+    if not running:
+        try:
+            running = 1 if os.path.getsize(running_file) > 0 else 0
+        except OSError:
+            running = 0
+    done = 1 if running == 0 and last_status == "done" else 0
+    return {
+        "pending": 0,
+        "running": running,
+        "done": done,
+        "first_id": first_id,
+        "last_status": last_status,
+    }
+
+def direct_sessions():
+    root = workspaces_dir()
+    sessions = []
+    try:
+        workspace_ids = sorted(os.listdir(root))
+    except OSError:
+        workspace_ids = []
+    for workspace_id in workspace_ids:
+        conv_parent = os.path.join(root, workspace_id, "conversations")
+        try:
+            conversation_ids = sorted(os.listdir(conv_parent))
+        except OSError:
+            continue
+        for conversation_id in conversation_ids:
+            conv_dir = os.path.join(conv_parent, conversation_id)
+            if not os.path.isdir(conv_dir):
+                continue
+            sessions.append({
+                "id": conversation_id,
+                "workspace_id": workspace_id,
+                "title": read_line(os.path.join(conv_dir, "title"), "Conversation"),
+                "model": read_line(os.path.join(conv_dir, "model"), ""),
+                "created": read_line(os.path.join(conv_dir, "created"), "0"),
+                "updated": read_line(os.path.join(conv_dir, "updated"), "0"),
+                "queue": queue_summary(conv_dir),
+            })
+    return sessions
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ArtificerRemoteBridge/0.1"
@@ -350,20 +442,20 @@ class Handler(BaseHTTPRequestHandler):
             if parsed.path == "/health":
                 self.write_json(200, self.backend_json(["health"]))
             elif parsed.path == "/projects":
-                payload = self.backend_json(["projects"])
-                payload["projects"] = existing_projects(payload)
-                self.write_json(200, payload)
+                self.write_json(200, {"success": True, "api_version": "v1", "projects": direct_projects()})
             elif parsed.path == "/tree":
                 health = self.backend_json(["health"])
-                projects_payload = self.backend_json(["projects"])
-                projects = existing_projects(projects_payload)
+                sessions_payload = {"sessions": direct_sessions()}
+                sessions_by_workspace = {}
+                for session in sessions_payload.get("sessions", []):
+                    workspace_id = str(session.get("workspace_id", ""))
+                    if not workspace_id:
+                        continue
+                    sessions_by_workspace.setdefault(workspace_id, []).append(session)
+                projects = direct_projects()
                 for project in projects:
                     workspace_id = str(project.get("id", ""))
-                    if not workspace_id:
-                        project["sessions"] = []
-                        continue
-                    sessions_payload = self.backend_json(["sessions", workspace_id])
-                    project["sessions"] = sessions_payload.get("sessions", [])
+                    project["sessions"] = sessions_by_workspace.get(workspace_id, [])
                 self.write_json(200, {"success": True, "runtime": health.get("runtime", {}), "projects": projects})
             elif parsed.path == "/sessions":
                 workspace_id = params.get("workspace_id", [""])[0]
@@ -472,7 +564,7 @@ start_bridge() {
   allow_execute=$(pref_or_default allow_execute 0)
   allow_self_actuation=$(pref_or_default allow_self_actuation 0)
   data_root=${ARTIFICER_DATA_ROOT:-${XDG_STATE_HOME:-"$home/.local/state"}/artificer}
-  state_workspace_limit=${ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT:-$(pref_or_default state_workspace_limit 1)}
+  state_workspace_limit=${ARTIFICER_REMOTE_STATE_WORKSPACE_LIMIT:-$(pref_or_default state_workspace_limit 0)}
   state_conversation_limit=${ARTIFICER_REMOTE_STATE_CONVERSATION_LIMIT:-$(pref_or_default state_conversation_limit 50)}
   (
     ARTIFICER_REMOTE_BACKEND="$backend_script"

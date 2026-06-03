@@ -732,7 +732,13 @@
     if (options && options.fresh) {
       requestParams.cached = "0";
     }
-    return apiGet("state", requestParams, requestOptions).then(function (response) {
+    var statePromise;
+    if (isRemoteBridgeRuntime() && !(options && options.full)) {
+      statePromise = loadRemoteBridgeTreeState(requestOptions);
+    } else {
+      statePromise = apiGet("state", requestParams, requestOptions);
+    }
+    return statePromise.then(function (response) {
       if (!response.success) {
         throw new Error(response.error || "Failed to load state");
       }
@@ -829,6 +835,78 @@
       ensureSelection();
       reconcileRunEventsFromQueueState();
       syncSelectionUrl(true);
+    });
+  }
+
+  function remoteBridgeSessionToConversation(session) {
+    var queue = session && session.queue && typeof session.queue === "object" ? session.queue : {};
+    return {
+      id: String((session && session.id) || ""),
+      title: String((session && session.title) || "Conversation"),
+      model: String((session && session.model) || ""),
+      created: String((session && session.created) || "0"),
+      updated: String((session && session.updated) || (session && session.created) || "0"),
+      queue_pending: String(queue.pending || "0"),
+      queue_running: String(queue.running || "0"),
+      queue_done: String(queue.done || "0"),
+      queue_last_status: String(queue.last_status || ""),
+      queue_first_id: String(queue.first_id || ""),
+      decision_request: null,
+      approval_request: null
+    };
+  }
+
+  function remoteBridgeProjectToWorkspace(project) {
+    var sessions = Array.isArray(project && project.sessions) ? project.sessions : [];
+    var conversations = [];
+    for (var i = 0; i < sessions.length; i += 1) {
+      var conversation = remoteBridgeSessionToConversation(sessions[i]);
+      if (conversation.id) {
+        conversations.push(conversation);
+      }
+    }
+    return {
+      id: String((project && project.id) || ""),
+      name: String((project && project.name) || "Project"),
+      path: String((project && project.path) || ""),
+      path_exists: String((project && project.path_exists) || "0"),
+      draft_exists: "0",
+      multi_agent_background_residents: "0",
+      multi_agent_residents: [],
+      multi_agent_unratified_amendments: [],
+      multi_agent_toggles: {},
+      conversations: conversations
+    };
+  }
+
+  function loadRemoteBridgeTreeState(options) {
+    var query = new URLSearchParams();
+    query.set("_ts", String(Date.now()) + "-" + String(Math.floor(Math.random() * 1000000)));
+    return requestJson(artificerRemoteBridgeUrl("/tree", query.toString()), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cacheMode: "no-store",
+      timeoutMs: options && Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 12000
+    }).then(function (payload) {
+      if (!payload.success) {
+        throw new Error(payload.error || "Failed to load remote projects");
+      }
+      var projects = Array.isArray(payload.projects) ? payload.projects : [];
+      var workspaces = [];
+      for (var i = 0; i < projects.length; i += 1) {
+        var workspace = remoteBridgeProjectToWorkspace(projects[i]);
+        if (workspace.id) {
+          workspaces.push(workspace);
+        }
+      }
+      return {
+        success: true,
+        state_revision: String(Date.now()),
+        workspaces: workspaces,
+        triage: { count: "0", cards: [] },
+        automations: null,
+        multi_agent_catalog: { curated_residents: [], target_types: [], escalation_classes: [] }
+      };
     });
   }
 
