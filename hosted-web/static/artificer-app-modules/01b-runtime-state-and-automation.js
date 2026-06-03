@@ -95,6 +95,29 @@
     return Math.floor(parsed);
   }
 
+  function artificerApiUrl(query) {
+    var queryText = String(query || "");
+    if (queryText.charAt(0) === "?") {
+      queryText = queryText.slice(1);
+    }
+    try {
+      var currentUrl = new URL(window.location.href);
+      if (currentUrl.pathname.indexOf("/cgi/blog-artificer-web") !== -1) {
+        var params = new URLSearchParams(currentUrl.search || "");
+        params.set("path", "/cgi/artificer-api");
+        if (queryText) {
+          new URLSearchParams(queryText).forEach(function (value, key) {
+            params.set(key, value);
+          });
+        }
+        return currentUrl.pathname + "?" + params.toString();
+      }
+    } catch (_err) {
+      return queryText ? "/cgi/artificer-api?" + queryText : "/cgi/artificer-api";
+    }
+    return queryText ? "/cgi/artificer-api?" + queryText : "/cgi/artificer-api";
+  }
+
   function requestJson(url, options) {
     var controller = new AbortController();
     var externalSignal = options && options.signal ? options.signal : null;
@@ -233,7 +256,7 @@
     if (options && Number(options.timeoutMs) > 0) {
       timeoutMs = Number(options.timeoutMs);
     }
-    var requestPromise = requestJson("/cgi/artificer-api?" + search.toString(), {
+    var requestPromise = requestJson(artificerApiUrl(search.toString()), {
       method: "GET",
       headers: { Accept: "application/json" },
       cacheMode: "no-store",
@@ -265,7 +288,7 @@
     }
     var body = new URLSearchParams(data || {});
     body.set("action", action);
-    return requestJson("/cgi/artificer-api", {
+    return requestJson(artificerApiUrl(), {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
@@ -378,7 +401,7 @@
         payload.set("key", key);
         payload.set("value", String(durableUiStateWriteQueue[key] || ""));
         try {
-          navigator.sendBeacon("/cgi/artificer-api", payload);
+          navigator.sendBeacon(artificerApiUrl(), payload);
         } catch (_err) {
           // Best effort only.
         }
