@@ -1074,6 +1074,7 @@ Decision filters</label>
     "08-event-bindings-and-boot.js",
     "08b-event-bindings-and-boot-tail.js"
   ];
+  var ARTIFICER_MODULE_TIMEOUT_MS = 6000;
   window.artificerSetBootOverlay = window.artificerSetBootOverlay || function (phase, text, progress) {
     var statusNode = document.getElementById("artificer-boot-status");
     var detailNode = document.getElementById("artificer-boot-detail");
@@ -1088,38 +1089,51 @@ Decision filters</label>
     }
     if (detailNode && phase === "loading-modules") {
       detailNode.textContent = "Loading browser modules.";
+    } else if (detailNode && phase === "loading-bundle") {
+      detailNode.textContent = "Loading one packaged interface file.";
     }
     if (barNode) {
       barNode.style.width = String(progressValue) + "%";
     }
   };
 
-  function loadBundleFallback() {
-    window.artificerSetBootOverlay("loading-modules", "Loading fallback interface...", 18);
+  function loadBundleFallback(reason) {
+    if (reason) {
+      console.warn("loading Artificer full bundle", reason);
+    }
+    window.artificerSetBootOverlay("loading-bundle", "Loading full interface bundle...", 35);
     var script = document.createElement("script");
     script.src = "/static/artificer-app.js?v=" + encodeURIComponent(versionTag);
+    script.onerror = function () {
+      window.artificerSetBootOverlay("error", "Artificer Web could not load.", 100);
+    };
     document.body.appendChild(script);
   }
 
-  if (typeof fetch !== "function") {
-    loadBundleFallback();
+  if (typeof fetch !== "function" || typeof Promise !== "function") {
+    loadBundleFallback("fetch or Promise is unavailable");
     return;
   }
 
-  function loadModule(index, chunks) {
-    if (index >= modules.length) {
-      var runtimeScript = document.createElement("script");
-      runtimeScript.text = chunks.join("\n");
-      document.body.appendChild(runtimeScript);
-      return;
-    }
-    window.artificerSetBootOverlay(
-      "loading-modules",
-      "Loading interface modules " + String(index + 1) + " of " + String(modules.length) + "...",
-      8 + ((index + 1) / modules.length) * 20
-    );
+  function fetchModule(index) {
     var moduleUrl = "/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag);
-    fetch(moduleUrl, { cache: "default" })
+    return new Promise(function (resolve, reject) {
+      var completed = false;
+      var controller = null;
+      var fetchOptions = { cache: "default" };
+      if (typeof AbortController === "function") {
+        controller = new AbortController();
+        fetchOptions.signal = controller.signal;
+      }
+      var timeout = setTimeout(function () {
+        if (completed) return;
+        completed = true;
+        if (controller) {
+          controller.abort();
+        }
+        reject(new Error("timed out module " + modules[index]));
+      }, ARTIFICER_MODULE_TIMEOUT_MS);
+      fetch(moduleUrl, fetchOptions)
       .then(function (response) {
         if (!response.ok) {
           throw new Error("failed module " + modules[index] + ": " + response.status);
@@ -1127,16 +1141,45 @@ Decision filters</label>
         return response.text();
       })
       .then(function (sourceText) {
-        chunks.push(sourceText);
-        loadModule(index + 1, chunks);
+        if (completed) return;
+        completed = true;
+        clearTimeout(timeout);
+        resolve(sourceText);
       })
       .catch(function (error) {
-        console.error("failed to load Artificer runtime modules", error);
-        loadBundleFallback();
+        if (completed) return;
+        completed = true;
+        clearTimeout(timeout);
+        reject(error);
+      });
+    });
+  }
+
+  function loadModules() {
+    var loaded = 0;
+    window.artificerSetBootOverlay("loading-modules", "Loading interface modules...", 12);
+    Promise.all(modules.map(function (_name, index) {
+      return fetchModule(index).then(function (sourceText) {
+        loaded += 1;
+        window.artificerSetBootOverlay(
+          "loading-modules",
+          "Loading interface modules " + String(loaded) + " of " + String(modules.length) + "...",
+          12 + (loaded / modules.length) * 24
+        );
+        return sourceText;
+      });
+    }))
+      .then(function (chunks) {
+        var runtimeScript = document.createElement("script");
+        runtimeScript.text = chunks.join("\n");
+        document.body.appendChild(runtimeScript);
+      })
+      .catch(function (error) {
+        loadBundleFallback(error);
       });
   }
 
-  loadModule(0, []);
+  loadModules();
 })();
 </script>
 </body>
