@@ -1097,13 +1097,43 @@ Decision filters</label>
     }
   };
 
+  function artificerAssetUrl(path) {
+    var rawPath = String(path || "/");
+    if (rawPath.charAt(0) !== "/") {
+      rawPath = "/" + rawPath;
+    }
+    var assetPath = rawPath;
+    var assetQuery = "";
+    var queryIndex = rawPath.indexOf("?");
+    if (queryIndex >= 0) {
+      assetPath = rawPath.slice(0, queryIndex);
+      assetQuery = rawPath.slice(queryIndex + 1);
+    }
+    try {
+      var currentUrl = new URL(window.location.href);
+      if (currentUrl.pathname.indexOf("/cgi/blog-artificer-web") !== -1) {
+        var params = new URLSearchParams(currentUrl.search || "");
+        params.set("path", assetPath);
+        if (assetQuery) {
+          new URLSearchParams(assetQuery).forEach(function (value, key) {
+            params.set(key, value);
+          });
+        }
+        return currentUrl.pathname + "?" + params.toString();
+      }
+    } catch (_err) {
+      return rawPath;
+    }
+    return rawPath;
+  }
+
   function loadBundleFallback(reason) {
     if (reason) {
       console.warn("loading Artificer full bundle", reason);
     }
     window.artificerSetBootOverlay("loading-bundle", "Loading full interface bundle...", 35);
     var script = document.createElement("script");
-    script.src = "/static/artificer-app.js?v=" + encodeURIComponent(versionTag);
+    script.src = artificerAssetUrl("/static/artificer-app.js?v=" + encodeURIComponent(versionTag));
     script.onerror = function () {
       window.artificerSetBootOverlay("error", "Artificer Web could not load.", 100);
     };
@@ -1116,7 +1146,7 @@ Decision filters</label>
   }
 
   function fetchModule(index) {
-    var moduleUrl = "/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag);
+    var moduleUrl = artificerAssetUrl("/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag));
     return new Promise(function (resolve, reject) {
       var completed = false;
       var controller = null;

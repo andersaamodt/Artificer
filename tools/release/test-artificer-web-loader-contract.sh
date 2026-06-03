@@ -5,6 +5,7 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 runtime_entry="$repo_root/hosted-web/pages/index.html"
 runtime_source="$repo_root/hosted-web/pages/index.md"
+style_file="$repo_root/hosted-web/static/style.css"
 
 for file in "$runtime_entry" "$runtime_source"; do
   [ -f "$file" ] || {
@@ -31,6 +32,21 @@ for file in "$runtime_entry" "$runtime_source"; do
     printf '%s\n' "Artificer Web split-module loader should abort slow module requests before bundle fallback: $file" >&2
     exit 1
   fi
+
+  if ! grep -q 'artificerAssetUrl' "$file"; then
+    printf '%s\n' "Artificer Web loader must resolve dynamic assets through the current bridge URL: $file" >&2
+    exit 1
+  fi
+
+  if grep -q 'script.src = "/static/artificer-app.js' "$file"; then
+    printf '%s\n' "Artificer Web bundle fallback must not use root-relative static URLs under the bridge: $file" >&2
+    exit 1
+  fi
 done
 
-printf '%s\n' "ok Artificer Web loader contract: parallel module fetches with bounded fallback copy"
+if grep -q 'text-transform:[[:space:]]*uppercase' "$style_file"; then
+  printf '%s\n' "Artificer Web should not force all-caps UI text in CSS: $style_file" >&2
+  exit 1
+fi
+
+printf '%s\n' "ok Artificer Web loader contract: bridge-safe assets, parallel modules, and no all-caps boot copy"
