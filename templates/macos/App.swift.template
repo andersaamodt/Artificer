@@ -10034,7 +10034,7 @@ private final class ArtificerModel: ObservableObject {
       if response.installed {
         dictationInstallMessage = "Dictation ready: \(response.backendLabel)."
       } else if dictationInstallMessage.isEmpty {
-        dictationInstallMessage = "Install Artificer's local voice-recognition system before recording."
+        dictationInstallMessage = "Install the shared Wizardry voice-recognition system before recording."
       }
     }
   }
@@ -10363,7 +10363,7 @@ private final class ArtificerModel: ObservableObject {
     appendVoiceAutomationLog("chat dictation start requested")
     await loadDictationStatus()
     if let dictationStatus, !dictationStatus.installed {
-      lastError = "Artificer's local voice-recognition system is not installed."
+      lastError = "The shared Wizardry voice-recognition system is not installed."
       statusMessage = "Dictation unavailable."
       setDictationComposerMessage("Dictation is not installed.", isError: true)
       return
