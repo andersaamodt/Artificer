@@ -1916,6 +1916,10 @@ private struct SessionDetailView: View {
                   MessageView(message: message)
                     .id(message.id)
                 }
+                if let pendingText = model.selectedSessionStreamingPreview {
+                  StreamingMessageView(content: pendingText)
+                    .id("streaming-preview")
+                }
                 if (model.selectedSession?.messages ?? []).isEmpty {
                   EmptyStateView(
                     title: model.activeDraftProjectID == nil ? "Empty Session" : "Draft (unsent)",
@@ -1943,6 +1947,11 @@ private struct SessionDetailView: View {
             proxy.scrollTo("transcript-bottom", anchor: .bottom)
           }
           .onChange(of: model.selectedSession?.messages.count ?? 0) { _ in
+            withAnimation(.easeOut(duration: 0.16)) {
+              proxy.scrollTo("transcript-bottom", anchor: .bottom)
+            }
+          }
+          .onChange(of: model.selectedSessionStreamingPreview ?? "") { _ in
             withAnimation(.easeOut(duration: 0.16)) {
               proxy.scrollTo("transcript-bottom", anchor: .bottom)
             }
@@ -2480,6 +2489,29 @@ private struct MessageView: View {
       }
       .background(message.role == "user" ? Color.accentColor.opacity(0.10) : Color(nsColor: .textBackgroundColor))
       .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+  }
+}
+
+private struct StreamingMessageView: View {
+  let content: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 6) {
+        Text("Assistant")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+        ProgressView()
+          .controlSize(.mini)
+      }
+      Text(content)
+        .textSelection(.enabled)
+        .font(.body)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .textBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
   }
 }
@@ -6664,6 +6696,8 @@ private final class ArtificerModel: ObservableObject {
   private var bootstrapStarted = false
   private var draftSaveTask: Task<Void, Never>?
   private var sidebarOrderSaveTask: Task<Void, Never>?
+  private var selectedSessionPollTask: Task<Void, Never>?
+  private var selectedSessionPollKey = ""
 
   let runModes = ["instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"]
   let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
@@ -7636,6 +7670,39 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  private func cancelSelectedSessionPolling() {
+    selectedSessionPollTask?.cancel()
+    selectedSessionPollTask = nil
+    selectedSessionPollKey = ""
+  }
+
+  private func refreshSelectedSessionPolling() {
+    guard let projectID = selectedProjectID,
+          let sessionID = selectedSessionID,
+          selectedSessionNeedsPolling else {
+      cancelSelectedSessionPolling()
+      return
+    }
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    if selectedSessionPollKey == key, selectedSessionPollTask != nil {
+      return
+    }
+    cancelSelectedSessionPolling()
+    selectedSessionPollKey = key
+    selectedSessionPollTask = Task { [weak self] in
+      guard let self else { return }
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        guard !Task.isCancelled else { return }
+        guard self.selectedProjectID == projectID, self.selectedSessionID == sessionID else {
+          self.cancelSelectedSessionPolling()
+          return
+        }
+        await self.loadSelectedSession(status: nil, trackBusy: false)
+      }
+    }
+  }
+
   func updateQueueItem(_ itemID: String, prompt: String) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
     let result = await runBackend("queue-update", projectID, sessionID, itemID, prompt)
@@ -7980,6 +8047,32 @@ private final class ArtificerModel: ObservableObject {
       selectedSession.trace.events.contains(where: { $0.status == "running" })
   }
 
+  var selectedSessionStreamingPreview: String? {
+    guard let selectedSession,
+          let event = selectedSession.latestRunEvent,
+          event.status == "running" else { return nil }
+    let preview = event.streamTextPreview.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !preview.isEmpty else { return nil }
+    return preview
+  }
+
+  private var selectedSessionNeedsPolling: Bool {
+    guard let selectedSession else { return false }
+    if selectedSession.queue.running > 0 || selectedSession.queue.lastStatus == "running" {
+      return true
+    }
+    if !selectedSession.trace.activeStreamSession.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return true
+    }
+    if !selectedSession.trace.runningEventID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return true
+    }
+    if selectedSession.trace.events.contains(where: { $0.status == "running" }) {
+      return true
+    }
+    return false
+  }
+
   var dictationElapsedText: String {
     guard let dictationStartedAt else { return "0:00" }
     let seconds = max(0, Int(Date().timeIntervalSince(dictationStartedAt)))
@@ -8299,6 +8392,7 @@ private final class ArtificerModel: ObservableObject {
   func loadSelectedSession(status nextStatus: String? = "Session loaded.", trackBusy: Bool = true) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else {
       selectedSession = nil
+      cancelSelectedSessionPolling()
       return
     }
     let key = archiveKey(projectID: projectID, sessionID: sessionID)
@@ -8310,9 +8404,12 @@ private final class ArtificerModel: ObservableObject {
     guard let response = decode(SessionResponse.self, from: result) else { return }
     guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
     selectedSession = response.session
+    upsertSession(response.session.summary, in: projectID, replacing: nil)
+    sessions = sessionsByProject[projectID] ?? sessions
     restorePromptDraft(for: response.session)
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: sessionID)
     await loadQueueItems()
+    refreshSelectedSessionPolling()
     if let nextStatus {
       statusMessage = nextStatus
     }
@@ -8320,6 +8417,7 @@ private final class ArtificerModel: ObservableObject {
 
   func startWorkspaceDraft(in projectID: String?) async {
     guard let projectID else { return }
+    cancelSelectedSessionPolling()
     preserveCurrentPromptDraft()
     showingAutomations = false
     showingTriage = false
@@ -8500,6 +8598,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func selectProject(_ projectID: String) async {
+    cancelSelectedSessionPolling()
     preserveCurrentPromptDraft()
     showingAutomations = false
     showingTriage = false
@@ -8545,6 +8644,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func selectSession(projectID: String, sessionID: String) async {
+    cancelSelectedSessionPolling()
     preserveCurrentPromptDraft()
     showingAutomations = false
     showingTriage = false
