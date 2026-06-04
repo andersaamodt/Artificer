@@ -2,6 +2,9 @@
 
 Artificer bundles a small set of third-party frontend JavaScript assets in `hosted-web/static/js/`.
 
+Artificer also relies on some external runtime tools that are installed and
+licensed separately. These are dependencies, not bundled Artificer code.
+
 ## Bundled Assets
 
 | Local file | Upstream package | Version | Upstream source | License | SHA-256 |
@@ -13,6 +16,12 @@ Artificer bundles a small set of third-party frontend JavaScript assets in `host
 
 - `htmx.org@1.9.10` license: `https://unpkg.com/htmx.org@1.9.10/LICENSE`
 - `idiomorph@0.3.0` license: `https://unpkg.com/idiomorph@0.3.0/LICENSE`
+
+## External Runtime Dependencies
+
+| Tool | Purpose | License | Boundary |
+| --- | --- | --- | --- |
+| Governed Work Kernel | Governed work-record execution and typed continuation | AGPL-3.0-or-later | Separate executable called through CLI/files; not bundled, vendored, or linked |
 
 ## Maintenance Rule
 

@@ -8,6 +8,7 @@ Artificer prefers POSIX shell for runtime paths, but some features rely on extra
 - standard POSIX userland (`awk`, `sed`, `grep`, `find`, `mktemp`, `tr`, `wc`)
 - `python3` (used by automations schedule normalization and self-improvement pipelines)
 - `perl` (used by advanced run parsing/normalization and patch/runtime transforms)
+- Governed Work Kernel executable (`governed-work-kernel`) for governed work-record execution and typed continuation. It is a separately installed AGPL-3.0-or-later runtime dependency, not bundled or linked into Artificer.
 
 ## Optional / Feature-Gated
 
@@ -19,3 +20,4 @@ Artificer prefers POSIX shell for runtime paths, but some features rely on extra
 
 - Core bootstrap text-normalization paths now include shell fallback behavior when `perl` is unavailable for basic sanitization.
 - Probe and assay scripts may continue to use Python/Perl where they provide major clarity or robustness benefits.
+- Governed Work Kernel integration must stay at a process/file boundary such as CLI plus JSON/files. Do not vendor, link, or copy its upstream Rust crates into Artificer.
