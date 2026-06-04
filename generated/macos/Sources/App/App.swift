@@ -1567,18 +1567,27 @@ private struct WorkspaceTreeGroup: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
-        Image(systemName: model.isProjectExpanded(project.id) ? "chevron.down" : "chevron.right")
-          .font(.system(size: 10, weight: .semibold))
-          .foregroundStyle(.secondary)
-          .frame(width: 10)
-        Image(systemName: model.isProjectExpanded(project.id) ? "folder.fill" : "folder")
-          .foregroundColor(project.pathExists ? .secondary : .orange)
-          .frame(width: 16)
-        Text(project.name)
-          .font(.system(size: 13, weight: project.id == model.selectedProjectID ? .semibold : .regular))
-          .lineLimit(1)
-          .truncationMode(.tail)
-        Spacer(minLength: 6)
+        Button {
+          Task { await model.toggleProject(project.id) }
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: model.isProjectExpanded(project.id) ? "chevron.down" : "chevron.right")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(.secondary)
+              .frame(width: 10)
+            Image(systemName: model.isProjectExpanded(project.id) ? "folder.fill" : "folder")
+              .foregroundColor(project.pathExists ? .secondary : .orange)
+              .frame(width: 16)
+            Text(project.name)
+              .font(.system(size: 13, weight: project.id == model.selectedProjectID ? .semibold : .regular))
+              .lineLimit(1)
+              .truncationMode(.tail)
+            Spacer(minLength: 6)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(model.isProjectExpanded(project.id) ? "Collapse project" : "Expand project")
         ProjectMultiAgentBadge(project: project)
         ZStack {
           Text("\(model.visibleSessionsForSidebar(project).count)")
@@ -1611,9 +1620,6 @@ private struct WorkspaceTreeGroup: View {
       .contentShape(Rectangle())
       .background(project.id == model.selectedProjectID && model.selectedSessionID == nil ? Color.accentColor.opacity(0.13) : Color.clear)
       .clipShape(RoundedRectangle(cornerRadius: 7))
-      .onTapGesture {
-        Task { await model.toggleProject(project.id) }
-      }
       .onHover { isHovering = $0 }
       .onDrag {
         model.sidebarDragProvider(kind: "project", projectID: project.id)
