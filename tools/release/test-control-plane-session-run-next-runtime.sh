@@ -145,7 +145,7 @@ run_next_json=$(run_client session run-next \
 [ "$(json_query "$run_next_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "0" ] || fail "queue should be drained after run-next"
 [ "$(json_query "$run_next_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "done" ] || fail "queue last_status should be done after deterministic run"
 [ "$(json_query "$run_next_json" 'len(((data.get("session") or {}).get("messages") or [])) >= 2')" = "true" ] || fail "run-next should append assistant output"
-[ "$(json_query "$run_next_json" '"Created hello.sh" in ((((data.get("session") or {}).get("messages") or [{}])[-1]).get("content") or "")')" = "true" ] || fail "assistant output should summarize hello.sh execution"
+[ "$(json_query "$run_next_json" '"hello.sh" in ((((data.get("session") or {}).get("messages") or [{}])[-1]).get("content") or "") and "Hello, world!" in ((((data.get("session") or {}).get("messages") or [{}])[-1]).get("content") or "")')" = "true" ] || fail "assistant output should summarize hello.sh creation and verified output"
 [ -f "$workspace_root/hello.sh" ] || fail "run-next should create hello.sh in workspace"
 
 events_json=$(run_client session events --workspace-id "$workspace_id" --conversation-id "$conversation_id")

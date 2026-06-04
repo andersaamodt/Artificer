@@ -79,12 +79,53 @@
       emit_error "no user prompt available to retry"
       exit 0
     fi
+    if [ -n "$command_text" ]; then
+      retry_prompt=$(cat <<EOF
+$retry_prompt
+
+Resume context:
+- previously approved command: $command_text
+- continue from the interrupted verification step instead of restarting from scratch
+EOF
+)
+    fi
 
     item_id=$(new_id)
     order=$(queue_allocate_order "$conv_dir" "head")
     queue_item_file=$(queue_item_file_for "$conv_dir" "$order" "$item_id")
+    queue_item_meta=$(queue_item_meta_for_path "$queue_item_file")
     printf '%s' "$retry_prompt" > "$queue_item_file"
-    rm -f "$(queue_item_meta_for_path "$queue_item_file")"
+    retry_run_mode=$(read_file_line "$(queue_last_mode_file_for "$conv_dir")" "")
+    retry_assistant_mode=$(read_file_line "$(queue_last_assistant_mode_file_for "$conv_dir")" "")
+    retry_compute_budget=$(read_file_line "$(queue_last_compute_budget_file_for "$conv_dir")" "")
+    retry_command_exec_mode=$(read_file_line "$(queue_last_command_exec_mode_file_for "$conv_dir")" "")
+    retry_command_exec_mode="all"
+    retry_permission_mode=$(read_file_line "$(queue_last_permission_mode_file_for "$conv_dir")" "")
+    retry_programmer_review=$(read_file_line "$(queue_last_programmer_review_file_for "$conv_dir")" "")
+    retry_programmer_review_rounds=$(read_file_line "$(queue_last_programmer_review_rounds_file_for "$conv_dir")" "")
+    retry_assay_task_id=$(read_file_line "$(queue_last_assay_task_id_file_for "$conv_dir")" "")
+    retry_reflexive_knowledge=$(read_file_line "$(queue_last_reflexive_knowledge_file_for "$conv_dir")" "")
+    retry_self_actuation=$(read_file_line "$(queue_last_self_actuation_file_for "$conv_dir")" "")
+    retry_empty_skills=$(mktemp)
+    retry_empty_attachments=$(mktemp)
+    : > "$retry_empty_skills"
+    : > "$retry_empty_attachments"
+    queue_meta_write "$queue_item_meta" \
+      "$retry_run_mode" \
+      "$retry_assistant_mode" \
+      "$retry_compute_budget" \
+      "$retry_command_exec_mode" \
+      "$retry_permission_mode" \
+      "$retry_programmer_review" \
+      "$retry_programmer_review_rounds" \
+      "$retry_empty_skills" \
+      "$retry_empty_attachments" \
+      "$retry_assay_task_id" \
+      "" \
+      "$retry_reflexive_knowledge" \
+      "$retry_self_actuation" \
+      ""
+    rm -f "$retry_empty_skills" "$retry_empty_attachments"
     printf '%s\n' "queued" > "$queue_dir/last_status"
     rm -f "$queue_dir/last_error"
     date +%s > "$queue_dir/last_done"

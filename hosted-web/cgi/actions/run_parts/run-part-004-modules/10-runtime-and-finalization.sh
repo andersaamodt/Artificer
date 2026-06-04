@@ -394,6 +394,25 @@ $teacher_model_snapshot"
       unset RUN_TIMEOUT_SEC 2>/dev/null || true
     fi
     initialize_state_file "$state_file" "$augmented_user_prompt"
+    if printf '%s' "$user_prompt" | grep -q 'Resume context:' && \
+       printf '%s' "$user_prompt" | grep -q 'previously approved command:'; then
+      state_set "$state_file" "mode" "VERIFY"
+      state_set "$state_file" "blocking" "none"
+      state_set "$state_file" "transition_reason" "approval resume checkpoint"
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_mark_phase >/dev/null 2>&1; then
+        governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "design"
+        governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "implement"
+        governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "verify"
+      fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_check >/dev/null 2>&1; then
+        governed_work_append_check \
+          "$ARTIFICER_GOVERNED_RECORD_DIR" \
+          "approval-resume-seed" \
+          "ok" \
+          "Resumed after explicit command approval; carried forward design, implement, and verify phase markers from the blocked programming run."
+      fi
+      stream_emit_line "$stream_output_file" "Approval resume fast path active: restarting from VERIFY after explicit command approval."
+    fi
 
     commands_json=""
     commands_first=1

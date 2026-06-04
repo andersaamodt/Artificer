@@ -16,6 +16,105 @@ def controller_output(prompt: str) -> str:
             "No actionable findings.\n"
         )
 
+    if (
+        "hello.sh" in prompt
+        and (
+            "approval_required" in prompt
+            or "Command approval required before execution." in prompt
+            or "awaiting command approval" in prompt
+            or "previously approved command:" in prompt
+        )
+    ):
+        return (
+            "MODE_UPDATE:\n"
+            "target=hello.sh\n"
+            "blocking=none\n"
+            "confidence=0.92\n\n"
+            "COMMANDS:\n"
+            "test -f hello.sh\n"
+            "./hello.sh\n\n"
+            "CONTRACT:\n"
+            "NONE\n\n"
+            "PATCH:\n"
+            "NONE\n\n"
+            "DONE_CLAIM:\n"
+            "yes\n\n"
+            "PLAN_UPDATE:\n"
+            "Goal:\n"
+            "- finish the requested shell script slice\n"
+            "Subgoals:\n"
+            "- confirm the file exists\n"
+            "- run the script and capture output\n"
+            "Constraints:\n"
+            "- stay inside the workspace root\n"
+            "Unknowns:\n"
+            "- none\n"
+            "Next Action:\n"
+            "- finalize the response\n"
+            "Completion Criteria:\n"
+            "- script output is verified in this run\n\n"
+            "CHECKPOINT:\n"
+            "- verification commands are ready\n\n"
+            "DECISION_REQUEST:\n"
+            "NONE\n\n"
+            "FINAL:\n"
+            "Outcome: Created hello.sh and verified it by running the script.\n"
+            "Verification Evidence: `test -f hello.sh` succeeded and `./hello.sh` printed `Hello, world!`.\n"
+            "Risks: Residual risk is low because the change is isolated to one shell script.\n"
+            "Next Improvement: Add a focused shell test if this script becomes part of a larger tool.\n"
+        )
+
+    if (
+        "hello.sh" in prompt
+        and (
+            "Current mode: INVESTIGATE" in prompt
+            or "Current mode: DESIGN" in prompt
+        )
+        and (
+            "./hello.sh" in prompt
+            or "Top files (max depth 2):\nhello.sh" in prompt
+            or "find . -maxdepth 2 -type f" in prompt
+        )
+    ):
+        return (
+            "MODE_UPDATE:\n"
+            "target=hello.sh\n"
+            "blocking=none\n"
+            "confidence=0.92\n\n"
+            "COMMANDS:\n"
+            "test -f hello.sh\n"
+            "./hello.sh\n\n"
+            "CONTRACT:\n"
+            "NONE\n\n"
+            "PATCH:\n"
+            "NONE\n\n"
+            "DONE_CLAIM:\n"
+            "yes\n\n"
+            "PLAN_UPDATE:\n"
+            "Goal:\n"
+            "- finish the requested shell script slice\n"
+            "Subgoals:\n"
+            "- confirm the file exists\n"
+            "- run the script and capture output\n"
+            "Constraints:\n"
+            "- stay inside the workspace root\n"
+            "Unknowns:\n"
+            "- none\n"
+            "Next Action:\n"
+            "- finalize the response\n"
+            "Completion Criteria:\n"
+            "- script output is verified in this run\n\n"
+            "CHECKPOINT:\n"
+            "- verification commands are ready\n\n"
+            "DECISION_REQUEST:\n"
+            "NONE\n\n"
+            "FINAL:\n"
+            "Outcome: Created hello.sh and verified it by running the script.\n"
+            "Verification Evidence: `test -f hello.sh` succeeded and `./hello.sh` printed `Hello, world!`.\n"
+            "Risks: Residual risk is low because the change is isolated to one shell script.\n"
+            "Next Improvement: Add a focused shell test if this script becomes part of a larger tool.\n"
+        )
+
     if "Current mode: VERIFY" in prompt:
         return (
             "MODE_UPDATE:\n"
