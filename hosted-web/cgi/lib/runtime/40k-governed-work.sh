@@ -1,0 +1,368 @@
+#!/bin/sh
+set -eu
+
+governed_work_trim() {
+  printf '%s' "${1-}" | awk '{ sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print }'
+}
+
+governed_work_required_for_prompt() {
+  run_mode_value=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
+  prompt_text=${2-}
+
+  case "$run_mode_value" in
+    programming)
+      return 0
+      ;;
+  esac
+
+  if command -v prompt_requires_code_implementation >/dev/null 2>&1 && prompt_requires_code_implementation "$prompt_text"; then
+    return 0
+  fi
+
+  return 1
+}
+
+governed_kernel_bin() {
+  if command -v governed-work-kernel >/dev/null 2>&1; then
+    command -v governed-work-kernel
+    return 0
+  fi
+
+  cargo_bin=${CARGO_HOME:-$HOME/.cargo}/bin/governed-work-kernel
+  if [ -x "$cargo_bin" ]; then
+    printf '%s\n' "$cargo_bin"
+    return 0
+  fi
+
+  local_bin=$HOME/.local/bin/governed-work-kernel
+  if [ -x "$local_bin" ]; then
+    printf '%s\n' "$local_bin"
+    return 0
+  fi
+
+  return 1
+}
+
+governed_kernel_is_available() {
+  kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
+  [ -n "$kernel_bin" ] || return 1
+  kernel_status=$("$kernel_bin" status 2>/dev/null || true)
+  printf '%s\n' "$kernel_status" | grep -q '^status=installed$'
+}
+
+governed_kernel_source_dir() {
+  kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
+  [ -n "$kernel_bin" ] || return 0
+  "$kernel_bin" source 2>/dev/null | sed -n '1p'
+}
+
+governed_kernel_license_value() {
+  kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
+  [ -n "$kernel_bin" ] || return 0
+  license_value=$("$kernel_bin" license 2>/dev/null | sed -n '1p' || true)
+  license_value=$(governed_work_trim "$license_value")
+  if [ -n "$license_value" ]; then
+    printf '%s\n' "$license_value"
+  fi
+}
+
+governed_work_record_root() {
+  printf '%s/governed-work' "$ARTIFICER_STATE_ROOT"
+}
+
+governed_work_record_dir_for_run() {
+  workspace_id=$1
+  conversation_id=$2
+  run_event_id=${3:-}
+  if [ -z "$run_event_id" ]; then
+    run_event_id="run-live"
+  fi
+  printf '%s/%s/%s/%s' "$(governed_work_record_root)" "$workspace_id" "$conversation_id" "$run_event_id"
+}
+
+governed_work_marker_file() {
+  record_dir=$1
+  marker_name=$2
+  printf '%s/markers/%s' "$record_dir" "$marker_name"
+}
+
+governed_work_counter_file() {
+  record_dir=$1
+  counter_name=$2
+  printf '%s/counters/%s' "$record_dir" "$counter_name"
+}
+
+governed_work_counter_add() {
+  record_dir=$1
+  counter_name=$2
+  increment_value=${3:-1}
+  counter_file=$(governed_work_counter_file "$record_dir" "$counter_name")
+  current_value=0
+  if [ -f "$counter_file" ]; then
+    current_value=$(sed -n '1p' "$counter_file" 2>/dev/null || printf '0')
+  fi
+  case "$current_value" in
+    ""|*[!0-9]*)
+      current_value=0
+      ;;
+  esac
+  case "$increment_value" in
+    ""|*[!0-9]*)
+      increment_value=0
+      ;;
+  esac
+  printf '%s\n' "$((current_value + increment_value))" > "$counter_file"
+}
+
+governed_work_counter_value() {
+  record_dir=$1
+  counter_name=$2
+  counter_file=$(governed_work_counter_file "$record_dir" "$counter_name")
+  if [ ! -f "$counter_file" ]; then
+    printf '0'
+    return 0
+  fi
+  counter_value=$(sed -n '1p' "$counter_file" 2>/dev/null || printf '0')
+  case "$counter_value" in
+    ""|*[!0-9]*)
+      counter_value=0
+      ;;
+  esac
+  printf '%s' "$counter_value"
+}
+
+governed_work_mark_phase() {
+  record_dir=$1
+  phase_name=$(printf '%s' "${2-}" | tr '[:upper:]' '[:lower:]')
+  phase_name=$(governed_work_trim "$phase_name")
+  [ -n "$phase_name" ] || return 0
+  mkdir -p "$record_dir/markers"
+  : > "$(governed_work_marker_file "$record_dir" "phase-$phase_name")"
+}
+
+governed_work_phase_seen() {
+  record_dir=$1
+  phase_name=$(printf '%s' "${2-}" | tr '[:upper:]' '[:lower:]')
+  [ -f "$(governed_work_marker_file "$record_dir" "phase-$phase_name")" ]
+}
+
+governed_work_record_count() {
+  record_root=$(governed_work_record_root)
+  if [ ! -d "$record_root" ]; then
+    printf '0'
+    return 0
+  fi
+  find "$record_root" -mindepth 3 -maxdepth 3 -type d 2>/dev/null | wc -l | tr -d '[:space:]'
+}
+
+governed_kernel_status_json() {
+  record_root=$(governed_work_record_root)
+  mkdir -p "$record_root" 2>/dev/null || true
+  kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
+  kernel_installed=false
+  source_dir=""
+  license_value=""
+
+  if [ -n "$kernel_bin" ] && governed_kernel_is_available; then
+    kernel_installed=true
+    source_dir=$(governed_kernel_source_dir)
+    license_value=$(governed_kernel_license_value)
+  fi
+
+  printf '{"required_for_programming":true,"installed":%s,"bin":"%s","source_dir":"%s","license":"%s","record_root":"%s","record_count":"%s"}' \
+    "$kernel_installed" \
+    "$(json_escape "$kernel_bin")" \
+    "$(json_escape "$source_dir")" \
+    "$(json_escape "$license_value")" \
+    "$(json_escape "$record_root")" \
+    "$(json_escape "$(governed_work_record_count)")"
+}
+
+governed_work_init_record() {
+  record_dir=$1
+  workspace_id=$2
+  conversation_id=$3
+  run_event_id=$4
+  workspace_path=$5
+  prompt_text=$6
+  run_mode_value=$7
+  model_name=$8
+
+  mkdir -p "$record_dir/markers" "$record_dir/counters"
+  mkdir -p "$(dirname "$record_dir")"
+  governed_work_mark_phase "$record_dir" "requested"
+  printf '%s\n' "$prompt_text" > "$record_dir/request.txt"
+  printf '%s\n' "$workspace_path" > "$record_dir/workspace-path.txt"
+  printf '%s\n' "$run_mode_value" > "$record_dir/run-mode.txt"
+  printf '%s\n' "$model_name" > "$record_dir/model.txt"
+
+  started_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  kernel_json=$(governed_kernel_status_json)
+  cat > "$record_dir/record.json" <<EOF
+{"workspace_id":"$(json_escape "$workspace_id")","conversation_id":"$(json_escape "$conversation_id")","run_event_id":"$(json_escape "$run_event_id")","workspace_path":"$(json_escape "$workspace_path")","run_mode":"$(json_escape "$run_mode_value")","model":"$(json_escape "$model_name")","started_at":"$(json_escape "$started_at")","status":"active","kernel":$kernel_json}
+EOF
+}
+
+governed_work_append_check() {
+  record_dir=$1
+  check_name=$2
+  check_status=$3
+  detail_text=${4-}
+  mkdir -p "$record_dir"
+  checked_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  printf '{"checked_at":"%s","name":"%s","status":"%s","detail":"%s"}\n' \
+    "$(json_escape "$checked_at")" \
+    "$(json_escape "$check_name")" \
+    "$(json_escape "$check_status")" \
+    "$(json_escape "$detail_text")" >> "$record_dir/checks.ndjson"
+}
+
+governed_work_append_transition() {
+  record_dir=$1
+  iteration_value=$2
+  from_mode=$3
+  to_mode=$4
+  reason_text=$5
+  checkpoint_text=$6
+  confidence_value=$7
+  done_claim_value=$8
+
+  from_mode_norm=$(printf '%s' "$from_mode" | tr '[:upper:]' '[:lower:]')
+  to_mode_norm=$(printf '%s' "$to_mode" | tr '[:upper:]' '[:lower:]')
+  governed_work_mark_phase "$record_dir" "$from_mode_norm"
+  governed_work_mark_phase "$record_dir" "$to_mode_norm"
+
+  transitioned_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  printf '{"transitioned_at":"%s","iteration":"%s","from_mode":"%s","to_mode":"%s","reason":"%s","checkpoint":"%s","confidence":"%s","done_claim":"%s"}\n' \
+    "$(json_escape "$transitioned_at")" \
+    "$(json_escape "$iteration_value")" \
+    "$(json_escape "$from_mode_norm")" \
+    "$(json_escape "$to_mode_norm")" \
+    "$(json_escape "$reason_text")" \
+    "$(json_escape "$checkpoint_text")" \
+    "$(json_escape "$confidence_value")" \
+    "$(json_escape "$done_claim_value")" >> "$record_dir/transitions.ndjson"
+}
+
+governed_work_append_command() {
+  record_dir=$1
+  command_text=$2
+  status_text=$3
+  output_file=$4
+
+  if [ ! -d "$record_dir" ]; then
+    return 0
+  fi
+
+  governed_work_counter_add "$record_dir" "commands-total" 1
+  case "$status_text" in
+    ok)
+      governed_work_counter_add "$record_dir" "commands-ok" 1
+      ;;
+    approval_required)
+      governed_work_counter_add "$record_dir" "commands-approval" 1
+      ;;
+    blocked)
+      governed_work_counter_add "$record_dir" "commands-blocked" 1
+      ;;
+    *)
+      governed_work_counter_add "$record_dir" "commands-failed" 1
+      ;;
+  esac
+
+  output_excerpt=""
+  if [ -f "$output_file" ]; then
+    output_excerpt=$(sed -n '1,40p' "$output_file" 2>/dev/null || true)
+  fi
+  executed_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  printf '{"executed_at":"%s","command":"%s","status":"%s","output_excerpt":"%s"}\n' \
+    "$(json_escape "$executed_at")" \
+    "$(json_escape "$command_text")" \
+    "$(json_escape "$status_text")" \
+    "$(json_escape "$output_excerpt")" >> "$record_dir/commands.ndjson"
+}
+
+governed_work_done_gate_reason() {
+  record_dir=$1
+  state_mode=$2
+  next_mode=$3
+
+  design_seen=0
+  implement_seen=0
+  verify_seen=0
+
+  if governed_work_phase_seen "$record_dir" "design" || [ "$state_mode" = "DESIGN" ] || [ "$next_mode" = "DESIGN" ]; then
+    design_seen=1
+  fi
+  if governed_work_phase_seen "$record_dir" "implement" || [ "$state_mode" = "IMPLEMENT" ] || [ "$next_mode" = "IMPLEMENT" ]; then
+    implement_seen=1
+  fi
+  if governed_work_phase_seen "$record_dir" "verify" || [ "$state_mode" = "VERIFY" ] || [ "$next_mode" = "VERIFY" ]; then
+    verify_seen=1
+  fi
+
+  if [ "$design_seen" -ne 1 ]; then
+    printf '%s' "design phase has not been recorded"
+    return 0
+  fi
+  if [ "$implement_seen" -ne 1 ]; then
+    printf '%s' "implement phase has not been recorded"
+    return 0
+  fi
+  if [ "$verify_seen" -ne 1 ]; then
+    printf '%s' "verify phase has not been recorded"
+    return 0
+  fi
+
+  ok_commands=$(governed_work_counter_value "$record_dir" "commands-ok")
+  approval_commands=$(governed_work_counter_value "$record_dir" "commands-approval")
+  if [ "$ok_commands" -le 0 ] && [ "$approval_commands" -gt 0 ]; then
+    printf '%s' "verification command is still awaiting approval"
+    return 0
+  fi
+
+  printf '%s' ""
+}
+
+governed_work_done_gate_ok() {
+  record_dir=$1
+  state_mode=$2
+  next_mode=$3
+  gate_reason=$(governed_work_done_gate_reason "$record_dir" "$state_mode" "$next_mode")
+  [ -z "$gate_reason" ]
+}
+
+governed_work_finalize() {
+  record_dir=$1
+  final_status=$2
+  assistant_text=$3
+  git_status_text=$4
+  git_diff_text=$5
+  error_text=${6-}
+
+  if [ ! -d "$record_dir" ]; then
+    return 0
+  fi
+
+  finished_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  printf '%s\n' "$assistant_text" > "$record_dir/final.txt"
+  printf '%s\n' "$git_status_text" > "$record_dir/git-status.txt"
+  printf '%s\n' "$git_diff_text" > "$record_dir/git-diff.txt"
+  printf '%s\n' "$final_status" > "$record_dir/status.txt"
+  if [ -n "$error_text" ]; then
+    printf '%s\n' "$error_text" > "$record_dir/error.txt"
+  fi
+
+  kernel_json=$(governed_kernel_status_json)
+  printf '{"status":"%s","finished_at":"%s","assistant":"%s","error":"%s","kernel":%s,"commands_total":"%s","commands_ok":"%s","commands_blocked":"%s","commands_approval":"%s","commands_failed":"%s"}\n' \
+    "$(json_escape "$final_status")" \
+    "$(json_escape "$finished_at")" \
+    "$(json_escape "$assistant_text")" \
+    "$(json_escape "$error_text")" \
+    "$kernel_json" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-total")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-ok")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-blocked")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-approval")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-failed")")" > "$record_dir/final-state.json"
+}

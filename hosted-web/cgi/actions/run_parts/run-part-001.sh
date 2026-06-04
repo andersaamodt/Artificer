@@ -774,6 +774,9 @@ EOF
         "" \
         "")
       append_run_event_json "$conv_dir" "$abort_event_json"
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_finalize >/dev/null 2>&1; then
+        governed_work_finalize "$ARTIFICER_GOVERNED_RECORD_DIR" "error" "$abort_reason" "" "" "$abort_reason"
+      fi
       run_event_finalized=1
       stream_emit_line "$stream_output_file" "Fail-safe: emitted terminal error run event after unexpected exit."
     }

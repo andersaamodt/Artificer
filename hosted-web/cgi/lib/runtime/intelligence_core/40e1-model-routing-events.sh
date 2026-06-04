@@ -2404,7 +2404,7 @@ sanitize_controller_command_candidate() {
   # Keep controller command suggestions in the safe, local inspection envelope.
   # This avoids stalling on approval prompts for analysis-only reasoning tasks.
   case "$first_word" in
-    ls|pwd|cat|head|tail|sed|wc|rg|grep|find|git|test|chmod|sh|bash|command|which|python|python3|node|godot|godot4)
+    ./*|ls|pwd|cat|head|tail|sed|wc|rg|grep|find|git|test|chmod|sh|bash|command|which|python|python3|node|godot|godot4)
       ;;
     *)
       case "$state_mode_hint" in

@@ -37,7 +37,37 @@ tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/artificer-control-plane-runtime.XXXXXX")
 isolated_home="$tmp_root/home"
 data_home="$tmp_root/data"
 state_home="$tmp_root/state"
-mkdir -p "$isolated_home" "$data_home" "$state_home"
+bin_dir="$tmp_root/bin"
+kernel_source="$tmp_root/governed-kernel-source"
+mkdir -p "$isolated_home" "$data_home" "$state_home" "$bin_dir" "$kernel_source"
+
+cat > "$bin_dir/governed-work-kernel" <<EOF
+#!/bin/sh
+set -eu
+case "\${1-}" in
+  status)
+    printf 'status=installed\n'
+    printf 'source_dir=%s\n' "$kernel_source"
+    printf 'license=AGPL-3.0-or-later\n'
+    ;;
+  source)
+    printf '%s\n' "$kernel_source"
+    ;;
+  license)
+    printf '%s\n' 'AGPL-3.0-or-later'
+    ;;
+  check|test)
+    exit 0
+    ;;
+  cargo)
+    exit 0
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+EOF
+chmod +x "$bin_dir/governed-work-kernel"
 
 cleanup() {
   rm -rf "$tmp_root"
@@ -45,11 +75,13 @@ cleanup() {
 trap cleanup EXIT INT HUP TERM
 
 run_client() {
+  PATH="$bin_dir:$PATH" \
   ARTIFICER_API_SCRIPT="$api_path" \
   WIZARDRY_DIR="$wizardry_dir_real" \
   HOME="$isolated_home" \
   XDG_DATA_HOME="$data_home" \
   XDG_STATE_HOME="$state_home" \
+  ARTIFICER_DATA_ROOT="$data_home/artificer-site" \
   ARTIFICER_STATE_ROOT="$state_home/artificer" \
   sh "$client" "$@"
 }
@@ -62,6 +94,8 @@ describe_json=$(run_client describe)
 
 health_json=$(run_client health)
 [ "$(json_query "$health_json" 'data.get("runtime", {}).get("runtime_client_exists")')" = "1" ] || fail "control-plane health should expose runtime client availability"
+[ "$(json_query "$health_json" 'data.get("runtime", {}).get("governed_work", {}).get("installed")')" = "true" ] || fail "control-plane health should expose governed kernel availability"
+[ "$(json_query "$health_json" 'data.get("runtime", {}).get("governed_work", {}).get("license")')" = "AGPL-3.0-or-later" ] || fail "control-plane health should expose governed kernel license"
 
 project_json=$(run_client project add --path "$repo_root" --name "Artificer Repo")
 [ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed"

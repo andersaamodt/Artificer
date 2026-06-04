@@ -118,12 +118,32 @@
             item_prompt=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("prompt") or "")')
             attachment_ids_csv=$(control_plane_json_array_csv "$take_json" '[(item.get("id") or "") for item in (((data.get("item") or {}).get("attachments") or [])) if (item.get("id") or "")]')
             explicit_skill_ids_csv=$(control_plane_json_array_csv "$take_json" '((data.get("item") or {}).get("explicit_skill_ids") or [])')
+            item_run_mode=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("run_mode") or "")')
+            item_assistant_mode_id=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("assistant_mode_id") or "")')
+            item_compute_budget=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("compute_budget") or "")')
+            item_reasoning_effort=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("reasoning_effort") or "")')
+            item_command_exec_mode=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("command_exec_mode") or "")')
+            item_permission_mode=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("permission_mode") or "")')
+            item_reflexive_knowledge=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("reflexive_knowledge") or "")')
+            item_self_actuation=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("self_actuation") or "")')
+            item_programmer_review=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("programmer_review") or "")')
+            item_programmer_review_rounds=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("programmer_review_rounds") or "")')
             run_json=$(control_plane_call_action_post_json "run" \
               "workspace_id" "$workspace_id" \
               "conversation_id" "$conversation_id" \
               "prompt" "$item_prompt" \
               "attachment_ids" "$attachment_ids_csv" \
               "explicit_skill_ids" "$explicit_skill_ids_csv" \
+              "run_mode" "$item_run_mode" \
+              "assistant_mode_id" "$item_assistant_mode_id" \
+              "compute_budget" "$item_compute_budget" \
+              "reasoning_effort" "$item_reasoning_effort" \
+              "command_exec_mode" "$item_command_exec_mode" \
+              "permission_mode" "$item_permission_mode" \
+              "reflexive_knowledge" "$item_reflexive_knowledge" \
+              "self_actuation" "$item_self_actuation" \
+              "programmer_review" "$item_programmer_review" \
+              "programmer_review_rounds" "$item_programmer_review_rounds" \
               "queue_item_id" "$item_id" \
               "stream_session" "$effective_stream_session")
             if ! control_plane_json_success "$run_json"; then

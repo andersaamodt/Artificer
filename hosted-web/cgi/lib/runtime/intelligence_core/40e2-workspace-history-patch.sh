@@ -1696,7 +1696,7 @@ execute_mediated_command() {
   tool_command=$3
   output_file=$4
   status_file=$5
-  command_mode=${6:-ask-some}
+  exec_mode_value=${6:-ask-some}
   blocked_file=${7:-}
   decision_hint_file=${8:-}
   command_timeout_sec=${ARTIFICER_COMMAND_TIMEOUT_SEC:-25}
@@ -1725,7 +1725,7 @@ execute_mediated_command() {
   source_file=$(mktemp)
   matched_pattern_file=$(mktemp)
   matched_scope_file=$(mktemp)
-  command_policy_decision "$workspace_id" "$tool_command" "$command_mode" "$decision_file" "$source_file" "$matched_pattern_file" "$matched_scope_file"
+  command_policy_decision "$workspace_id" "$tool_command" "$exec_mode_value" "$decision_file" "$source_file" "$matched_pattern_file" "$matched_scope_file"
   decision=$(cat "$decision_file" 2>/dev/null || printf '%s' "prompt")
   source=$(cat "$source_file" 2>/dev/null || printf '%s' "")
   decision_hint=""
@@ -1741,20 +1741,23 @@ execute_mediated_command() {
   fi
   rm -f "$decision_file" "$source_file" "$matched_pattern_file" "$matched_scope_file"
   if command -v artificer_tool_hook_pre_json >/dev/null 2>&1; then
-    pre_hook_json=$(artificer_tool_hook_pre_json "$workspace_id" "$workspace_path" "$original_tool_command" "$tool_command" "$command_mode" "$decision" "$source")
+    pre_hook_json=$(artificer_tool_hook_pre_json "$workspace_id" "$workspace_path" "$original_tool_command" "$tool_command" "$exec_mode_value" "$decision" "$source")
     artificer_tool_hook_append_json "$pre_hook_json"
   fi
 
   if [ "$decision" = "deny" ]; then
     {
       printf '%s\n' "Blocked by command policy."
-      printf '%s\n' "Policy mode: $command_mode"
+      printf '%s\n' "Policy mode: $exec_mode_value"
       printf '%s\n' "Decision source: $source"
       printf '%s\n' "Command: $tool_command"
     } > "$output_file"
     printf 'blocked' > "$status_file"
     if [ -n "$blocked_file" ]; then
       printf '%s\t%s\n' "$tool_command" "denied" >> "$blocked_file"
+    fi
+    if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_command >/dev/null 2>&1; then
+      governed_work_append_command "$ARTIFICER_GOVERNED_RECORD_DIR" "$tool_command" "blocked" "$output_file"
     fi
     if command -v artificer_tool_hook_post_json >/dev/null 2>&1; then
       artificer_tool_hook_append_json "$(artificer_tool_hook_post_json "$workspace_id" "$tool_command" "blocked" "$output_file")"
@@ -1769,6 +1772,9 @@ execute_mediated_command() {
     printf 'approval_required' > "$status_file"
     if [ -n "$blocked_file" ]; then
       printf '%s\t%s\n' "$tool_command" "approval-required" >> "$blocked_file"
+    fi
+    if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_command >/dev/null 2>&1; then
+      governed_work_append_command "$ARTIFICER_GOVERNED_RECORD_DIR" "$tool_command" "approval_required" "$output_file"
     fi
     if command -v artificer_tool_hook_post_json >/dev/null 2>&1; then
       artificer_tool_hook_append_json "$(artificer_tool_hook_post_json "$workspace_id" "$tool_command" "approval_required" "$output_file")"
@@ -1789,6 +1795,10 @@ execute_mediated_command() {
         printf 'failed' > "$status_file"
       else
         printf 'ok' > "$status_file"
+      fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_command >/dev/null 2>&1; then
+        final_status=$(read_file_line "$status_file" "ok")
+        governed_work_append_command "$ARTIFICER_GOVERNED_RECORD_DIR" "$tool_command" "$final_status" "$output_file"
       fi
       if command -v artificer_tool_hook_post_json >/dev/null 2>&1; then
         final_status=$(read_file_line "$status_file" "ok")
@@ -1829,6 +1839,10 @@ execute_mediated_command() {
         printf '\n(exit code %s)\n' "$rc" >> "$output_file"
         printf 'failed' > "$status_file"
       fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_command >/dev/null 2>&1; then
+        final_status=$(read_file_line "$status_file" "failed")
+        governed_work_append_command "$ARTIFICER_GOVERNED_RECORD_DIR" "$tool_command" "$final_status" "$output_file"
+      fi
       if command -v artificer_tool_hook_post_json >/dev/null 2>&1; then
         final_status=$(read_file_line "$status_file" "failed")
         artificer_tool_hook_append_json "$(artificer_tool_hook_post_json "$workspace_id" "$tool_command" "$final_status" "$output_file")"
@@ -1839,6 +1853,9 @@ execute_mediated_command() {
     printf 'blocked' > "$status_file"
     if [ -n "$blocked_file" ]; then
       printf '%s\t%s\n' "$tool_command" "safety-policy" >> "$blocked_file"
+    fi
+    if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_command >/dev/null 2>&1; then
+      governed_work_append_command "$ARTIFICER_GOVERNED_RECORD_DIR" "$tool_command" "blocked" "$output_file"
     fi
     if command -v artificer_tool_hook_post_json >/dev/null 2>&1; then
       artificer_tool_hook_append_json "$(artificer_tool_hook_post_json "$workspace_id" "$tool_command" "blocked" "$output_file")"

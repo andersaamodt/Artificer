@@ -429,7 +429,7 @@ auto_verify_after_patch_for_prompt() {
   workspace_id=$1
   workspace_path=$2
   prompt_text=$3
-  command_mode=$4
+  requested_command_mode=$4
   blocked_file=$5
   report_file=$6
   auto_verify_command_mode="all"

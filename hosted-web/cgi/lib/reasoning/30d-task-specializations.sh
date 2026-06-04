@@ -67,20 +67,6 @@ chat_prompt_needs_deep_reasoning() {
   return 1
 }
 
-is_hello_world_script_task() {
-  prompt_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
-  prompt_trimmed=$(trim "$prompt_lower")
-  [ -n "$prompt_trimmed" ] || return 1
-
-  case "$prompt_trimmed" in
-    *hello.sh*hello*world*|*"hello, world"*|*"hello world"*)
-      return 0
-      ;;
-  esac
-
-  return 1
-}
-
 godot_gravity_template_patch() {
   requested_planets_raw=${1:-80}
   case "$requested_planets_raw" in
@@ -2578,4 +2564,3 @@ framework_patch_is_low_confidence() {
 
   return 1
 }
-

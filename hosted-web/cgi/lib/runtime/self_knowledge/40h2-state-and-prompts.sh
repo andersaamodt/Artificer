@@ -46,6 +46,12 @@ self_knowledge_runtime_snapshot_json() {
   runtime_automation_count=0
   runtime_model_count=0
   runtime_active_run_mode=${ARTIFICER_ACTIVE_RUN_MODE:-auto}
+  governed_work_json=$(governed_kernel_status_json)
+  governed_work_installed=false
+  governed_work_record_root=${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}/governed-work
+  if printf '%s' "$governed_work_json" | grep -q '"installed":true'; then
+    governed_work_installed=true
+  fi
 
   if [ -d "$workspaces_dir" ]; then
     runtime_workspace_count=$(find "$workspaces_dir" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
@@ -63,7 +69,7 @@ self_knowledge_runtime_snapshot_json() {
   case "$runtime_automation_count" in ""|*[!0-9]*) runtime_automation_count=0 ;; esac
   case "$runtime_model_count" in ""|*[!0-9]*) runtime_model_count=0 ;; esac
 
-  printf '{"site_data_dir":"%s","state_root":"%s","assay_reports_dir":"%s","assay_runs_dir":"%s","reflexive_knowledge":"%s","self_actuation":"%s","workspace_count":"%s","conversation_count":"%s","automation_count":"%s","model_count":"%s","active_run_mode":"%s"}' \
+  printf '{"site_data_dir":"%s","state_root":"%s","assay_reports_dir":"%s","assay_runs_dir":"%s","reflexive_knowledge":"%s","self_actuation":"%s","workspace_count":"%s","conversation_count":"%s","automation_count":"%s","model_count":"%s","active_run_mode":"%s","governed_work_installed":%s,"governed_work_record_root":"%s"}' \
     "$(json_escape "$runtime_site_data")" \
     "$(json_escape "$runtime_state_root")" \
     "$(json_escape "$runtime_assay_reports")" \
@@ -74,7 +80,9 @@ self_knowledge_runtime_snapshot_json() {
     "$(json_escape "$runtime_conversation_count")" \
     "$(json_escape "$runtime_automation_count")" \
     "$(json_escape "$runtime_model_count")" \
-    "$(json_escape "$runtime_active_run_mode")"
+    "$(json_escape "$runtime_active_run_mode")" \
+    "$governed_work_installed" \
+    "$(json_escape "$governed_work_record_root")"
 }
 
 self_knowledge_state_json() {

@@ -1220,8 +1220,9 @@ mode_runtime_state_json() {
   improvement_proposals_state=$(mr_improvement_proposals_state_json)
   controller_variants_state=$(mr_controller_variants_state_json)
   quality_scorecard_state=$(mr_quality_scorecard_state_json)
+  governed_work_state=$(governed_kernel_status_json)
 
-  printf '{"scheduler":{"last_tick":"%s","last_tick_iso":"%s","ticks":"%s","last_due_modes":"%s","last_injections":"%s","last_directives_received":"%s","last_directives_emitted":"%s","summary":"%s"},"modes":%s,"skills":%s,"panels":%s,"cooperation":{"pending_total":"%s","modes_with_pending":"%s","recent":%s},"failure_taxonomy":%s,"improvement_proposals":%s,"controller_variants":%s,"quality_scorecard":%s}' \
+  printf '{"scheduler":{"last_tick":"%s","last_tick_iso":"%s","ticks":"%s","last_due_modes":"%s","last_injections":"%s","last_directives_received":"%s","last_directives_emitted":"%s","summary":"%s"},"modes":%s,"skills":%s,"panels":%s,"cooperation":{"pending_total":"%s","modes_with_pending":"%s","recent":%s},"failure_taxonomy":%s,"improvement_proposals":%s,"controller_variants":%s,"quality_scorecard":%s,"governed_work":%s}' \
     "$(json_escape "$last_tick")" \
     "$(json_escape "$last_tick_iso")" \
     "$(json_escape "$ticks")" \
@@ -1239,5 +1240,6 @@ mode_runtime_state_json() {
     "$failure_taxonomy_state" \
     "$improvement_proposals_state" \
     "$controller_variants_state" \
-    "$quality_scorecard_state"
+    "$quality_scorecard_state" \
+    "$governed_work_state"
 }

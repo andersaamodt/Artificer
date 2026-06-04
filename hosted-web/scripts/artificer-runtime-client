@@ -101,7 +101,7 @@ call_action_get() {
     shift 2
     query="${query}&$(url_encode "$key")=$(url_encode "$value")"
   done
-  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" "$api_script" 2>&1 || true)
+  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" sh "$api_script" 2>&1 || true)
   json_payload=$(printf '%s\n' "$response" | strip_headers)
   if [ -n "$json_payload" ]; then
     printf '%s\n' "$json_payload"
@@ -121,7 +121,7 @@ call_action_post() {
     body="${body}&$(url_encode "$key")=$(url_encode "$value")"
   done
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
-  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" "$api_script" 2>&1 || true)
+  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$api_script" 2>&1 || true)
   json_payload=$(printf '%s\n' "$response" | strip_headers)
   if [ -n "$json_payload" ]; then
     printf '%s\n' "$json_payload"

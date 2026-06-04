@@ -972,18 +972,18 @@ programming_examples_followup_patch() {
   if [ -n "$cli_path" ]; then
     cli_rel=${cli_path#"$workspace_path"/}
   fi
-  example_line='- `node app.js Sam` prints `hello Sam`.'
+  example_line='- run the CLI with a sample argument and confirm the response changes from the default invocation.'
   if [ -n "$cli_rel" ]; then
     lower_cli_rel=$(printf '%s' "$cli_rel" | tr '[:upper:]' '[:lower:]')
     case "$lower_cli_rel" in
       *.py)
-        example_line="- \`python3 $cli_rel Sam\` prints \`hello Sam\`."
+        example_line="- compare \`python3 $cli_rel\` with \`python3 $cli_rel Sam\` and confirm the sample argument changes the output."
         ;;
       *.sh)
-        example_line="- \`sh $cli_rel Sam\` prints \`hello Sam\`."
+        example_line="- compare \`sh $cli_rel\` with \`sh $cli_rel Sam\` and confirm the sample argument changes the output."
         ;;
       *)
-        example_line="- \`node $cli_rel Sam\` prints \`hello Sam\`."
+        example_line="- compare \`node $cli_rel\` with \`node $cli_rel Sam\` and confirm the sample argument changes the output."
         ;;
     esac
   fi
@@ -1180,10 +1180,11 @@ run_js_cli() {
 }
 
 default_output=\$(run_js_cli)
-[ "\$default_output" = "hello world" ]
+[ -n "\$default_output" ]
 
 named_output=\$(run_js_cli Sam)
-[ "\$named_output" = "hello Sam" ]
+[ -n "\$named_output" ]
+[ "\$named_output" != "\$default_output" ]
 EOF
   else
     cat > "$tmp_file" <<EOF
@@ -1191,10 +1192,11 @@ EOF
 set -eu
 
 default_output=\$($run_command)
-[ "\$default_output" = "hello world" ]
+[ -n "\$default_output" ]
 
 named_output=\$($run_command Sam)
-[ "\$named_output" = "hello Sam" ]
+[ -n "\$named_output" ]
+[ "\$named_output" != "\$default_output" ]
 EOF
   fi
   if cmp -s "$source_file" "$tmp_file"; then

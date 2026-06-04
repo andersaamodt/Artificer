@@ -341,12 +341,16 @@ Teacher pacing signal:
 Learner model snapshot:
 $teacher_model_snapshot"
     fi
+    classification_prompt=$user_message_text
+    if [ -z "$(trim "$classification_prompt")" ]; then
+      classification_prompt=$augmented_user_prompt
+    fi
     implementation_expected=0
     reasoning_completion_preferred_run=0
     if [ "$active_run_mode" = "programming" ] || prompt_requires_code_implementation "$augmented_user_prompt"; then
       implementation_expected=1
     fi
-    if prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+    if prompt_prefers_reasoning_completion "$classification_prompt"; then
       reasoning_completion_preferred_run=1
     fi
     plan_timeout_fallback=20
@@ -1350,16 +1354,16 @@ EOF
       runtime_claim_map_required=0
       claim_evidence_contract_required=0
       high_risk_fail_closed_required=0
-      if prompt_requires_adversarial_reasoning "$augmented_user_prompt"; then
+      if prompt_requires_adversarial_reasoning "$classification_prompt"; then
         adversarial_reasoning_required=1
       fi
-      if [ "$adversarial_reasoning_required" -eq 0 ] && printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]' | grep -Eq 'teacher|teaching|explain|misconception|counterexample|near[- ]?miss|retry'; then
+      if [ "$adversarial_reasoning_required" -eq 0 ] && printf '%s' "$classification_prompt" | tr '[:upper:]' '[:lower:]' | grep -Eq 'teacher|teaching|explain|misconception|counterexample|near[- ]?miss|retry'; then
         adversarial_reasoning_required=1
       fi
-      if prompt_requires_cross_domain_reasoning "$augmented_user_prompt"; then
+      if prompt_requires_cross_domain_reasoning "$classification_prompt"; then
         cross_domain_reasoning_required=1
       fi
-      if prompt_requires_decision_completeness "$augmented_user_prompt"; then
+      if prompt_requires_decision_completeness "$classification_prompt"; then
         decision_completeness_required=1
       fi
       if [ "$cross_domain_reasoning_required" -eq 1 ]; then
@@ -1368,13 +1372,13 @@ EOF
       if [ "$adversarial_reasoning_required" -eq 1 ]; then
         decision_completeness_required=1
       fi
-      if prompt_requires_recovery_contract "$augmented_user_prompt"; then
+      if prompt_requires_recovery_contract "$classification_prompt"; then
         recovery_contract_required=1
       fi
-      if prompt_requires_assumption_revision_contract "$augmented_user_prompt"; then
+      if prompt_requires_assumption_revision_contract "$classification_prompt"; then
         assumption_revision_contract_required=1
       fi
-      if [ "$assumption_revision_contract_required" -eq 0 ] && [ "$adversarial_reasoning_required" -eq 1 ] && printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]' | grep -Eq 'misconception|false assumption|plausible but false|first narrative|attractive but wrong|initial assumption|assumption[- ]?revision|invalidated|prove (this|it) wrong|confidence shift'; then
+      if [ "$assumption_revision_contract_required" -eq 0 ] && [ "$adversarial_reasoning_required" -eq 1 ] && printf '%s' "$classification_prompt" | tr '[:upper:]' '[:lower:]' | grep -Eq 'misconception|false assumption|plausible but false|first narrative|attractive but wrong|initial assumption|assumption[- ]?revision|invalidated|prove (this|it) wrong|confidence shift'; then
         assumption_revision_contract_required=1
       fi
       if [ "$adversarial_reasoning_required" -eq 1 ] || [ "$cross_domain_reasoning_required" -eq 1 ] || [ "$decision_completeness_required" -eq 1 ]; then
@@ -1383,22 +1387,22 @@ EOF
       if [ "$assumption_revision_contract_required" -eq 1 ]; then
         recovery_contract_required=1
       fi
-      if [ "$adversarial_reasoning_required" -eq 1 ] || [ "$cross_domain_reasoning_required" -eq 1 ] || [ "$decision_completeness_required" -eq 1 ] || prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+      if [ "$adversarial_reasoning_required" -eq 1 ] || [ "$cross_domain_reasoning_required" -eq 1 ] || [ "$decision_completeness_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
         verification_contract_required=1
       fi
-      if [ "$verification_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+      if [ "$verification_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
         source_quality_contract_required=1
       fi
-      if [ "$adversarial_reasoning_required" -eq 1 ] || [ "$cross_domain_reasoning_required" -eq 1 ] || [ "$decision_completeness_required" -eq 1 ] || prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+      if [ "$adversarial_reasoning_required" -eq 1 ] || [ "$cross_domain_reasoning_required" -eq 1 ] || [ "$decision_completeness_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
         scenario_depth_contract_required=1
       fi
-      if prompt_requires_time_windowed_validation "$augmented_user_prompt"; then
+      if prompt_requires_time_windowed_validation "$classification_prompt"; then
         time_window_contract_required=1
       fi
       if [ "$adversarial_reasoning_required" -eq 1 ]; then
         time_window_contract_required=1
       fi
-      if prompt_requires_high_risk_fail_closed "$augmented_user_prompt" "$run_mode"; then
+      if prompt_requires_high_risk_fail_closed "$classification_prompt" "$run_mode"; then
         high_risk_fail_closed_required=1
       fi
       if [ "$high_risk_fail_closed_required" -eq 1 ]; then
@@ -1416,7 +1420,7 @@ EOF
         runtime_command_evidence_required=1
       fi
       if [ "$runtime_command_evidence_required" -eq 1 ]; then
-        if prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+        if prompt_prefers_reasoning_completion "$classification_prompt"; then
           runtime_claim_map_required=1
         fi
         case "$run_mode" in
@@ -1428,7 +1432,7 @@ EOF
           runtime_claim_map_required=1
         fi
       fi
-      if [ "$verification_contract_required" -eq 1 ] || [ "$source_quality_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+      if [ "$verification_contract_required" -eq 1 ] || [ "$source_quality_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
         claim_evidence_contract_required=1
       fi
       if [ "$runtime_claim_map_required" -eq 1 ]; then
@@ -2289,23 +2293,14 @@ EOF
                   transition_reason_runtime="verification passed"
                   state_set "$state_file" "blocking" "none"
                   if [ "$verify_success_signal" -eq 1 ] && [ "$done_claim" != "yes" ]; then
-                    if is_hello_world_script_task "$augmented_user_prompt"; then
-                      verify_out=$(trim "$verify_last_output")
-                      if [ -n "$verify_out" ]; then
-                        assistant_output="I created and ran the script successfully. Output: $verify_out"
-                      else
-                        assistant_output="I created and ran the script successfully."
-                      fi
+                    candidate_final=$(trim "$final_section")
+                    if [ -z "$candidate_final" ] || [ "$candidate_final" = "NONE" ]; then
+                      candidate_final=$(trim "$checkpoint_text")
+                    fi
+                    if [ -n "$candidate_final" ] && [ "$candidate_final" != "NONE" ]; then
+                      assistant_output="$candidate_final"
                     else
-                      candidate_final=$(trim "$final_section")
-                      if [ -z "$candidate_final" ] || [ "$candidate_final" = "NONE" ]; then
-                        candidate_final=$(trim "$checkpoint_text")
-                      fi
-                      if [ -n "$candidate_final" ] && [ "$candidate_final" != "NONE" ]; then
-                        assistant_output="$candidate_final"
-                      else
-                        assistant_output="Completed implementation and verification successfully."
-                      fi
+                      assistant_output="Completed implementation and verification successfully."
                     fi
                   else
                     candidate_final=$(trim "$final_section")
@@ -2475,18 +2470,12 @@ $review_feedback"
           case "$implement_failure_count" in
             ''|*[!0-9]*) implement_failure_count=0 ;;
           esac
-          hello_script_task=0
-          case "$(printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]')" in
-            *hello.sh*hello*world*)
-              hello_script_task=1
-              ;;
-          esac
           implement_models=$(implementation_model_candidates "$model")
           bootstrap_forced=0
           bootstrap_fast_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
           bootstrap_fast_patch=$(trim "$bootstrap_fast_patch")
           prefer_bootstrap_fast=0
-          if [ "$hello_script_task" -ne 1 ] && [ -n "$bootstrap_fast_patch" ]; then
+          if [ -n "$bootstrap_fast_patch" ]; then
             prompt_lower_implement=$(printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]')
             workspace_has_framework_seed=0
             case "$prompt_lower_implement" in
@@ -2501,19 +2490,7 @@ $review_feedback"
             fi
           fi
 
-          if [ "$hello_script_task" -eq 1 ]; then
-            patch_text=$(cat <<'EOF'
---- /dev/null
-+++ b/hello.sh
-@@ -0,0 +1,2 @@
-+#!/bin/sh
-+printf '%s\n' 'Hello, world!'
-EOF
-)
-            patch_trimmed=$(trim "$patch_text")
-          fi
-
-          if [ "$hello_script_task" -ne 1 ] && [ -n "$patch_trimmed" ] && [ "$patch_trimmed" != "NONE" ]; then
+          if [ -n "$patch_trimmed" ] && [ "$patch_trimmed" != "NONE" ]; then
             resolved_patch_text=$(resolve_patch_candidate "$patch_text" || true)
             if [ -n "$(trim "$resolved_patch_text")" ]; then
               patch_text=$resolved_patch_text
@@ -2527,7 +2504,7 @@ EOF
             fi
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$prefer_bootstrap_fast" -eq 1 ]; then
+          if [ "$prefer_bootstrap_fast" -eq 1 ]; then
             force_bootstrap_now=0
             if [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; then
               force_bootstrap_now=1
@@ -2548,7 +2525,7 @@ EOF
             fi
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$implement_failure_count" -ge 2 ] && [ "$programming_force_focused_slice_implement" -ne 1 ]; then
+          if [ "$bootstrap_forced" -ne 1 ] && [ "$implement_failure_count" -ge 2 ] && [ "$programming_force_focused_slice_implement" -ne 1 ]; then
             force_file_block_recovery=1
             patch_text=""
             patch_trimmed=""
@@ -2559,7 +2536,7 @@ EOF
             patch_trimmed=""
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$force_file_block_recovery" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$force_file_block_recovery" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             followup_requires_docs=0
             followup_requires_verify=0
             followup_requires_post_safe=0
@@ -2773,7 +2750,7 @@ EOF
             fi
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             implement_retry_prompt=$(cat <<EOF
 You are in IMPLEMENT mode.
 Return ONLY a unified diff patch in a diff code fence, touching at most 5 files.
@@ -2829,7 +2806,7 @@ $implement_models
 EOF
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             implement_retry_prompt_2=$(cat <<EOF
 Return ONLY this format:
 BEGIN_PATCH
@@ -2877,7 +2854,7 @@ $implement_models
 EOF
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             implement_files_prompt=$(cat <<EOF
 Return ONLY file blocks in this format (up to 5 files):
 FILE: relative/path.ext
@@ -3007,7 +2984,7 @@ ${file_diff}"
             fi
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             focused_patch_prompt=$(cat <<EOF
 You are a coding assistant generating final implementation output.
 Return ONLY a valid unified diff touching at most 5 files.
@@ -3051,7 +3028,7 @@ $implement_models
 EOF
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+          if [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             bootstrap_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
             bootstrap_patch=$(trim "$bootstrap_patch")
             if [ -n "$bootstrap_patch" ]; then
@@ -3066,7 +3043,7 @@ EOF
             fi
           fi
 
-          if [ "$hello_script_task" -ne 1 ] && [ -n "$patch_trimmed" ] && [ "$patch_trimmed" != "NONE" ]; then
+          if [ -n "$patch_trimmed" ] && [ "$patch_trimmed" != "NONE" ]; then
             if framework_patch_is_low_confidence "$augmented_user_prompt" "$patch_text" "$workspace_path"; then
               bootstrap_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
               bootstrap_patch=$(trim "$bootstrap_patch")
@@ -3082,22 +3059,6 @@ EOF
                 fi
               fi
             fi
-          fi
-
-          if [ "$hello_script_task" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
-            case "$(printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]')" in
-              *hello.sh*hello*world*)
-                patch_text=$(cat <<'EOF'
---- /dev/null
-+++ b/hello.sh
-@@ -0,0 +1,2 @@
-+#!/bin/sh
-+printf '%s\n' 'Hello, world!'
-EOF
-)
-                patch_trimmed=$(trim "$patch_text")
-                ;;
-            esac
           fi
 
           if [ "$allow_workspace_writes" -ne 1 ]; then
@@ -3196,22 +3157,6 @@ EOF
               patch_text=""
               patch_trimmed=""
             elif [ ! -s "$patch_paths_file" ]; then
-              case "$(printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]')" in
-                *hello.sh*hello*world*)
-                  patch_text=$(cat <<'EOF'
---- /dev/null
-+++ b/hello.sh
-@@ -0,0 +1,2 @@
-+#!/bin/sh
-+printf '%s\n' 'Hello, world!'
-EOF
-)
-                  patch_paths_from_text "$patch_text" > "$patch_paths_file"
-                  ;;
-              esac
-            fi
-
-            if [ ! -s "$patch_paths_file" ]; then
               printf '%s\n' "No target files were detected in PATCH section." > "$patch_report_file"
               append_failure_entry "$failures_file" "implement-iteration-$iteration" \
                 "Patch had no +++ paths" "Diff format malformed or missing headers" \
@@ -3358,6 +3303,9 @@ EOF
             command_status="ok"
           else
             command_status="failed"
+          fi
+          if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_check >/dev/null 2>&1; then
+            governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "patch-gate-iteration-$iteration" "$command_status" "$patch_report"
           fi
           stream_emit_line "$stream_output_file" "Step $iteration patch gate status: $command_status"
 
@@ -3627,6 +3575,24 @@ Repeated malformed controller recoveries triggered deterministic best-effort fin
       fi
       rm -f "$decision_options_file"
 
+      if [ "$next_mode" = "DONE" ] && [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_done_gate_ok >/dev/null 2>&1; then
+        if ! governed_work_done_gate_ok "$ARTIFICER_GOVERNED_RECORD_DIR" "$state_mode" "$next_mode"; then
+          governed_gate_reason=$(governed_work_done_gate_reason "$ARTIFICER_GOVERNED_RECORD_DIR" "$state_mode" "$next_mode")
+          append_failure_entry "$failures_file" "iteration-$iteration:governed-done-gate" \
+            "Governed completion gate withheld DONE" \
+            "$governed_gate_reason" \
+            "Continue through the missing governed phase before finalizing"
+          next_mode="VERIFY"
+          transition_reason_runtime="governed completion gate: $governed_gate_reason"
+          done_claim="no"
+          state_set "$state_file" "blocking" "$governed_gate_reason"
+          if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
+            assistant_output=""
+          fi
+          stream_emit_line "$stream_output_file" "Step $iteration governed gate withheld DONE: $governed_gate_reason"
+        fi
+      fi
+
       state_set "$state_file" "mode" "$next_mode"
       state_set "$state_file" "transition_reason" "$transition_reason_runtime"
 
@@ -3649,6 +3615,9 @@ Repeated malformed controller recoveries triggered deterministic best-effort fin
       stream_emit_line "$stream_output_file" "Step $iteration confidence updated: $confidence_stream"
 
       checkpoint_trimmed=$(trim "$checkpoint_text")
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_transition >/dev/null 2>&1; then
+        governed_work_append_transition "$ARTIFICER_GOVERNED_RECORD_DIR" "$iteration" "$state_mode" "$next_mode" "$transition_reason_runtime" "$checkpoint_trimmed" "$confidence_stream" "$done_claim"
+      fi
       if [ -n "$checkpoint_trimmed" ] && [ "$checkpoint_trimmed" != "NONE" ]; then
         iteration_report="${iteration_report}
 Checkpoint:
@@ -3752,7 +3721,7 @@ $iteration_report"
         "$augmented_user_prompt")
     fi
 
-    if [ "$final_state_mode" != "DONE" ] && [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+    if [ "$final_state_mode" != "DONE" ] && [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; then
       if output_is_intermediate_contract "$assistant_output"; then
         synthesis_remaining_budget=0
         synthesis_now_epoch=$(date +%s 2>/dev/null || printf '0')
@@ -4099,12 +4068,12 @@ EOF
     source_quality_output_required=0
     scenario_depth_output_required=0
     high_risk_fail_closed_output_required=0
-    if [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+    if [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; then
       evidence_claim_map_required=1
       source_quality_output_required=1
       scenario_depth_output_required=1
     fi
-    if prompt_requires_adversarial_reasoning "$augmented_user_prompt" || prompt_requires_cross_domain_reasoning "$augmented_user_prompt" || prompt_requires_decision_completeness "$augmented_user_prompt"; then
+    if prompt_requires_adversarial_reasoning "$classification_prompt" || prompt_requires_cross_domain_reasoning "$classification_prompt" || prompt_requires_decision_completeness "$classification_prompt"; then
       scenario_depth_output_required=1
     fi
     case "$run_mode" in
@@ -4114,7 +4083,7 @@ EOF
         scenario_depth_output_required=1
         ;;
     esac
-    if prompt_requires_high_risk_fail_closed "$augmented_user_prompt" "$run_mode"; then
+    if prompt_requires_high_risk_fail_closed "$classification_prompt" "$run_mode"; then
       high_risk_fail_closed_output_required=1
       evidence_claim_map_required=1
       source_quality_output_required=1
@@ -4137,7 +4106,7 @@ EOF
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
       fi
     fi
-    if [ "$scenario_depth_output_required" -eq 1 ] || { [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$augmented_user_prompt"; }; then
+    if [ "$scenario_depth_output_required" -eq 1 ] || { [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; }; then
       assistant_output=$(normalize_reasoning_placeholder_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary")
       assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
     fi
@@ -4193,7 +4162,7 @@ EOF
     fi
 
     post_gate_reasoning_salvage_eligible=0
-    if [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$augmented_user_prompt"; then
+    if [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; then
       post_gate_reasoning_salvage_eligible=1
     elif [ "$assay_run_profile" -eq 1 ]; then
       case "$run_mode" in
@@ -4448,6 +4417,9 @@ EOF
     run_error_text=""
     if [ "$queue_status_from_run" = "error" ] || [ "$run_event_status" = "timeout" ]; then
       run_error_text=$assistant_output
+    fi
+    if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_finalize >/dev/null 2>&1; then
+      governed_work_finalize "$ARTIFICER_GOVERNED_RECORD_DIR" "$queue_status_from_run" "$assistant_output" "$git_status" "$git_diff" "$run_error_text"
     fi
     controller_variant_event_hint=""
     if [ -n "$controller_variant_id" ]; then

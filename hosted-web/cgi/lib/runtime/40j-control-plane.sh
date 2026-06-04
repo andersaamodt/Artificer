@@ -42,7 +42,7 @@ control_plane_call_action_get_json() {
     shift 2
     query="${query}&$(control_plane_url_encode "$key")=$(control_plane_url_encode "$value")"
   done
-  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" "$ARTIFICER_API_SCRIPT" 2>&1 || true)
+  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" sh "$ARTIFICER_API_SCRIPT" 2>&1 || true)
   json_payload=$(printf '%s\n' "$response" | control_plane_strip_headers)
   if [ -n "$(trim "$json_payload")" ]; then
     printf '%s\n' "$json_payload"
@@ -62,7 +62,7 @@ control_plane_call_action_post_json() {
     body="${body}&$(control_plane_url_encode "$key")=$(control_plane_url_encode "$value")"
   done
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
-  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" "$ARTIFICER_API_SCRIPT" 2>&1 || true)
+  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$ARTIFICER_API_SCRIPT" 2>&1 || true)
   json_payload=$(printf '%s\n' "$response" | control_plane_strip_headers)
   if [ -n "$(trim "$json_payload")" ]; then
     printf '%s\n' "$json_payload"
@@ -574,14 +574,16 @@ control_plane_health_json() {
   if [ -x "$runtime_client_path" ]; then
     runtime_client_exists=1
   fi
-  printf '{"success":true,"api_version":"%s","runtime":{"api_script":"%s","runtime_client":"%s","runtime_client_exists":%s,"default_model":"%s","installed_model_count":%s,"lsp_probe_available":%s}}' \
+  governed_work_json=$(governed_kernel_status_json)
+  printf '{"success":true,"api_version":"%s","runtime":{"api_script":"%s","runtime_client":"%s","runtime_client_exists":%s,"default_model":"%s","installed_model_count":%s,"lsp_probe_available":%s,"governed_work":%s}}' \
     "$(json_escape "$(control_plane_api_version)")" \
     "$(json_escape "$ARTIFICER_API_SCRIPT")" \
     "$(json_escape "$runtime_client_path")" \
     "$runtime_client_exists" \
     "$(json_escape "$(default_model)")" \
     "$model_count" \
-    "$lsp_support"
+    "$lsp_support" \
+    "$governed_work_json"
 }
 
 control_plane_describe_json() {

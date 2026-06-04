@@ -1,157 +1,109 @@
-    if is_hello_world_script_task "$user_prompt"; then
-      stream_emit_line "$stream_output_file" "Detected hello-world script task."
-      hello_file="$workspace_path/hello.sh"
-      write_ok=1
-      run_status="failed"
-      run_output=""
-      run_decision_hint=""
-      blocked_commands_json="[]"
-      quick_plan=$(cat <<EOF
-Goal:
-- Create hello.sh, make it executable, and run it.
-Subgoals:
-- write script content
-- set executable bit
-- execute and capture output
-Constraints:
-- stay inside workspace root
-Unknowns:
-- command approval policy
-Next Action:
-- run ./hello.sh
-Completion Criteria:
-- output is "Hello, world!"
+    governed_work_required=0
+    if governed_work_required_for_prompt "$run_mode" "$user_prompt"; then
+      governed_work_required=1
+    fi
+    if [ "$governed_work_required" -eq 1 ]; then
+      governed_run_event_id=$run_event_id
+      if [ -z "$governed_run_event_id" ]; then
+        governed_run_event_id="run-live"
+      fi
+      governed_record_dir=$(governed_work_record_dir_for_run "$workspace_id" "$conversation_id" "$governed_run_event_id")
+      governed_work_init_record "$governed_record_dir" "$workspace_id" "$conversation_id" "$governed_run_event_id" "$workspace_path" "$user_prompt" "$run_mode" "$model"
+      ARTIFICER_GOVERNED_RECORD_DIR=$governed_record_dir
+      export ARTIFICER_GOVERNED_RECORD_DIR
+      stream_emit_line "$stream_output_file" "Governed work record initialized."
+
+      if ! governed_kernel_is_available; then
+        stream_emit_line "$stream_output_file" "Governed Work Kernel preflight failed."
+        assistant_output=$(cat <<EOF
+Outcome: I did not start the programming run because the Governed Work Kernel is not available in the runtime environment.
+Verification Evidence: Artificer requires the external \`governed-work-kernel\` executable for programming runs, and the runtime preflight could not confirm an installed kernel.
+Risks: Continuing without the governed runtime would bypass the durable work-record and typed continuation gate that this programming path now requires.
+Next Improvement: Install or expose \`governed-work-kernel\` on PATH for the Artificer runtime, then rerun this task.
 EOF
 )
+        append_message "$conv_dir" "assistant" "$assistant_output"
 
-      if [ "$allow_workspace_writes" -ne 1 ]; then
-        write_ok=0
-      elif ! cat > "$hello_file" <<'EOF'
-#!/bin/sh
-printf '%s\n' 'Hello, world!'
-EOF
-      then
-        write_ok=0
-      fi
-      if [ "$write_ok" -eq 1 ]; then
-        stream_emit_line "$stream_output_file" "Created hello.sh."
-      else
-        if [ "$allow_workspace_writes" -ne 1 ]; then
-          stream_emit_line "$stream_output_file" "Write blocked by read-only permissions."
-        else
-          stream_emit_line "$stream_output_file" "Failed to create hello.sh."
+        git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
+        git_diff=$(cd "$workspace_path" && git --no-pager diff --no-color 2>/dev/null || printf 'Not a git repository.')
+        if [ -z "$git_diff" ]; then
+          git_diff="No working tree changes."
         fi
-      fi
-      if [ "$write_ok" -eq 1 ]; then
-        chmod +x "$hello_file" 2>/dev/null || true
-        stream_emit_line "$stream_output_file" "Marked hello.sh executable. Running ./hello.sh."
-        tool_out=$(mktemp)
-        tool_status_file=$(mktemp)
-        tool_decision_hint_file=$(mktemp)
-        execute_mediated_command "$workspace_id" "$workspace_path" "./hello.sh" "$tool_out" "$tool_status_file" "$command_mode" "$blocked_commands_file" "$tool_decision_hint_file"
-        run_status=$(cat "$tool_status_file" 2>/dev/null || printf '%s' "failed")
-        run_decision_hint=$(cat "$tool_decision_hint_file" 2>/dev/null || printf '%s' "")
-        run_output=$(sed -n '1,220p' "$tool_out")
-        stream_emit_line "$stream_output_file" "Command status: $run_status"
-        rm -f "$tool_out" "$tool_status_file" "$tool_decision_hint_file"
-      fi
 
-      if [ "$write_ok" -ne 1 ]; then
-        if [ "$allow_workspace_writes" -ne 1 ]; then
-          assistant_output="I couldn't create hello.sh because permissions are set to Read only. Switch permissions to Workspace write or Default and retry."
-        else
-          assistant_output="I couldn't create hello.sh in the workspace root."
-        fi
-      elif [ "$run_status" = "ok" ]; then
-        hello_line=$(trim "$(printf '%s\n' "$run_output" | sed -n '1p')")
-        if [ -n "$hello_line" ]; then
-          assistant_output="I created hello.sh, made it executable, and ran it. Output: $hello_line"
-        else
-          assistant_output="I created hello.sh and ran it successfully."
-        fi
-      elif [ "$run_status" = "approval_required" ]; then
-        assistant_output="I created hello.sh. I need command approval to run it."
-        stream_emit_line "$stream_output_file" "Waiting for command approval."
-      else
-        assistant_output="I created hello.sh, but running it failed: $(trim "$run_output")"
-      fi
-
-      append_message "$conv_dir" "assistant" "$assistant_output"
-
-      git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
-      git_diff=$(cd "$workspace_path" && git --no-pager diff --no-color 2>/dev/null || printf 'Not a git repository.')
-      if [ -z "$git_diff" ]; then
-        git_diff="No working tree changes."
-      fi
-
-      blocked_commands_json=$(blocked_command_json_from_file "$blocked_commands_file")
-      queue_status_from_run="done"
-      if [ "$blocked_commands_json" != "[]" ]; then
-        queue_status_from_run="awaiting_approval"
-        save_approval_request_from_blocked_file "$conv_dir" "$blocked_commands_file" >/dev/null 2>&1 || true
-        if [ "$run_status" = "approval_required" ]; then
-          save_approval_request "$conv_dir" "./hello.sh" "approval-required" >/dev/null 2>&1 || true
-        fi
-      elif [ "$write_ok" -ne 1 ] || [ "$run_status" = "failed" ] || [ "$run_status" = "blocked" ]; then
         queue_status_from_run="error"
-      fi
-      if [ "$queue_status_from_run" != "awaiting_approval" ]; then
-        clear_approval_request "$conv_dir"
-      fi
-      queue_finalize_for_run_item "$conv_dir" "$queue_item_id" "$queue_status_from_run" ""
-      stream_emit_line "$stream_output_file" "Run finalized with status: $queue_status_from_run"
+        queue_finalize_for_run_item "$conv_dir" "$queue_item_id" "$queue_status_from_run" ""
+        stream_emit_line "$stream_output_file" "Run finalized with status: $queue_status_from_run"
 
-      assistant_json=$(json_escape "$assistant_output")
-      plan_json=$(json_escape "$quick_plan")
-      model_json=$(json_escape "$model")
-      git_status_json=$(json_escape "$git_status")
-      git_diff_json=$(json_escape "$git_diff")
-      session_log=$(cat <<EOF
-## hello-fast-path
-write_ok=$write_ok
-run_status=$run_status
-run_output:
-$run_output
+        governed_preflight_plan=$(cat <<EOF
+Goal:
+- Execute the requested programming task through the governed runtime path.
+Subgoals:
+- initialize a durable governed work record
+- verify the external governed kernel is available
+- fail closed before implementation if the kernel is missing
+Constraints:
+- do not start programming without the governed runtime
+Unknowns:
+- whether the runtime PATH exposes the external kernel executable
+Next Action:
+- make the governed kernel available, then rerun
+Completion Criteria:
+- programming starts only after governed runtime preflight passes
 EOF
 )
-      run_finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-      run_stream_preview=$(sed -n '1,320p' "$stream_output_file" 2>/dev/null || true)
-      run_error_text=""
-      hello_task_status_json=$(task_status_empty_json)
-      if [ "$queue_status_from_run" = "error" ]; then
-        run_error_text=$assistant_output
-      fi
-      hello_event_json=$(build_run_event_json \
-        "$queue_status_from_run" \
-        "$run_started_iso" \
-        "$run_finished_iso" \
-        "$model" \
-        "$quick_plan" \
-        "[]" \
-        "$run_stream_preview" \
-        "" \
-        "$session_log" \
-        "mode=DONE" \
-        "$git_status" \
-        "$git_diff" \
-        "$run_error_text" \
-        "$run_decision_hint" \
-        "$run_event_id" \
-        "$hello_task_status_json" \
-        "$run_message_anchor" \
-        "$assay_task_id" \
-        "$assistant_output" \
-        "")
-      append_run_event_json "$conv_dir" "$hello_event_json"
-      run_runtime_mark_finalized
-      session_json=$(json_escape "$session_log")
-      state_json=$(json_escape "mode=DONE")
-      decision_hint_json=$(json_escape "$(trim "$run_decision_hint")")
+        governed_preflight_session_log=$(cat <<EOF
+## governed-kernel-preflight
+required=1
+kernel_available=0
+record_dir=$governed_record_dir
+EOF
+)
+        run_finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        run_stream_preview=$(sed -n '1,320p' "$stream_output_file" 2>/dev/null || true)
+        preflight_task_status_json=$(task_status_empty_json)
+        governed_work_append_check "$governed_record_dir" "kernel-preflight" "failed" "Governed Work Kernel was not available to the runtime."
+        governed_work_finalize "$governed_record_dir" "error" "$assistant_output" "$git_status" "$git_diff" "kernel unavailable"
+        preflight_event_json=$(build_run_event_json \
+          "error" \
+          "$run_started_iso" \
+          "$run_finished_iso" \
+          "$model" \
+          "$governed_preflight_plan" \
+          "[]" \
+          "$run_stream_preview" \
+          "" \
+          "$governed_preflight_session_log" \
+          "mode=VERIFY" \
+          "$git_status" \
+          "$git_diff" \
+          "$assistant_output" \
+          "" \
+          "$run_event_id" \
+          "$preflight_task_status_json" \
+          "$run_message_anchor" \
+          "$assay_task_id" \
+          "$assistant_output" \
+          "")
+        append_run_event_json "$conv_dir" "$preflight_event_json"
+        run_runtime_mark_finalized
 
-      printf '{"success":true,"model":"%s","plan":"%s","assistant":"%s","git_status":"%s","git_diff":"%s","commands":[],"blocked_commands":%s,"decision_request":null,"failures":"","session_log":"%s","state":"%s","decision_hint":"%s","task_status":%s}\n' \
-        "$model_json" "$plan_json" "$assistant_json" "$git_status_json" "$git_diff_json" "$blocked_commands_json" "$session_json" "$state_json" "$decision_hint_json" "$hello_task_status_json"
-      rm -f "$valid_attachment_ids" "$blocked_commands_file" "$queue_explicit_skills_override_file" "$request_explicit_skills_file" "$prompt_explicit_skills_file" "$explicit_skills_file"
-      exit 0
+        assistant_json=$(json_escape "$assistant_output")
+        plan_json=$(json_escape "$governed_preflight_plan")
+        model_json=$(json_escape "$model")
+        git_status_json=$(json_escape "$git_status")
+        git_diff_json=$(json_escape "$git_diff")
+        session_json=$(json_escape "$governed_preflight_session_log")
+        state_json=$(json_escape "mode=VERIFY")
+        printf '{"success":true,"model":"%s","plan":"%s","assistant":"%s","git_status":"%s","git_diff":"%s","commands":[],"blocked_commands":[],"decision_request":null,"failures":"","session_log":"%s","state":"%s","task_status":%s}\n' \
+          "$model_json" "$plan_json" "$assistant_json" "$git_status_json" "$git_diff_json" "$session_json" "$state_json" "$preflight_task_status_json"
+        rm -f "$valid_attachment_ids" "$blocked_commands_file" "$queue_explicit_skills_override_file" "$request_explicit_skills_file" "$prompt_explicit_skills_file" "$explicit_skills_file"
+        exit 0
+      fi
+
+      governed_work_append_check "$governed_record_dir" "kernel-preflight" "ok" "Governed Work Kernel is installed and available to the runtime."
+      stream_emit_line "$stream_output_file" "Governed Work Kernel preflight passed."
+    else
+      unset ARTIFICER_GOVERNED_RECORD_DIR 2>/dev/null || true
     fi
 
     model_inventory_known=0
