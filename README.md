@@ -110,8 +110,7 @@ The native desktop app locates Artificer core in this order:
 
 Durable native UI Preferences live in
 `${XDG_CONFIG_HOME:-$HOME/.config}/artificer/ui-prefs.env`. Native runtime
-state, including voice automation status and logs, lives under
-`${XDG_STATE_HOME:-$HOME/.local/state}/artificer-native`.
+state lives under `${XDG_STATE_HOME:-$HOME/.local/state}/artificer-native`.
 
 Implemented natively:
 
@@ -129,11 +128,6 @@ Implemented natively:
 - Automations sidebar panel with add/list/run controls plus Preferences controls
   for launching, pausing, and checking due automations in the existing Artificer
   background runtime
-- voice automation Preferences and a local app-hosted listener for
-  user-configured local command phrases, built-in macOS-style commands,
-  voice dictation into the frontmost app, current-notification reading aloud,
-  and separate opt-ins for voice-to-Artificer prompts and voice-triggered
-  Artificer actions
 - Artificer Web as a browser client for a local or remote Artificer runtime,
   served by the Remote Bridge over localhost, explicit LAN exposure, or an
   optional Tor hidden service
@@ -167,16 +161,6 @@ Deferred on purpose:
 - the detailed self-improvement/assay dashboards stay in Artificer Web; the
   native app exposes the underlying run/session controls without cloning every
   diagnostic visualization
-
-Voice control expansion ideas for later:
-
-- FOSS-first audio isolation and playback contamination handling:
-  [docs/VOICE_AUDIO_ISOLATION_DESIGN.md](docs/VOICE_AUDIO_ISOLATION_DESIGN.md)
-- context-sensitive command lists that change with the active app
-- more reliable named-control clicking for commands like `Click Done` across
-  every native app
-- VoiceOver command parity
-- code-aware dictation modes for programming editors
 
 ## Source Layout
 

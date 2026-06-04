@@ -1428,19 +1428,19 @@ private struct AutomationSidebarRow: View {
       Task { await model.selectAutomationsPanel() }
     } label: {
       HStack(spacing: 8) {
-        Image(systemName: model.voiceAutomationsEnabled ? "waveform.circle.fill" : "clock.arrow.circlepath")
-          .foregroundStyle(model.voiceAutomationsEnabled ? Color.accentColor : Color.secondary)
+        Image(systemName: "clock.arrow.circlepath")
+          .foregroundStyle((model.daemonStatus?.enabled ?? false) ? Color.accentColor : Color.secondary)
           .frame(width: 18)
         VStack(alignment: .leading, spacing: 2) {
           Text("Automations")
             .font(.system(size: 13, weight: .semibold))
-          Text(model.voiceAutomationStatus?.status ?? "background runtime")
+          Text(model.daemonStatus?.status ?? "background runtime")
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
         Spacer()
-        if model.voiceAutomationsEnabled {
+        if model.daemonStatus?.enabled ?? false {
           Circle()
             .fill(Color.green)
             .frame(width: 7, height: 7)
@@ -4937,8 +4937,6 @@ private struct SettingsView: View {
   @ViewBuilder
   private var selectedPane: some View {
     switch model.preferencesTab {
-    case "voice-control":
-      VoiceControlPreferencesTab(model: model)
     case "automations":
       AutomationsPreferencesTab(model: model)
     case "approvals":
@@ -4965,7 +4963,6 @@ private struct PreferencesTabDescriptor: Identifiable {
 
 private let preferencesTabs = [
   PreferencesTabDescriptor(id: "general", title: "General", systemImage: "gearshape"),
-  PreferencesTabDescriptor(id: "voice-control", title: "Voice Control", systemImage: "waveform.circle"),
   PreferencesTabDescriptor(id: "automations", title: "Automations", systemImage: "clock.arrow.circlepath"),
   PreferencesTabDescriptor(id: "approvals", title: "Approvals", systemImage: "terminal"),
   PreferencesTabDescriptor(id: "self-improve", title: "Self-improve", systemImage: "wand.and.stars"),
@@ -8107,7 +8104,6 @@ private final class ArtificerModel: ObservableObject {
   func bootstrap() async {
     await refreshDoctor()
     await loadDesktopPrefs()
-    await startVoiceAutomationLoopAfterLaunchIfNeeded()
     await hydrateStartupSidebar()
     await refreshAll()
   }
@@ -8129,8 +8125,6 @@ private final class ArtificerModel: ObservableObject {
     await loadDaemonStatus()
     await loadAutomations()
     await loadDesktopPrefs()
-    await loadVoiceAudioOutputs()
-    await loadVoiceAutomationStatus()
     await loadRemoteStatus()
     await loadDictationStatus()
     await loadDictationPreferences()
@@ -8151,8 +8145,6 @@ private final class ArtificerModel: ObservableObject {
     await loadLlmRuntimeSettings()
     await loadDaemonStatus()
     await loadDesktopPrefs()
-    await loadVoiceAudioOutputs()
-    await loadVoiceAutomationStatus()
     await loadRemoteStatus()
     await loadDictationStatus()
     await loadDictationPreferences()
@@ -9058,32 +9050,6 @@ private final class ArtificerModel: ObservableObject {
     if let value = prefs["menu_bar_icon"] {
       menuBarIconEnabled = desktopLaunchBool(value)
     }
-    if let value = prefs["voice_automations"] {
-      voiceAutomationsEnabled = desktopLaunchBool(value)
-    }
-    if let value = prefs["voice_automation_sound"] {
-      voiceRecognitionSoundEnabled = desktopLaunchBool(value)
-    }
-    voiceRecognitionSoundOutput = prefs["voice_automation_sound_output"] ?? voiceRecognitionSoundOutput
-    if let value = prefs["voice_builtin_commands"] {
-      voiceBuiltinCommandsEnabled = desktopLaunchBool(value)
-    }
-    if let value = prefs["voice_dictation_commands"] {
-      voiceDictationCommandsEnabled = desktopLaunchBool(value)
-    }
-    if let value = prefs["voice_automation_llm_prompts"] {
-      voiceLlmPromptsEnabled = desktopLaunchBool(value)
-    }
-    if let value = prefs["voice_automation_llm_actions"] {
-      voiceLlmActionsEnabled = desktopLaunchBool(value)
-    }
-    voiceWakePhrases = prefs["voice_wake_phrases"] ?? voiceWakePhrases
-    voiceLocalAction1Name = prefs["voice_local_action_1_name"] ?? voiceLocalAction1Name
-    voiceLocalAction1Command = prefs["voice_local_action_1_command"] ?? voiceLocalAction1Command
-    voiceLocalAction1Phrases = prefs["voice_local_action_1_phrases"] ?? voiceLocalAction1Phrases
-    voiceLocalAction2Name = prefs["voice_local_action_2_name"] ?? voiceLocalAction2Name
-    voiceLocalAction2Command = prefs["voice_local_action_2_command"] ?? voiceLocalAction2Command
-    voiceLocalAction2Phrases = prefs["voice_local_action_2_phrases"] ?? voiceLocalAction2Phrases
     selectedThemeID = AppTheme.resolved(prefs["theme_id"] ?? selectedThemeID).id
     if let value = prefs["remote_bridge"] {
       remoteBridgeEnabled = desktopLaunchBool(value)
@@ -10100,15 +10066,6 @@ private final class ArtificerModel: ObservableObject {
 
   private func applyDesktopPrefs(_ prefs: DesktopPrefsResponse) {
     menuBarIconEnabled = prefs.menuBarIcon
-    voiceAutomationsEnabled = prefs.voiceAutomations
-    voiceRecognitionSoundEnabled = prefs.voiceRecognitionSound
-    voiceRecognitionSoundOutput = prefs.voiceRecognitionSoundOutput.isEmpty ? "default" : prefs.voiceRecognitionSoundOutput
-    voiceBuiltinCommandsEnabled = prefs.voiceBuiltinCommands
-    voiceDictationCommandsEnabled = prefs.voiceDictationCommands
-    voiceLlmPromptsEnabled = prefs.voiceLlmPrompts
-    voiceLlmActionsEnabled = prefs.voiceLlmActions
-    voiceWakePhrases = prefs.voiceWakePhrases.isEmpty ? "artificer, hey artificer" : prefs.voiceWakePhrases
-    loadVoiceLocalActions(from: prefs)
     selectedThemeID = AppTheme.resolved(prefs.themeID).id
     organizeMode = canonicalOrganizeMode(prefs.organizeMode)
     organizeSort = canonicalOrganizeSort(prefs.organizeSort)

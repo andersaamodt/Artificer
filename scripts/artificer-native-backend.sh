@@ -13,10 +13,6 @@ Actions:
   desktop-prefs-set KEY ENABLED
   desktop-value-set KEY VALUE
   desktop-selection-set WORKSPACE_ID CONVERSATION_ID
-  voice-automations-status
-  voice-audio-isolation-status
-  voice-audio-outputs
-  voice-automations-tick
   remote-status
   remote-enable
   remote-disable
@@ -77,7 +73,6 @@ Actions:
   dictation-levels [SESSION_ID]
   dictation-stop SESSION_ID
   dictation-transcribe-file AUDIO_PATH [LANGUAGE]
-  voice-automations-handle-text TEXT
   self-improve-settings
   self-improve-codex-work-check-set ENABLED
   self-improve-run-options-set OBJECTIVE COMPETITION_ENABLED CHALLENGER_MODEL CODEX_WORK_CHECK SOURCE_PAPERS SOURCE_WEB SOURCE_RUNTIME SOURCE_REPO SOURCE_PLATFORM
@@ -306,7 +301,7 @@ canonical_desktop_pref_key() {
   key=$1
   reject_line_breaks "$key" "desktop preference key"
   case "$key" in
-    background_mode|menu_bar_icon|voice_automations|voice_automation_sound|voice_builtin_commands|voice_dictation_commands|voice_automation_llm_prompts|voice_automation_llm_actions|remote_bridge|remote_tor|remote_lan|remote_allow_execute|remote_allow_self_actuation)
+    background_mode|menu_bar_icon|remote_bridge|remote_tor|remote_lan|remote_allow_execute|remote_allow_self_actuation)
       printf '%s\n' "$key"
       ;;
     *)
@@ -320,7 +315,7 @@ canonical_desktop_value_key() {
   key=$1
   reject_line_breaks "$key" "desktop preference key"
   case "$key" in
-    selected_workspace_id|selected_conversation_id|theme_id|organize_mode|organize_sort|organize_show|workspace_order|conversation_order_by_workspace|voice_automation_sound_output|voice_wake_phrases|voice_local_action_1_name|voice_local_action_1_command|voice_local_action_1_phrases|voice_local_action_2_name|voice_local_action_2_command|voice_local_action_2_phrases)
+    selected_workspace_id|selected_conversation_id|theme_id|organize_mode|organize_sort|organize_show|workspace_order|conversation_order_by_workspace)
       printf '%s\n' "$key"
       ;;
     *)
@@ -387,20 +382,20 @@ read_desktop_value() {
 desktop_prefs_json() {
   background_mode=$(read_desktop_pref background_mode 2>/dev/null || printf '%s\n' 0)
   menu_bar_icon=$(read_desktop_pref menu_bar_icon 2>/dev/null || printf '%s\n' 0)
-  voice_automations=$(read_desktop_pref voice_automations 2>/dev/null || printf '%s\n' 0)
-  voice_automation_sound=$(read_desktop_pref voice_automation_sound 2>/dev/null || printf '%s\n' 0)
-  voice_builtin_commands=$(read_desktop_pref voice_builtin_commands 2>/dev/null || printf '%s\n' 1)
-  voice_dictation_commands=$(read_desktop_pref voice_dictation_commands 2>/dev/null || printf '%s\n' 1)
-  voice_automation_llm_prompts=$(read_desktop_pref voice_automation_llm_prompts 2>/dev/null || printf '%s\n' 0)
-  voice_automation_llm_actions=$(read_desktop_pref voice_automation_llm_actions 2>/dev/null || printf '%s\n' 0)
-  voice_automation_sound_output=$(read_desktop_value voice_automation_sound_output 2>/dev/null || printf 'default')
-  voice_wake_phrases=$(read_desktop_value voice_wake_phrases 2>/dev/null || printf 'artificer, hey artificer')
-  voice_local_action_1_name=$(read_desktop_value voice_local_action_1_name 2>/dev/null || printf '')
-  voice_local_action_1_command=$(read_desktop_value voice_local_action_1_command 2>/dev/null || printf '')
-  voice_local_action_1_phrases=$(read_desktop_value voice_local_action_1_phrases 2>/dev/null || printf '')
-  voice_local_action_2_name=$(read_desktop_value voice_local_action_2_name 2>/dev/null || printf '')
-  voice_local_action_2_command=$(read_desktop_value voice_local_action_2_command 2>/dev/null || printf '')
-  voice_local_action_2_phrases=$(read_desktop_value voice_local_action_2_phrases 2>/dev/null || printf '')
+  voice_automations=0
+  voice_automation_sound=0
+  voice_builtin_commands=0
+  voice_dictation_commands=0
+  voice_automation_llm_prompts=0
+  voice_automation_llm_actions=0
+  voice_automation_sound_output=default
+  voice_wake_phrases=
+  voice_local_action_1_name=
+  voice_local_action_1_command=
+  voice_local_action_1_phrases=
+  voice_local_action_2_name=
+  voice_local_action_2_command=
+  voice_local_action_2_phrases=
   theme_id=$(read_desktop_value theme_id 2>/dev/null || printf 'system')
   organize_mode=$(read_desktop_value organize_mode 2>/dev/null || printf 'project')
   organize_sort=$(read_desktop_value organize_sort 2>/dev/null || printf 'updated')
@@ -416,12 +411,6 @@ desktop_prefs_json() {
   remote_allow_self_actuation=$(read_desktop_pref remote_allow_self_actuation 2>/dev/null || printf '%s\n' 0)
   background_mode=$(bool_pref_value "$background_mode" 2>/dev/null || printf '%s\n' 0)
   menu_bar_icon=$(bool_pref_value "$menu_bar_icon" 2>/dev/null || printf '%s\n' 0)
-  voice_automations=$(bool_pref_value "$voice_automations" 2>/dev/null || printf '%s\n' 0)
-  voice_automation_sound=$(bool_pref_value "$voice_automation_sound" 2>/dev/null || printf '%s\n' 0)
-  voice_builtin_commands=$(bool_pref_value "$voice_builtin_commands" 2>/dev/null || printf '%s\n' 1)
-  voice_dictation_commands=$(bool_pref_value "$voice_dictation_commands" 2>/dev/null || printf '%s\n' 1)
-  voice_automation_llm_prompts=$(bool_pref_value "$voice_automation_llm_prompts" 2>/dev/null || printf '%s\n' 0)
-  voice_automation_llm_actions=$(bool_pref_value "$voice_automation_llm_actions" 2>/dev/null || printf '%s\n' 0)
   case "$organize_mode" in project|chrono) ;; *) organize_mode=project ;; esac
   case "$organize_sort" in updated|created) ;; *) organize_sort=updated ;; esac
   case "$organize_show" in all|relevant|running) ;; *) organize_show=all ;; esac
@@ -504,10 +493,6 @@ runtime_client() {
 automations_script() {
   require_core_root
   sh "$core_root/scripts/artificer-automations.sh" "$@"
-}
-
-voice_automations_script() {
-  sh "$script_dir/artificer-voice-automations.sh" "$@"
 }
 
 remote_bridge_script() {
@@ -757,16 +742,7 @@ case "$action" in
     key=${1-}
     enabled_value=${2-0}
     write_desktop_pref "$key" "$enabled_value"
-    if [ "$key" = "voice_automations" ]; then
-      # Voice automation capture must run from the native app process so macOS
-      # microphone permission applies to Artificer, not to a launchd shell.
-      normalized_enabled=$(bool_pref_value "$enabled_value")
-      if [ "$normalized_enabled" = 1 ]; then
-        voice_automations_script app-hosted >/dev/null
-      else
-        voice_automations_script disable >/dev/null
-      fi
-    elif [ "$key" = "remote_bridge" ]; then
+    if [ "$key" = "remote_bridge" ]; then
       normalized_enabled=$(bool_pref_value "$enabled_value")
       if [ "$normalized_enabled" = 1 ]; then
         remote_bridge_script enable >/dev/null
@@ -818,22 +794,6 @@ case "$action" in
     write_desktop_value selected_workspace_id "$workspace_id"
     write_desktop_value selected_conversation_id "$conversation_id"
     printf '{"success":true}\n'
-    ;;
-  voice-automations-status)
-    voice_automations_script status
-    ;;
-  voice-audio-isolation-status)
-    "$script_dir/artificer-voice-audio-isolation.sh" status
-    ;;
-  voice-audio-outputs)
-    "$script_dir/artificer-ack-sound.sh" list
-    ;;
-  voice-automations-tick)
-    voice_automations_script tick
-    ;;
-  voice-automations-handle-text)
-    text=${1-}
-    voice_automations_script handle-text "$text"
     ;;
   remote-status)
     remote_bridge_script status
