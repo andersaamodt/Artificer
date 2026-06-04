@@ -6,20 +6,7 @@ governed_work_trim() {
 }
 
 governed_work_required_for_prompt() {
-  run_mode_value=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
-  prompt_text=${2-}
-
-  case "$run_mode_value" in
-    programming)
-      return 0
-      ;;
-  esac
-
-  if command -v prompt_requires_code_implementation >/dev/null 2>&1 && prompt_requires_code_implementation "$prompt_text"; then
-    return 0
-  fi
-
-  return 1
+  return 0
 }
 
 governed_kernel_bin() {
@@ -131,6 +118,16 @@ governed_work_counter_value() {
   printf '%s' "$counter_value"
 }
 
+governed_work_read_first_line() {
+  governed_work_read_file_path=$1
+  governed_work_read_fallback=${2:-}
+  if [ -f "$governed_work_read_file_path" ]; then
+    sed -n '1p' "$governed_work_read_file_path" 2>/dev/null || printf '%s' "$governed_work_read_fallback"
+  else
+    printf '%s' "$governed_work_read_fallback"
+  fi
+}
+
 governed_work_mark_phase() {
   record_dir=$1
   phase_name=$(printf '%s' "${2-}" | tr '[:upper:]' '[:lower:]')
@@ -169,7 +166,7 @@ governed_kernel_status_json() {
     license_value=$(governed_kernel_license_value)
   fi
 
-  printf '{"required_for_programming":true,"installed":%s,"bin":"%s","source_dir":"%s","license":"%s","record_root":"%s","record_count":"%s"}' \
+  printf '{"required_for_reasoning":true,"required_for_programming":true,"installed":%s,"bin":"%s","source_dir":"%s","license":"%s","record_root":"%s","record_count":"%s"}' \
     "$kernel_installed" \
     "$(json_escape "$kernel_bin")" \
     "$(json_escape "$source_dir")" \
@@ -201,6 +198,46 @@ governed_work_init_record() {
   cat > "$record_dir/record.json" <<EOF
 {"workspace_id":"$(json_escape "$workspace_id")","conversation_id":"$(json_escape "$conversation_id")","run_event_id":"$(json_escape "$run_event_id")","workspace_path":"$(json_escape "$workspace_path")","run_mode":"$(json_escape "$run_mode_value")","model":"$(json_escape "$model_name")","started_at":"$(json_escape "$started_at")","status":"active","kernel":$kernel_json}
 EOF
+}
+
+governed_work_append_reasoning_transform() {
+  record_dir=$1
+  transform_name=$2
+  prompt_text=$3
+  plan_text=$4
+  assistant_text=$5
+  evidence_text=${6-}
+  status_text=${7:-ok}
+
+  if [ ! -d "$record_dir" ]; then
+    return 0
+  fi
+
+  governed_work_mark_phase "$record_dir" "understand"
+  governed_work_mark_phase "$record_dir" "transform"
+  governed_work_mark_phase "$record_dir" "validate"
+  governed_work_counter_add "$record_dir" "reasoning-total" 1
+  case "$status_text" in
+    ok|done)
+      governed_work_counter_add "$record_dir" "reasoning-ok" 1
+      ;;
+    awaiting_approval)
+      governed_work_counter_add "$record_dir" "reasoning-awaiting-approval" 1
+      ;;
+    *)
+      governed_work_counter_add "$record_dir" "reasoning-failed" 1
+      ;;
+  esac
+
+  reasoned_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  printf '{"reasoned_at":"%s","transform":"%s","status":"%s","prompt_excerpt":"%s","plan_excerpt":"%s","output_excerpt":"%s","evidence_excerpt":"%s"}\n' \
+    "$(json_escape "$reasoned_at")" \
+    "$(json_escape "$transform_name")" \
+    "$(json_escape "$status_text")" \
+    "$(json_escape "$(printf '%s' "$prompt_text" | sed -n '1,40p')")" \
+    "$(json_escape "$(printf '%s' "$plan_text" | sed -n '1,80p')")" \
+    "$(json_escape "$(printf '%s' "$assistant_text" | sed -n '1,80p')")" \
+    "$(json_escape "$(printf '%s' "$evidence_text" | sed -n '1,80p')")" >> "$record_dir/reasoning.ndjson"
 }
 
 governed_work_append_check() {
@@ -287,6 +324,20 @@ governed_work_done_gate_reason() {
   state_mode=$2
   next_mode=$3
 
+  run_mode_value=$(governed_work_read_first_line "$record_dir/run-mode.txt" "")
+  run_mode_value=$(printf '%s' "$run_mode_value" | tr '[:upper:]' '[:lower:]')
+  staged_required=0
+  case "$run_mode_value" in
+    programming|pentest|security-audit)
+      staged_required=1
+      ;;
+  esac
+  if governed_work_phase_seen "$record_dir" "design" || \
+     governed_work_phase_seen "$record_dir" "implement" || \
+     governed_work_phase_seen "$record_dir" "verify"; then
+    staged_required=1
+  fi
+
   design_seen=0
   implement_seen=0
   verify_seen=0
@@ -301,17 +352,19 @@ governed_work_done_gate_reason() {
     verify_seen=1
   fi
 
-  if [ "$design_seen" -ne 1 ]; then
-    printf '%s' "design phase has not been recorded"
-    return 0
-  fi
-  if [ "$implement_seen" -ne 1 ]; then
-    printf '%s' "implement phase has not been recorded"
-    return 0
-  fi
-  if [ "$verify_seen" -ne 1 ]; then
-    printf '%s' "verify phase has not been recorded"
-    return 0
+  if [ "$staged_required" -eq 1 ]; then
+    if [ "$design_seen" -ne 1 ]; then
+      printf '%s' "design phase has not been recorded"
+      return 0
+    fi
+    if [ "$implement_seen" -ne 1 ]; then
+      printf '%s' "implement phase has not been recorded"
+      return 0
+    fi
+    if [ "$verify_seen" -ne 1 ]; then
+      printf '%s' "verify phase has not been recorded"
+      return 0
+    fi
   fi
 
   ok_commands=$(governed_work_counter_value "$record_dir" "commands-ok")
@@ -322,6 +375,70 @@ governed_work_done_gate_reason() {
   fi
 
   printf '%s' ""
+}
+
+governed_work_reasoning_gate_reason() {
+  record_dir=$1
+  assistant_text=${2-}
+
+  if ! governed_work_phase_seen "$record_dir" "understand"; then
+    printf '%s' "reasoning intake phase has not been recorded"
+    return 0
+  fi
+  if ! governed_work_phase_seen "$record_dir" "transform"; then
+    printf '%s' "reasoning transform phase has not been recorded"
+    return 0
+  fi
+  if ! governed_work_phase_seen "$record_dir" "validate"; then
+    printf '%s' "reasoning validation phase has not been recorded"
+    return 0
+  fi
+
+  reasoning_ok=$(governed_work_counter_value "$record_dir" "reasoning-ok")
+  if [ "$reasoning_ok" -le 0 ]; then
+    printf '%s' "no successful reasoning transform has been recorded"
+    return 0
+  fi
+
+  assistant_trimmed=$(governed_work_trim "$assistant_text")
+  case "$assistant_trimmed" in
+    ""|NONE)
+      printf '%s' "final reasoning output is empty"
+      return 0
+      ;;
+  esac
+
+  printf '%s' ""
+}
+
+governed_work_acceptance_gate_reason() {
+  record_dir=$1
+  state_mode=$2
+  next_mode=$3
+  assistant_text=${4-}
+
+  stage_reason=$(governed_work_done_gate_reason "$record_dir" "$state_mode" "$next_mode")
+  if [ -n "$stage_reason" ]; then
+    printf '%s' "$stage_reason"
+    return 0
+  fi
+
+  reasoning_reason=$(governed_work_reasoning_gate_reason "$record_dir" "$assistant_text")
+  if [ -n "$reasoning_reason" ]; then
+    printf '%s' "$reasoning_reason"
+    return 0
+  fi
+
+  printf '%s' ""
+}
+
+governed_work_acceptance_gate_ok() {
+  record_dir=$1
+  state_mode=$2
+  next_mode=$3
+  assistant_text=${4-}
+  gate_reason=$(governed_work_acceptance_gate_reason "$record_dir" "$state_mode" "$next_mode" "$assistant_text")
+  [ -z "$gate_reason" ]
 }
 
 governed_work_done_gate_ok() {
@@ -354,7 +471,7 @@ governed_work_finalize() {
   fi
 
   kernel_json=$(governed_kernel_status_json)
-  printf '{"status":"%s","finished_at":"%s","assistant":"%s","error":"%s","kernel":%s,"commands_total":"%s","commands_ok":"%s","commands_blocked":"%s","commands_approval":"%s","commands_failed":"%s"}\n' \
+  printf '{"status":"%s","finished_at":"%s","assistant":"%s","error":"%s","kernel":%s,"commands_total":"%s","commands_ok":"%s","commands_blocked":"%s","commands_approval":"%s","commands_failed":"%s","reasoning_total":"%s","reasoning_ok":"%s","reasoning_failed":"%s"}\n' \
     "$(json_escape "$final_status")" \
     "$(json_escape "$finished_at")" \
     "$(json_escape "$assistant_text")" \
@@ -364,5 +481,8 @@ governed_work_finalize() {
     "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-ok")")" \
     "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-blocked")")" \
     "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-approval")")" \
-    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-failed")")" > "$record_dir/final-state.json"
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "commands-failed")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "reasoning-total")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "reasoning-ok")")" \
+    "$(json_escape "$(governed_work_counter_value "$record_dir" "reasoning-failed")")" > "$record_dir/final-state.json"
 }

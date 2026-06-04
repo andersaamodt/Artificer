@@ -21,7 +21,7 @@ licensed separately. These are dependencies, not bundled Artificer code.
 
 | Tool | Purpose | License | Boundary |
 | --- | --- | --- | --- |
-| Governed Work Kernel | Governed work-record execution and typed continuation | AGPL-3.0-or-later | Separate executable called through CLI/files; not bundled, vendored, or linked |
+| Governed Work Kernel | Governed reasoning records, typed continuation, and final acceptance gates | AGPL-3.0-or-later | Separate executable called through CLI/files; not bundled, vendored, or linked |
 
 ## Maintenance Rule
 

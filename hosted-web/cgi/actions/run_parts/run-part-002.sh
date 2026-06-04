@@ -16,9 +16,9 @@
       if ! governed_kernel_is_available; then
         stream_emit_line "$stream_output_file" "Governed Work Kernel preflight failed."
         assistant_output=$(cat <<EOF
-Outcome: I did not start the programming run because the Governed Work Kernel is not available in the runtime environment.
-Verification Evidence: Artificer requires the external \`governed-work-kernel\` executable for programming runs, and the runtime preflight could not confirm an installed kernel.
-Risks: Continuing without the governed runtime would bypass the durable work-record and typed continuation gate that this programming path now requires.
+Outcome: I did not start the reasoning run because the Governed Work Kernel is not available in the runtime environment.
+Verification Evidence: Artificer requires the external \`governed-work-kernel\` executable for reasoning runs, and the runtime preflight could not confirm an installed kernel.
+Risks: Continuing without the governed runtime would bypass the durable work-record and typed continuation gate that this reasoning path now requires.
 Next Improvement: Install or expose \`governed-work-kernel\` on PATH for the Artificer runtime, then rerun this task.
 EOF
 )
@@ -36,19 +36,19 @@ EOF
 
         governed_preflight_plan=$(cat <<EOF
 Goal:
-- Execute the requested programming task through the governed runtime path.
+- Execute the requested reasoning task through the governed runtime path.
 Subgoals:
 - initialize a durable governed work record
 - verify the external governed kernel is available
-- fail closed before implementation if the kernel is missing
+- fail closed before reasoning if the kernel is missing
 Constraints:
-- do not start programming without the governed runtime
+- do not start reasoning without the governed runtime
 Unknowns:
 - whether the runtime PATH exposes the external kernel executable
 Next Action:
 - make the governed kernel available, then rerun
 Completion Criteria:
-- programming starts only after governed runtime preflight passes
+- reasoning starts only after governed runtime preflight passes
 EOF
 )
         governed_preflight_session_log=$(cat <<EOF

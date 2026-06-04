@@ -1795,6 +1795,52 @@ $depth_output
         assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
       fi
 
+      quick_governed_forced_status=""
+      quick_governed_blocked_json=$(blocked_command_json_from_file "$blocked_commands_file")
+      quick_governed_reasoning_status="done"
+      if [ "$quick_governed_blocked_json" != "[]" ]; then
+        quick_governed_reasoning_status="awaiting_approval"
+      fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_reasoning_transform >/dev/null 2>&1; then
+        governed_work_append_reasoning_transform \
+          "$ARTIFICER_GOVERNED_RECORD_DIR" \
+          "quick-reasoning" \
+          "$user_message_text" \
+          "$quick_plan" \
+          "$assistant_output" \
+          "$quick_loop_summary" \
+          "$quick_governed_reasoning_status"
+      fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_mark_phase >/dev/null 2>&1; then
+        case "$run_mode" in
+          programming|pentest|security-audit)
+            governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "design"
+            governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "implement"
+            governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "verify"
+            ;;
+        esac
+      fi
+      if [ "$quick_governed_blocked_json" = "[]" ] && \
+         [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && \
+         command -v governed_work_acceptance_gate_ok >/dev/null 2>&1; then
+        if ! governed_work_acceptance_gate_ok "$ARTIFICER_GOVERNED_RECORD_DIR" "DONE" "DONE" "$assistant_output"; then
+          quick_governed_gate_reason=$(governed_work_acceptance_gate_reason "$ARTIFICER_GOVERNED_RECORD_DIR" "DONE" "DONE" "$assistant_output")
+          quick_governed_forced_status="error"
+          if command -v governed_work_append_check >/dev/null 2>&1; then
+            governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "quick-acceptance-gate" "failed" "$quick_governed_gate_reason"
+          fi
+          assistant_output=$(cat <<EOF
+Outcome: I did not finalize the response because the governed reasoning acceptance gate failed.
+Verification Evidence: Governed gate reason: $quick_governed_gate_reason.
+Risks: Returning the prior output would bypass the required typed reasoning record.
+Next Improvement: Rerun with a narrower prompt or a model that can produce a complete governed reasoning transform.
+EOF
+)
+        elif command -v governed_work_append_check >/dev/null 2>&1; then
+          governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "quick-acceptance-gate" "ok" "Quick reasoning record satisfied governed acceptance requirements."
+        fi
+      fi
+
       append_message "$conv_dir" "assistant" "$assistant_output"
 
       git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
@@ -1842,6 +1888,9 @@ $explicit_skill_context_text"
         queue_status_from_run="awaiting_approval"
         save_approval_request_from_blocked_file "$conv_dir" "$blocked_commands_file" >/dev/null 2>&1 || true
       fi
+      if [ "$quick_governed_forced_status" = "error" ]; then
+        queue_status_from_run="error"
+      fi
       if [ "$queue_status_from_run" != "awaiting_approval" ]; then
         clear_approval_request "$conv_dir"
       fi
@@ -1853,6 +1902,9 @@ $explicit_skill_context_text"
       quick_task_status_json=$(task_status_empty_json)
       if [ "$queue_status_from_run" = "error" ]; then
         run_error_text=$assistant_output
+      fi
+      if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_finalize >/dev/null 2>&1; then
+        governed_work_finalize "$ARTIFICER_GOVERNED_RECORD_DIR" "$queue_status_from_run" "$assistant_output" "$git_status" "$git_diff" "$run_error_text"
       fi
       quick_event_json=$(build_run_event_json \
         "$queue_status_from_run" \

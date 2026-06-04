@@ -16,6 +16,14 @@ def controller_output(prompt: str) -> str:
             "No actionable findings.\n"
         )
 
+    if "You are a high-quality conversational assistant." in prompt:
+        return (
+            "Outcome: The governed reasoning path compared the options and chose the lower-risk reversible step first.\n"
+            "Verification Evidence: The answer names the decision, the evidence basis, the main risk, and the next improvement.\n"
+            "Risks: The result is bounded to the stated scenario and should be revisited if new constraints appear.\n"
+            "Next Improvement: Capture the next observation after trying the reversible step.\n"
+        )
+
     if (
         "hello.sh" in prompt
         and (

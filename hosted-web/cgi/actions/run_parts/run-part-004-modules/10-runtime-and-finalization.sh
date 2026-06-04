@@ -4377,6 +4377,41 @@ EOF
         fi
       fi
     fi
+    if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_reasoning_transform >/dev/null 2>&1; then
+      governed_work_append_reasoning_transform \
+        "$ARTIFICER_GOVERNED_RECORD_DIR" \
+        "controller-loop-reasoning" \
+        "$classification_prompt" \
+        "$plan_text" \
+        "$assistant_output" \
+        "$loop_summary" \
+        "$queue_status_from_run"
+    fi
+    if [ "$queue_status_from_run" = "done" ] && \
+       [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && \
+       command -v governed_work_acceptance_gate_ok >/dev/null 2>&1; then
+      if ! governed_work_acceptance_gate_ok "$ARTIFICER_GOVERNED_RECORD_DIR" "$final_state_mode" "DONE" "$assistant_output"; then
+        governed_final_gate_reason=$(governed_work_acceptance_gate_reason "$ARTIFICER_GOVERNED_RECORD_DIR" "$final_state_mode" "DONE" "$assistant_output")
+        append_failure_entry "$failures_file" "final:governed-acceptance-gate" \
+          "Governed acceptance gate withheld final done status" \
+          "$governed_final_gate_reason" \
+          "Rerun with a narrower prompt or a model that can produce a complete governed reasoning transform"
+        if command -v governed_work_append_check >/dev/null 2>&1; then
+          governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "final-acceptance-gate" "failed" "$governed_final_gate_reason"
+        fi
+        queue_status_from_run="error"
+        state_set "$state_file" "blocking" "$governed_final_gate_reason"
+        assistant_output=$(cat <<EOF
+Outcome: I did not finalize the response because the governed reasoning acceptance gate failed.
+Verification Evidence: Governed gate reason: $governed_final_gate_reason.
+Risks: Returning the prior output would bypass the required typed reasoning record.
+Next Improvement: Rerun with a narrower prompt or a model that can produce a complete governed reasoning transform.
+EOF
+)
+      elif command -v governed_work_append_check >/dev/null 2>&1; then
+        governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "final-acceptance-gate" "ok" "Controller-loop reasoning record satisfied governed acceptance requirements."
+      fi
+    fi
     if [ "$queue_status_from_run" != "awaiting_approval" ]; then
       clear_approval_request "$conv_dir"
     fi
