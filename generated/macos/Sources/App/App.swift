@@ -3808,7 +3808,7 @@ private struct ComposerControlRow: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 7) {
-      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: model.selectedSessionID == nil || model.isBusy || model.isDictating) {
+      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: !model.composerHasTarget || model.isSubmittingPrompt || model.isDictating) {
         model.chooseAttachments()
       }
 
@@ -3830,7 +3830,7 @@ private struct ComposerControlRow: View {
       FloatingIconButton(
         title: model.isDictating ? "Stop dictation" : "Dictate prompt",
         systemImage: model.isDictating ? "stop.fill" : "mic.fill",
-        disabled: model.isDictationTranscribing || (model.selectedSessionID == nil && model.activeDraftProjectID == nil) || (model.isBusy && !model.isDictating)
+        disabled: model.isDictationTranscribing || !model.composerHasTarget || (model.isSubmittingPrompt && !model.isDictating)
       ) {
         Task { await model.toggleDictation() }
       }
@@ -3993,7 +3993,7 @@ private struct ComposerModelMenu: View {
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
     .help("\(model.activeComposerModelDescription). Effort: \(model.composerEffortLabel). \(model.activeContextWindowHelp)")
-    .disabled(model.selectedSessionID == nil || model.isBusy)
+    .disabled(!model.composerHasTarget || model.isSubmittingPrompt)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerModelPopover(model: model) {
         isPresented = false
@@ -6502,12 +6502,14 @@ private final class ArtificerModel: ObservableObject {
   @Published var prompt = ""
   @Published var promptDraftsBySessionKey: [String: String] = [:]
   @Published var workspaceDraftsByProject: [String: String] = [:]
+  @Published var draftModelsByProject: [String: String] = [:]
   @Published var activeDraftProjectID: String?
   @Published var workspaceOrderIDs: [String] = []
   @Published var conversationOrderIDsByWorkspace: [String: [String]] = [:]
   @Published var statusMessage = "Ready"
   @Published var lastError = ""
   @Published var isBusy = false
+  @Published var isSubmittingPrompt = false
   @Published var coreRootDraft = ""
   @Published var resolvedCoreRoot = ""
   @Published var coreReady = false
@@ -6727,6 +6729,10 @@ private final class ArtificerModel: ObservableObject {
     return modelDescription(for: active)
   }
 
+  var composerHasTarget: Bool {
+    selectedSessionID != nil || activeDraftProjectID != nil
+  }
+
   var permissionsSummary: String {
     let permission = composerOptionDisplayName(permissionMode)
     let command = composerOptionDisplayName(commandExecMode)
@@ -6899,6 +6905,11 @@ private final class ArtificerModel: ObservableObject {
   }
 
   var activeComposerModel: String {
+    if let draftProjectID = activeDraftProjectID,
+       let draftModel = draftModelsByProject[draftProjectID]?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !draftModel.isEmpty {
+      return draftModel
+    }
     if let sessionModel = selectedSession?.model.trimmingCharacters(in: .whitespacesAndNewlines), !sessionModel.isEmpty {
       return sessionModel
     }
@@ -7958,7 +7969,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   var canSendPrompt: Bool {
-    (selectedSessionID != nil || activeDraftProjectID != nil) && !isBusy && !isDictating && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty)
+    composerHasTarget && !isSubmittingPrompt && !isDictating && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty)
   }
 
   var activeSessionHasOngoingWork: Bool {
@@ -8553,7 +8564,13 @@ private final class ArtificerModel: ObservableObject {
 
   func setSelectedSessionModel(_ modelName: String) async {
     let trimmedModel = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let projectID = selectedProjectID, let sessionID = selectedSessionID, !trimmedModel.isEmpty else { return }
+    guard let projectID = selectedProjectID, !trimmedModel.isEmpty else { return }
+    if let draftProjectID = activeDraftProjectID, draftProjectID == projectID {
+      draftModelsByProject[draftProjectID] = trimmedModel
+      statusMessage = "Draft model updated."
+      return
+    }
+    guard let sessionID = selectedSessionID else { return }
     let result = await runBackend("session-set-model", projectID, sessionID, trimmedModel)
     guard decode(GenericSuccessResponse.self, from: result) != nil else { return }
     if let detail = selectedSession {
@@ -8619,8 +8636,11 @@ private final class ArtificerModel: ObservableObject {
   }
 
   private func sendPrompt(runAfterQueue: Bool) async {
+    guard !isSubmittingPrompt else { return }
     var text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let projectID = selectedProjectID, !text.isEmpty || !pendingAttachments.isEmpty else { return }
+    isSubmittingPrompt = true
+    defer { isSubmittingPrompt = false }
     var sessionID = selectedSessionID
     let draftProjectID = activeDraftProjectID
     if sessionID == nil {
@@ -8652,6 +8672,7 @@ private final class ArtificerModel: ObservableObject {
     guard decode(SessionResponse.self, from: result) != nil else { return }
     if let draftProjectID {
       clearWorkspaceDraft(projectID: draftProjectID)
+      draftModelsByProject[draftProjectID] = nil
     }
     clearPromptDraft(projectID: projectID, sessionID: sessionID)
     prompt = ""
