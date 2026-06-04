@@ -310,8 +310,9 @@ global_safe_default_rules_json() {
   printf ',{"id":"g10","label":"tool version checks","match_mode":"regex","pattern":"^((godot|godot4|python|python3|node|npm|pnpm|yarn|cargo|rustc)[[:space:]]+--version|go[[:space:]]+version)([[:space:]].*)?$"}'
   printf ',{"id":"g11","label":"godot headless smoke test","match_mode":"regex","pattern":"^(godot|godot4)[[:space:]]+--headless[[:space:]]+--path[[:space:]]+\\\\.[[:space:]]+--quit$"}'
   printf ',{"id":"g12","label":"shell syntax check","match_mode":"regex","pattern":"^(sh|bash)[[:space:]]+-n[[:space:]]+[A-Za-z0-9._/-]+$"}'
-  printf ',{"id":"g13","label":"python compile check","match_mode":"regex","pattern":"^(python|python3)[[:space:]]+-m[[:space:]]+py_compile[[:space:]]+[A-Za-z0-9._/-]+$"}'
-  printf ',{"id":"g14","label":"node syntax check","match_mode":"regex","pattern":"^node[[:space:]]+--check[[:space:]]+[A-Za-z0-9._/-]+$"}'
+  printf ',{"id":"g13","label":"file existence check","match_mode":"regex","pattern":"^test[[:space:]]+-f[[:space:]]+[A-Za-z0-9._/-]+$"}'
+  printf ',{"id":"g14","label":"python compile check","match_mode":"regex","pattern":"^(python|python3)[[:space:]]+-m[[:space:]]+py_compile[[:space:]]+[A-Za-z0-9._/-]+$"}'
+  printf ',{"id":"g15","label":"node syntax check","match_mode":"regex","pattern":"^node[[:space:]]+--check[[:space:]]+[A-Za-z0-9._/-]+$"}'
   printf ']'
 }
 
@@ -337,7 +338,7 @@ command_matches_global_safe_default() {
     godot\ --headless\ --path\ .\ --quit|godot4\ --headless\ --path\ .\ --quit)
       return 0
       ;;
-    sh\ -n\ *|bash\ -n\ *|python\ -m\ py_compile\ *|python3\ -m\ py_compile\ *|node\ --check\ *)
+    sh\ -n\ *|bash\ -n\ *|test\ -f\ *|python\ -m\ py_compile\ *|python3\ -m\ py_compile\ *|node\ --check\ *)
       return 0
       ;;
   esac
