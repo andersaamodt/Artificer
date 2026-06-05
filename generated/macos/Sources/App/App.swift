@@ -4075,6 +4075,12 @@ private struct ComposerModelPopover: View {
   @ObservedObject var model: ArtificerModel
   let dismiss: () -> Void
 
+  private var installedModelDescriptions: [(name: String, description: String)] {
+    model.installedModels.map { modelName in
+      (name: modelName, description: model.modelDescription(for: modelName))
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 10) {
@@ -4096,49 +4102,51 @@ private struct ComposerModelPopover: View {
 
       Divider()
 
-      HStack(spacing: 8) {
-        Text("Model")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-        Spacer()
-        Menu {
-          if model.installedModels.isEmpty {
-            Text("No installed models found.")
-          } else {
-            ForEach(model.installedModels, id: \.self) { modelName in
-              Button {
-                Task { await model.setSelectedSessionModel(modelName) }
-                dismiss()
-              } label: {
-                if modelName == model.activeComposerModel {
-                  Label(modelDisplayName(modelName), systemImage: "checkmark")
-                } else {
-                  Text(modelDisplayName(modelName))
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text("Model")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+          Spacer()
+          Text("\(installedModelDescriptions.count) installed")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+          FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
+            Task { await model.loadModelData() }
+          }
+        }
+        if installedModelDescriptions.isEmpty {
+          Text("No installed models found.")
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 4)
+        } else {
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+              ForEach(installedModelDescriptions, id: \.name) { entry in
+                ComposerModelRow(
+                  name: entry.name,
+                  description: entry.description,
+                  isSelected: entry.name == model.activeComposerModel
+                ) {
+                  Task { await model.setSelectedSessionModel(entry.name) }
+                  dismiss()
                 }
               }
             }
+            .padding(2)
           }
-        } label: {
-          HStack(spacing: 6) {
-            Text(modelDisplayName(model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel))
-              .lineLimit(1)
-            Image(systemName: "chevron.right")
-              .font(.caption2.weight(.semibold))
-              .foregroundStyle(.secondary)
-          }
-          .fixedSize(horizontal: true, vertical: true)
+          .frame(minHeight: 0, maxHeight: 240)
         }
-        .menuStyle(.borderlessButton)
-        .help(model.activeComposerModelDescription)
-
-        FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
-          Task { await model.loadModelData() }
-        }
+        Text(model.activeComposerModelDescription)
+          .font(.system(size: 11))
+          .foregroundStyle(.tertiary)
+          .fixedSize(horizontal: false, vertical: true)
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
     }
-    .frame(width: 344)
+    .frame(width: 364)
     .task {
       if model.modelCatalog.isEmpty {
         await model.loadModelCatalog()
@@ -7704,7 +7712,7 @@ private final class ArtificerModel: ObservableObject {
           self.cancelSelectedSessionPolling()
           return
         }
-        await self.loadSelectedSession(status: nil, trackBusy: false)
+        await self.loadSelectedSession(status: nil, trackBusy: false, showLoadingOverlay: false)
       }
     }
   }
@@ -8395,16 +8403,22 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func loadSelectedSession(status nextStatus: String? = "Session loaded.", trackBusy: Bool = true) async {
+  func loadSelectedSession(
+    status nextStatus: String? = "Session loaded.",
+    trackBusy: Bool = true,
+    showLoadingOverlay: Bool = true
+  ) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else {
       selectedSession = nil
       cancelSelectedSessionPolling()
       return
     }
     let key = archiveKey(projectID: projectID, sessionID: sessionID)
-    loadingSessionKey = key
+    if showLoadingOverlay {
+      loadingSessionKey = key
+    }
     let result = await runBackend("session", [projectID, sessionID], trackBusy: trackBusy)
-    if loadingSessionKey == key {
+    if showLoadingOverlay, loadingSessionKey == key {
       loadingSessionKey = ""
     }
     guard let response = decode(SessionResponse.self, from: result) else { return }
