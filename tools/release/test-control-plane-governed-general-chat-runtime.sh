@@ -110,17 +110,19 @@ run_client() {
   sh "$client" "$@"
 }
 
-project_json=$(run_client project add --path "$workspace_root" --name "Governed General Chat")
-[ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed"
-workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
-[ -n "$workspace_id" ] || fail "missing workspace id"
-
 run_prompt_case() {
   title=$1
   prompt=$2
   expected_text=$3
   banned_text=$4
   stream_id=$5
+
+  case_workspace_root="$workspace_root/$(printf '%s' "$stream_id" | tr -c '[:alnum:]-' '-')"
+  mkdir -p "$case_workspace_root"
+  project_json=$(run_client project add --path "$case_workspace_root" --name "$title")
+  [ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed for $title"
+  workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
+  [ -n "$workspace_id" ] || fail "missing workspace id for $title"
 
   session_json=$(run_client session create --workspace-id "$workspace_id" --title "$title" --model "stub-model:latest")
   [ "$(json_query "$session_json" 'data.get("success")')" = "true" ] || fail "session create failed for $title"
@@ -167,11 +169,11 @@ run_prompt_case \
   "story-auto"
 
 run_prompt_case \
-  "Tides Prompt" \
-  "Explain why tides happen in three sentences." \
-  "Moon's gravity" \
+  "Poem Prompt" \
+  "Give me a six-line poem about a lighthouse at the end of summer." \
+  "The lighthouse keeps one late gold eye on the bay." \
   "Verification Evidence:" \
-  "tides-auto"
+  "poem-auto"
 
 run_prompt_case \
   "Bookstore Prompt" \
@@ -179,6 +181,13 @@ run_prompt_case \
   "Moonleaf Books" \
   "Next Improvement:" \
   "bookstore-auto"
+
+followup_workspace_root="$workspace_root/story-followup"
+mkdir -p "$followup_workspace_root"
+project_json=$(run_client project add --path "$followup_workspace_root" --name "Story Followup")
+[ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed for story followup"
+workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
+[ -n "$workspace_id" ] || fail "missing workspace id for story followup"
 
 session_json=$(run_client session create --workspace-id "$workspace_id" --title "Story Followup" --model "stub-model:latest")
 [ "$(json_query "$session_json" 'data.get("success")')" = "true" ] || fail "session create failed for story followup"

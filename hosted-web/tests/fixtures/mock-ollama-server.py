@@ -53,6 +53,15 @@ def controller_output(prompt: str) -> str:
                 "Nocturne & Paper\n"
                 "Starlit Spine\n"
             )
+        if "lighthouse" in prompt_lower and "poem" in prompt_lower:
+            return (
+                "The lighthouse keeps one late gold eye on the bay.\n"
+                "Summer thins to salt and copper at its feet.\n"
+                "Gulls fold the daylight into pale torn ribbons.\n"
+                "The rocks remember heat, then slowly let it go.\n"
+                "Out past the jetty, evening turns the water blue-black.\n"
+                "One lamp stays lit for whoever is still coming home.\n"
+            )
         if "lower-risk reversible step" in prompt_lower:
             return (
                 "Start with the lower-risk reversible step first, because it buys information without locking you into the higher-cost path. "

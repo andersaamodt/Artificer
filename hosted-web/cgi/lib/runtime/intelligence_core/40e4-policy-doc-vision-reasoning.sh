@@ -2184,6 +2184,7 @@ prompt_prefers_freeform_reasoning_reply() {
 
 prompt_prefers_general_chat_completion() {
   prompt_text_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  conv_dir=${2:-}
   prompt_primary=$(printf '%s' "$prompt_text_lower" | sed '/assay execution scope:/,$d')
   if [ -z "$(trim "$prompt_primary")" ]; then
     prompt_primary=$prompt_text_lower
@@ -2233,6 +2234,19 @@ prompt_prefers_general_chat_completion() {
   fi
   if printf '%s' "$prompt_primary" | grep -Eq '\bstory\b|\bpoem\b|\bhaiku\b|\bfiction\b|\bfable\b|\bparable\b|\bscene\b|\bdialogue\b|\bmonologue\b|\bbedtime\b|\bmyth\b|\bmetaphor\b|\banalogy\b|\btitle ideas?\b|\bname ideas?\b|\btagline\b|\bblurb\b|\bicebreaker\b|\bjoke\b'; then
     return 0
+  fi
+  if [ -n "$conv_dir" ] && [ -d "$conv_dir" ]; then
+    recent_user_turns=$(recent_user_turns_for_conversation "$conv_dir" "4" | tr '[:upper:]' '[:lower:]')
+    prior_assistant_text=$(conversation_last_message_for_role "$conv_dir" "assistant" | sed -n '1,40p' | tr '[:upper:]' '[:lower:]')
+    creative_context=$(printf '%s\n%s' "$recent_user_turns" "$prior_assistant_text")
+    if printf '%s' "$creative_context" | grep -Eq '\bstory\b|\bpoem\b|\bhaiku\b|\bfiction\b|\bfable\b|\bscene\b|\bdialogue\b|\bmonologue\b|\bbedtime\b|\bmyth\b|\bbrainstorm\b|\bname ideas?\b|\bbookstore\b|\btagline\b|\bblurb\b|\bjoke\b'; then
+      if printf '%s' "$prompt_primary" | grep -Eq '^(no,|no\b|instead\b|again\b|retry\b|revise\b|rewrite\b|make it\b|make them\b|make each\b|give each\b|give them\b|do it again\b|try again\b|same but\b|more\b|less\b|stranger\b|funnier\b|darker\b|shorter\b|longer\b)'; then
+        return 0
+      fi
+      if printf '%s' "$prompt_primary" | grep -Eq '\b(stranger|funnier|darker|gentler|shorter|longer|weirder|more vivid|more titles|with titles|rename them|five more|another five)\b'; then
+        return 0
+      fi
+    fi
   fi
   if printf '%s' "$prompt_primary" | grep -Eq '^[[:space:]]*(what|why|how|who|when|where)\b'; then
     return 0

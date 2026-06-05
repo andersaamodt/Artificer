@@ -641,7 +641,7 @@ EOF
       rich_reasoning_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" != "1" ] && [ "$freeform_clarify_prompt" != "1" ] && [ "$freeform_reflection_prompt" != "1" ] && [ "$freeform_frame_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_general_chat_completion "$user_prompt"; then
+    if [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" != "1" ] && [ "$freeform_clarify_prompt" != "1" ] && [ "$freeform_reflection_prompt" != "1" ] && [ "$freeform_frame_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_general_chat_completion "$user_prompt" "$conv_dir"; then
       general_chat_prompt=1
       simple_direct_prompt=0
     fi
@@ -703,7 +703,7 @@ EOF
         rich_reasoning_context_text=$(reasoning_freeform_post_clarify_context_prompt "$user_prompt" "$conv_dir")
       fi
     fi
-    if requires_agent_execution_prompt "$user_prompt"; then
+    if requires_agent_execution_prompt "$user_prompt" "$conv_dir"; then
       force_agent_execution=1
     fi
     case "$(printf '%s' "$advanced_loop_raw" | tr '[:upper:]' '[:lower:]')" in

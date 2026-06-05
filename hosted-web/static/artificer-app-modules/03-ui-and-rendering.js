@@ -1225,6 +1225,14 @@
       ? "I couldn't complete that run after " + attempts + " attempt" + (attempts === 1 ? "" : "s") + "."
       : "I couldn't complete that run.";
     var raw = String((event && event.error) || "").toLowerCase();
+    if (
+      raw.indexOf("strict schema") >= 0 ||
+      raw.indexOf("controller output format") >= 0 ||
+      raw.indexOf("malformed controller output") >= 0 ||
+      raw.indexOf("format recovery") >= 0
+    ) {
+      return "I couldn't turn that into a clean reply this run.";
+    }
     if (raw.indexOf("approval") >= 0 || raw.indexOf("blocked") >= 0 || raw.indexOf("denied") >= 0) {
       return base + " A command needed approval.";
     }

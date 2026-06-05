@@ -29,7 +29,8 @@ is_simple_direct_prompt() {
 }
 
 requires_agent_execution_prompt() {
-  if prompt_prefers_general_chat_completion "$1"; then
+  conv_dir=${2:-}
+  if prompt_prefers_general_chat_completion "$1" "$conv_dir"; then
     return 1
   fi
   if prompt_prefers_compact_reasoning_contract "$1"; then
