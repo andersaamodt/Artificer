@@ -872,6 +872,45 @@
     cacheConversationSnapshot(wsId, convId, state.activeConversation);
   }
 
+  function ensureConversationShell(workspaceId, conversationId, options) {
+    var wsId = String(workspaceId || "");
+    var convId = String(conversationId || "");
+    if (!wsId || !convId) {
+      return null;
+    }
+    var cacheKey = conversationReadKey(wsId, convId);
+    var cached = cloneConversationData(state.conversationCacheByKey[cacheKey]);
+    if (cached) {
+      if (!Array.isArray(cached.messages)) {
+        cached.messages = [];
+      }
+      return cached;
+    }
+    var opts = options && typeof options === "object" ? options : {};
+    var workspace = getWorkspaceById(wsId);
+    var summary = getConversationById(workspace, convId) || {};
+    var nowSeconds = String(Math.floor(Date.now() / 1000));
+    var shell = {
+      id: convId,
+      title: String(summary.title || opts.title || "New Conversation"),
+      model: String(summary.model || opts.model || ""),
+      created: String(summary.created || nowSeconds),
+      updated: String(summary.updated || nowSeconds),
+      draft: "",
+      queue_pending: String(summary.queue_pending || "0"),
+      queue_running: String(summary.queue_running || "0"),
+      queue_done: String(summary.queue_done || "0"),
+      queue_last_status: String(summary.queue_last_status || ""),
+      queue_first_id: String(summary.queue_first_id || ""),
+      decision_request: normalizeDecisionRequest(summary.decision_request),
+      approval_request: normalizeApprovalRequest(summary.approval_request),
+      messages: [],
+      run_events: []
+    };
+    cacheConversationSnapshot(wsId, convId, shell);
+    return cloneConversationData(shell);
+  }
+
   function conversationMessagesSnapshot(workspaceId, conversationId) {
     var wsId = String(workspaceId || "");
     var convId = String(conversationId || "");

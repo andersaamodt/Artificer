@@ -1494,6 +1494,20 @@
         movePendingOutgoing(pendingKey, conversationKey, pendingId);
         pendingKey = conversationKey;
         lastPendingKey = String(pendingKey || "");
+        var userStayedOnOrigin = submitOriginKey && activeOutgoingKey() === submitOriginKey;
+        if (userStayedOnOrigin) {
+          state.activeWorkspaceId = workspaceId;
+          state.activeConversationId = conversationId;
+          state.activeDraftWorkspaceId = "";
+          state.activeConversationLoadError = "";
+          state.activeConversationSelectedAt = Date.now();
+          state.activeConversation = ensureConversationShell(workspaceId, conversationId, {
+            title: titleFromPrompt(queuedPrompt),
+            model: queuedAssistantMode || activeModelName()
+          });
+          syncSelectionUrl(false);
+          renderUi();
+        }
         return uploadPendingAttachments(workspaceId, conversationId).then(function (uploadedAttachments) {
           var attachmentIds = [];
           for (var i = 0; i < uploadedAttachments.length; i += 1) {
