@@ -3579,11 +3579,20 @@ Recovered controller output cannot complete the run; requesting one clean struct
         transition_reason_runtime="controller format instability circuit-breaker"
         done_claim="no"
         if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
-          assistant_output=$(structured_incomplete_run_message \
-            "$state_mode" \
-            "Retry with a narrower prompt slice or a different model, then continue from the latest verified checkpoint." \
-            "Controller output format failed strict schema checks repeatedly in this run." \
-            "$augmented_user_prompt")
+          if [ "${general_chat_prompt:-0}" = "1" ] && command -v salvage_chat_response >/dev/null 2>&1; then
+            assistant_output=$(salvage_chat_response "$model" "$user_message_text" "$history_text")
+          fi
+          if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
+            if [ "${general_chat_prompt:-0}" = "1" ]; then
+              assistant_output="I couldn't turn that into a clean reply this run."
+            else
+              assistant_output=$(structured_incomplete_run_message \
+                "$state_mode" \
+                "Retry with a narrower prompt slice or a different model, then continue from the latest verified checkpoint." \
+                "Controller output format failed strict schema checks repeatedly in this run." \
+                "$augmented_user_prompt")
+            fi
+          fi
         fi
         state_set "$state_file" "blocking" "controller format instability; finalized with best-effort output"
         iteration_report="${iteration_report}

@@ -1731,6 +1731,10 @@ prompt_prefers_reasoning_completion() {
     && printf '%s' "$prompt_primary" | grep -Eq 'decision|fallback path|disconfirming evidence|next improvement|risks'; then
     return 0
   fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^(explain|tell me about|what is|what are|why does|how does|describe)\b' \
+    && ! printf '%s' "$prompt_primary" | grep -Eq 'strategy|plan|architecture|forensic|debug|incident|teach|causal|compliance|policy|rollout|recommend|decision memo|trade[- ]?off|stakeholder|decide whether|same cohorts|refunds?|chargebacks?|queue age|cancellation|first read|overturn|misconception|counterexample|ranking (change|tweak)|trial starts'; then
+    return 1
+  fi
   if ! printf '%s' "$prompt_primary" | grep -Eq 'strategy|plan|architecture|forensic|debug|incident|teach|explain|causal|compliance|policy|rollout|recommend|decision memo|trade[- ]?off|stakeholder|decide whether|same cohorts|refunds?|chargebacks?|queue age|cancellation|first read|overturn|misconception|counterexample|ranking (change|tweak)|trial starts'; then
     return 1
   fi
@@ -2173,6 +2177,64 @@ prompt_prefers_freeform_reasoning_reply() {
     return 0
   fi
   if prompt_prefers_freeform_reasoning_implicit_scenario "$prompt_text"; then
+    return 0
+  fi
+  return 1
+}
+
+prompt_prefers_general_chat_completion() {
+  prompt_text_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  prompt_primary=$(printf '%s' "$prompt_text_lower" | sed '/assay execution scope:/,$d')
+  if [ -z "$(trim "$prompt_primary")" ]; then
+    prompt_primary=$prompt_text_lower
+  fi
+  prompt_primary=$(printf '%s' "$prompt_primary" | sed '/assay mentoring contract:/,$d')
+  if [ -z "$(trim "$prompt_primary")" ]; then
+    prompt_primary=$prompt_text_lower
+  fi
+  if prompt_prefers_document_revision_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_diagram_annotation_read_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_dashboard_chart_read_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_before_after_ui_delta_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_terminal_state_recovery_read_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_terminal_screenshot_debug_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_gui_screenshot_layout_triage_task "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_reasoning_completion "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_compact_reasoning_contract "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_prefers_freeform_reasoning_reply "$prompt_primary"; then
+    return 1
+  fi
+  if prompt_requires_code_implementation "$prompt_primary"; then
+    return 1
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq 'workspace|repo|repository|git |commit|branch|diff|patch|file|folder|directory|terminal|shell|posix|api|http|json|yaml|sql|regex|build|deploy|test suite|unit test|integration test|local model|ollama'; then
+    return 1
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^(tell me|write|invent|brainstorm|draft|name|give me|explain|describe|summarize|imagine)\b'; then
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '\bstory\b|\bpoem\b|\bhaiku\b|\bfiction\b|\bfable\b|\bparable\b|\bscene\b|\bdialogue\b|\bmonologue\b|\bbedtime\b|\bmyth\b|\bmetaphor\b|\banalogy\b|\btitle ideas?\b|\bname ideas?\b|\btagline\b|\bblurb\b|\bicebreaker\b|\bjoke\b'; then
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^[[:space:]]*(what|why|how|who|when|where)\b'; then
     return 0
   fi
   return 1

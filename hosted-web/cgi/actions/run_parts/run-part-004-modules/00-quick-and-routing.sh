@@ -40,7 +40,7 @@ Completion Criteria:
 EOF
 )
 
-      if [ "$run_mode" = "chat" ]; then
+      if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
         chat_history_text=$(conversation_history "$conv_dir" | sed -n '1,220p')
         chat_history_text=$(compact_text_block "Recent conversation" "$chat_history_text" 1800)
         if [ -z "$(trim "$chat_history_text")" ]; then
@@ -55,6 +55,15 @@ EOF
         if printf '%s' "$user_message_lower" | grep -Eq '^(no|not exactly|not quite|that.s not|i mean|rather)\b|^no,|^no\.'; then
           chat_followup_hint="- user signaled the prior framing was off; restate the corrected framing before answering."
         fi
+        chat_creative_hint=""
+        if [ "$general_chat_prompt" = "1" ]; then
+          chat_creative_hint=$(cat <<'EOF'
+- if the user asks for a story, poem, brainstorm, naming pass, or other creative output, deliver that artifact directly instead of commenting on it.
+- do not wrap general chat or creative replies in headings like Outcome, Risks, or Next Improvement.
+- do not mention internal reasoning contracts, governed transforms, traces, or runtime steps.
+EOF
+)
+        fi
         quick_prompt=$(cat <<EOF
 You are a high-quality conversational assistant.
 Primary objective: answer the latest user message while preserving continuity with recent turns.
@@ -66,6 +75,7 @@ Conversation quality rules:
 - keep the response concise but insight-dense.
 $quick_structure_hint
 $chat_followup_hint
+$chat_creative_hint
 Reasoning effort preference: $reasoning_effort
 Compute budget preference: $compute_budget
 Output rules:
@@ -1735,10 +1745,32 @@ $depth_output
         if [ -n "$(trim "$repaired_output")" ]; then
           assistant_output=$repaired_output
         fi
-      elif [ "$run_mode" = "chat" ] && chat_output_looks_off_topic "$user_message_text" "$assistant_output"; then
+      elif { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && chat_output_looks_off_topic "$user_message_text" "$assistant_output"; then
         repaired_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
         if [ -n "$(trim "$repaired_chat_output")" ]; then
           assistant_output=$repaired_chat_output
+        fi
+      fi
+      if [ "$general_chat_prompt" = "1" ] && {
+        command -v assistant_output_is_compact_reasoning_contract >/dev/null 2>&1 && assistant_output_is_compact_reasoning_contract "$assistant_output";
+      }; then
+        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        if [ -n "$(trim "$repaired_general_chat_output")" ]; then
+          assistant_output=$repaired_general_chat_output
+        fi
+      fi
+      if [ "$general_chat_prompt" = "1" ] && {
+        command -v assistant_output_is_reasoning_completion_contract >/dev/null 2>&1 && assistant_output_is_reasoning_completion_contract "$assistant_output";
+      }; then
+        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        if [ -n "$(trim "$repaired_general_chat_output")" ]; then
+          assistant_output=$repaired_general_chat_output
+        fi
+      fi
+      if [ "$general_chat_prompt" = "1" ] && command -v output_is_intermediate_contract >/dev/null 2>&1 && output_is_intermediate_contract "$assistant_output"; then
+        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        if [ -n "$(trim "$repaired_general_chat_output")" ]; then
+          assistant_output=$repaired_general_chat_output
         fi
       fi
 

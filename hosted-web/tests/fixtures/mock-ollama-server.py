@@ -17,11 +17,49 @@ def controller_output(prompt: str) -> str:
         )
 
     if "You are a high-quality conversational assistant." in prompt:
+        prompt_lower = prompt.lower()
+        if "five-part story" in prompt_lower and "make it stranger" in prompt_lower:
+            return (
+                "Part I: The Glass Key\n"
+                "A locksmith finds a glass key humming inside a loaf of black bread; when she turns it in moonlight, it opens a drawer in the sky.\n\n"
+                "Part II: The Drawer in the Sky\n"
+                "Inside the drawer lies a folded map made of moth wings, and every time she unfolds it, a new street appears beneath the city.\n\n"
+                "Part III: The Street That Wasn't There\n"
+                "At the end of the impossible street waits a brass orchard whose fruit whisper tomorrow's names before dropping into the dark.\n\n"
+                "Part IV: The Brass Orchard\n"
+                "One fallen fruit cracks open into a tiny velvet theater where her own shadow performs a warning in a voice older than hers.\n\n"
+                "Part V: The Velvet Theater\n"
+                "When the curtain burns away, the warning hardens into a seed of cold blue fire, and by dawn that seed has become the next key in her palm.\n"
+            )
+        if "five-part story" in prompt_lower:
+            return (
+                "Part 1: Mara found a bone-white compass inside an empty birdcage at the edge of the salt marsh.\n\n"
+                "Part 2: When she opened the compass, its needle softened into a silver fish that swam through the air toward the cliffs.\n\n"
+                "Part 3: Under the cliffs the silver fish shed its scales, and each scale became a glowing window set into the rock.\n\n"
+                "Part 4: Behind the brightest window waited a clock made of rainwater, ticking backward toward a locked name.\n\n"
+                "Part 5: At midnight the rainwater clock froze into a blue key, and Mara knew it belonged to the door waiting in the next storm.\n"
+            )
+        if "explain why tides happen" in prompt_lower:
+            return (
+                "Tides happen mostly because the Moon's gravity pulls unevenly on Earth's oceans, drawing water into bulges on the near and far sides of the planet. "
+                "As Earth rotates, coastlines move through those bulges, so sea level rises and falls in a steady rhythm. "
+                "The Sun also affects tides, making them stronger or weaker depending on how it lines up with the Moon.\n"
+            )
+        if "moonlit bookstore" in prompt_lower or "bookstore names" in prompt_lower:
+            return (
+                "Moonleaf Books\n"
+                "Lantern Shelf\n"
+                "The Silver Margins\n"
+                "Nocturne & Paper\n"
+                "Starlit Spine\n"
+            )
+        if "lower-risk reversible step" in prompt_lower:
+            return (
+                "Start with the lower-risk reversible step first, because it buys information without locking you into the higher-cost path. "
+                "If the first signals are good, you can widen safely; if not, you can stop with little damage.\n"
+            )
         return (
-            "Outcome: The governed reasoning path compared the options and chose the lower-risk reversible step first.\n"
-            "Verification Evidence: The answer names the decision, the evidence basis, the main risk, and the next improvement.\n"
-            "Risks: The result is bounded to the stated scenario and should be revisited if new constraints appear.\n"
-            "Next Improvement: Capture the next observation after trying the reversible step.\n"
+            "Here is the direct answer: keep the reply natural, concise, and anchored to the user's actual request rather than to internal runtime structure.\n"
         )
 
     if (

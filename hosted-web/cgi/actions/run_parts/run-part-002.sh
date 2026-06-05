@@ -457,6 +457,7 @@ EOF
     freeform_clarify_prompt=0
     freeform_reflection_prompt=0
     freeform_frame_prompt=0
+    general_chat_prompt=0
     freeform_reflection_context_text=$user_message_text
     freeform_frame_context_text=$user_message_text
     freeform_post_clarify_prompt=0
@@ -640,6 +641,10 @@ EOF
       rich_reasoning_prompt=1
       simple_direct_prompt=0
     fi
+    if [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" != "1" ] && [ "$freeform_clarify_prompt" != "1" ] && [ "$freeform_reflection_prompt" != "1" ] && [ "$freeform_frame_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_general_chat_completion "$user_prompt"; then
+      general_chat_prompt=1
+      simple_direct_prompt=0
+    fi
     if [ "$compact_reasoning_prompt" != "1" ] && [ -n "$conv_dir" ] && [ -d "$conv_dir" ] \
       && freeform_clarify_reply_prefers_reasoning "$user_prompt"; then
       prior_freeform_assistant_text=$(conversation_last_message_for_role "$conv_dir" "assistant")
@@ -722,6 +727,9 @@ EOF
       quick_mode=1
     fi
     if [ "$freeform_frame_prompt" = "1" ]; then
+      quick_mode=1
+    fi
+    if [ "$general_chat_prompt" = "1" ]; then
       quick_mode=1
     fi
     if [ "$rich_reasoning_prompt" = "1" ]; then
