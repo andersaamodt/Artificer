@@ -67,6 +67,12 @@ def controller_output(prompt: str) -> str:
                 "Start with the lower-risk reversible step first, because it buys information without locking you into the higher-cost path. "
                 "If the first signals are good, you can widen safely; if not, you can stop with little damage.\n"
             )
+        if "moon vanished overnight" in prompt_lower:
+            return (
+                "Without the Moon, ocean tides would become much weaker and many coastlines would quickly behave differently. "
+                "Nights would be darker, and over longer timescales Earth's axial stability would get worse, making climate swings more erratic. "
+                "You would not see an instant atmospheric collapse, but you would lose a major stabilizing force in the Earth-Moon system.\n"
+            )
         return (
             "Here is the direct answer: keep the reply natural, concise, and anchored to the user's actual request rather than to internal runtime structure.\n"
         )

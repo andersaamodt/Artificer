@@ -2254,6 +2254,101 @@ prompt_prefers_general_chat_completion() {
   return 1
 }
 
+governed_humane_reasoning_profile_for_prompt() {
+  prompt_text_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  conv_dir=${2:-}
+  prompt_primary=$(printf '%s' "$prompt_text_lower" | sed '/assay execution scope:/,$d')
+  if [ -z "$(trim "$prompt_primary")" ]; then
+    prompt_primary=$prompt_text_lower
+  fi
+  prompt_primary=$(printf '%s' "$prompt_primary" | sed '/assay mentoring contract:/,$d')
+  if [ -z "$(trim "$prompt_primary")" ]; then
+    prompt_primary=$prompt_text_lower
+  fi
+
+  recent_user_turns=""
+  prior_assistant_text=""
+  thread_context=""
+  if [ -n "$conv_dir" ] && [ -d "$conv_dir" ]; then
+    recent_user_turns=$(recent_user_turns_for_conversation "$conv_dir" "4" | tr '[:upper:]' '[:lower:]')
+    prior_assistant_text=$(conversation_last_message_for_role "$conv_dir" "assistant" | sed -n '1,40p' | tr '[:upper:]' '[:lower:]')
+    thread_context=$(printf '%s\n%s' "$recent_user_turns" "$prior_assistant_text")
+  fi
+
+  if printf '%s' "$prompt_primary" | grep -Eq '\bstory\b|\bpoem\b|\bhaiku\b|\bfiction\b|\bfable\b|\bparable\b|\bscene\b|\bdialogue\b|\bmonologue\b|\bmyth\b|\bmetaphor\b|\banalogy\b'; then
+    printf '%s' "creative-artifact"
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '\bbrainstorm\b|\bname ideas?\b|\btitle ideas?\b|\btagline\b|\bblurb\b|\bjoke\b|\bicebreaker\b|\bgive me five names\b'; then
+    printf '%s' "generative-variation"
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^(what|why|how|who|when|where|explain|describe|tell me about)\b'; then
+    printf '%s' "explanatory-model"
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^(no,|no\b|instead\b|again\b|retry\b|revise\b|rewrite\b|make it\b|make them\b|make each\b|give each\b|give them\b|do it again\b|try again\b|same but\b|more\b|less\b)'; then
+    if printf '%s' "$thread_context" | grep -Eq '\bstory\b|\bpoem\b|\bhaiku\b|\bfiction\b|\bfable\b|\bscene\b|\bdialogue\b|\bbrainstorm\b|\bname ideas?\b|\btitle ideas?\b|\bbookstore\b|\btagline\b|\bblurb\b'; then
+      printf '%s' "threaded-refinement"
+      return 0
+    fi
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '\bcompare\b|\bcontrast\b|\btrade[- ]?off\b|\bwhich is better\b|\bshould i\b|\bwould it make sense\b|\bwhy not\b|\bwhat changes if\b'; then
+    printf '%s' "conceptual-decision"
+    return 0
+  fi
+  printf '%s' "general-humane-reasoning"
+}
+
+governed_humane_reasoning_hint_for_profile() {
+  profile_name=$(trim "${1-}")
+  case "$profile_name" in
+    creative-artifact)
+      cat <<'EOF'
+- reason internally as a governed transform from prompt constraints to a finished artifact.
+- preserve invariants such as continuity, motif handoff, tone, and any explicit structural rule across parts.
+- if the request contains chained transformations, make each step causally hand off to the next one.
+- keep the governed structure latent; output only the finished story, poem, scene, or artifact.
+EOF
+      ;;
+    generative-variation)
+      cat <<'EOF'
+- reason internally as a governed variation transform: extract the naming or ideation constraints, generate candidates, and filter them against the active style invariants.
+- preserve distinctness across candidates while keeping the shared thread motif coherent.
+- keep the governed structure latent; output only the final names, ideas, or variants.
+EOF
+      ;;
+    threaded-refinement)
+      cat <<'EOF'
+- reason internally as a governed continuation transform from the prior thread state to a corrected or refined next version.
+- preserve the live thread object, carry forward what still holds, and explicitly absorb the user's correction into the new version.
+- keep the governed structure latent; output only the refined answer or artifact.
+EOF
+      ;;
+    explanatory-model)
+      cat <<'EOF'
+- reason internally as a governed explanatory transform: identify the mechanism, preserve causal invariants, and compress the explanation to the requested depth.
+- prefer mechanism over slogans and keep the explanation faithful to the user's framing and scope.
+- keep the governed structure latent; output only the final explanation.
+EOF
+      ;;
+    conceptual-decision)
+      cat <<'EOF'
+- reason internally as a governed conceptual transform: map the live question, identify the decisive distinctions, and preserve the non-negotiable constraints while reaching the cleanest answer.
+- prefer the sharpest conceptual distinction that changes the answer rather than a survey of loose considerations.
+- keep the governed structure latent; output only the final human-facing answer.
+EOF
+      ;;
+    *)
+      cat <<'EOF'
+- reason internally as a governed transform from the current thread state to the best next answer.
+- preserve continuity, explicit constraints, and answer-shaping invariants while keeping the internal transform structure latent.
+- output only the final human-facing answer.
+EOF
+      ;;
+  esac
+}
+
 assistant_output_is_freeform_reasoning_memo() {
   output_text=$(trim "$1")
   [ -n "$output_text" ] || return 1

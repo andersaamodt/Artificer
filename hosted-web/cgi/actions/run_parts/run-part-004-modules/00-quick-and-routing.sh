@@ -56,7 +56,11 @@ EOF
           chat_followup_hint="- user signaled the prior framing was off; restate the corrected framing before answering."
         fi
         chat_creative_hint=""
+        governed_humane_reasoning_profile="chat-continuity"
+        governed_humane_reasoning_hint=""
         if [ "$general_chat_prompt" = "1" ]; then
+          governed_humane_reasoning_profile=$(governed_humane_reasoning_profile_for_prompt "$user_message_text" "$conv_dir")
+          governed_humane_reasoning_hint=$(governed_humane_reasoning_hint_for_profile "$governed_humane_reasoning_profile")
           chat_creative_hint=$(cat <<'EOF'
 - if the user asks for a story, poem, brainstorm, naming pass, or other creative output, deliver that artifact directly instead of commenting on it.
 - do not wrap general chat or creative replies in headings like Outcome, Risks, or Next Improvement.
@@ -75,6 +79,7 @@ Conversation quality rules:
 - keep the response concise but insight-dense.
 $quick_structure_hint
 $chat_followup_hint
+$governed_humane_reasoning_hint
 $chat_creative_hint
 Reasoning effort preference: $reasoning_effort
 Compute budget preference: $compute_budget
@@ -1830,17 +1835,32 @@ $depth_output
       quick_governed_forced_status=""
       quick_governed_blocked_json=$(blocked_command_json_from_file "$blocked_commands_file")
       quick_governed_reasoning_status="done"
+      quick_governed_transform_name="quick-reasoning"
+      quick_governed_evidence_text=$quick_loop_summary
       if [ "$quick_governed_blocked_json" != "[]" ]; then
         quick_governed_reasoning_status="awaiting_approval"
+      fi
+      if [ "$general_chat_prompt" = "1" ]; then
+        if [ -z "$(trim "${governed_humane_reasoning_profile:-}")" ]; then
+          governed_humane_reasoning_profile=$(governed_humane_reasoning_profile_for_prompt "$user_message_text" "$conv_dir")
+        fi
+        quick_governed_transform_name="humane-surface-${governed_humane_reasoning_profile:-general-humane-reasoning}"
+        quick_governed_evidence_text=$(cat <<EOF
+Profile: ${governed_humane_reasoning_profile:-general-humane-reasoning}
+Surface contract: humane final answer only; no internal controller or governed scaffolding exposed.
+Focus anchors:
+$chat_focus_anchors
+EOF
+)
       fi
       if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_reasoning_transform >/dev/null 2>&1; then
         governed_work_append_reasoning_transform \
           "$ARTIFICER_GOVERNED_RECORD_DIR" \
-          "quick-reasoning" \
+          "$quick_governed_transform_name" \
           "$user_message_text" \
           "$quick_plan" \
           "$assistant_output" \
-          "$quick_loop_summary" \
+          "$quick_governed_evidence_text" \
           "$quick_governed_reasoning_status"
       fi
       if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_mark_phase >/dev/null 2>&1; then

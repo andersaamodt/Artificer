@@ -110,6 +110,12 @@ run_client() {
   sh "$client" "$@"
 }
 
+run_client_capture() {
+  output_file=$1
+  shift
+  run_client "$@" > "$output_file"
+}
+
 run_prompt_case() {
   title=$1
   prompt=$2
@@ -119,17 +125,24 @@ run_prompt_case() {
 
   case_workspace_root="$workspace_root/$(printf '%s' "$stream_id" | tr -c '[:alnum:]-' '-')"
   mkdir -p "$case_workspace_root"
-  project_json=$(run_client project add --path "$case_workspace_root" --name "$title")
+  project_json_file=$(mktemp)
+  run_client_capture "$project_json_file" project add --path "$case_workspace_root" --name "$title"
+  project_json=$(cat "$project_json_file")
+  rm -f "$project_json_file"
   [ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed for $title"
   workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
   [ -n "$workspace_id" ] || fail "missing workspace id for $title"
 
-  session_json=$(run_client session create --workspace-id "$workspace_id" --title "$title" --model "stub-model:latest")
+  session_json_file=$(mktemp)
+  run_client_capture "$session_json_file" session create --workspace-id "$workspace_id" --title "$title" --model "stub-model:latest"
+  session_json=$(cat "$session_json_file")
+  rm -f "$session_json_file"
   [ "$(json_query "$session_json" 'data.get("success")')" = "true" ] || fail "session create failed for $title"
   conversation_id=$(json_query "$session_json" '((data.get("session") or {}).get("id") or "")')
   [ -n "$conversation_id" ] || fail "missing conversation id for $title"
 
-  message_json=$(run_client session message \
+  message_json_file=$(mktemp)
+  run_client_capture "$message_json_file" session message \
     --workspace-id "$workspace_id" \
     --conversation-id "$conversation_id" \
     --prompt "$prompt" \
@@ -137,13 +150,18 @@ run_prompt_case() {
     --compute-budget quick \
     --reasoning-effort medium \
     --command-exec-mode all \
-    --permission-mode workspace-write)
+    --permission-mode workspace-write
+  message_json=$(cat "$message_json_file")
+  rm -f "$message_json_file"
   [ "$(json_query "$message_json" 'data.get("success")')" = "true" ] || fail "session message failed for $title"
 
-  run_next_json=$(run_client session run-next \
+  run_next_json_file=$(mktemp)
+  run_client_capture "$run_next_json_file" session run-next \
     --workspace-id "$workspace_id" \
     --conversation-id "$conversation_id" \
-    --stream-session "$stream_id")
+    --stream-session "$stream_id"
+  run_next_json=$(cat "$run_next_json_file")
+  rm -f "$run_next_json_file"
   [ "$(json_query "$run_next_json" 'data.get("success")')" = "true" ] || fail "session run-next failed for $title"
   [ "$(json_query "$run_next_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "done" ] || fail "general chat run should complete for $title"
 
@@ -153,10 +171,16 @@ run_prompt_case() {
     fail "assistant output leaked banned contract text for $title"
   fi
 
-  stream_json=$(run_client session stream --workspace-id "$workspace_id" --conversation-id "$conversation_id" --stream-session "$stream_id" --offset 0)
+  stream_json_file=$(mktemp)
+  run_client_capture "$stream_json_file" session stream --workspace-id "$workspace_id" --conversation-id "$conversation_id" --stream-session "$stream_id" --offset 0
+  stream_json=$(cat "$stream_json_file")
+  rm -f "$stream_json_file"
   [ "$(json_query "$stream_json" '"Governed Work Kernel preflight passed." in ((data.get("delta") or ""))')" = "true" ] || fail "governed preflight missing from stream for $title"
 
-  events_json=$(run_client session events --workspace-id "$workspace_id" --conversation-id "$conversation_id")
+  events_json_file=$(mktemp)
+  run_client_capture "$events_json_file" session events --workspace-id "$workspace_id" --conversation-id "$conversation_id"
+  events_json=$(cat "$events_json_file")
+  rm -f "$events_json_file"
   [ "$(json_query "$events_json" 'len(((data.get("trace") or {}).get("events") or [])) >= 1')" = "true" ] || fail "run event missing for $title"
   [ "$(json_query "$events_json" '(((data.get("trace") or {}).get("events") or [{}])[-1]).get("status", "")')" = "done" ] || fail "latest run event should finish done for $title"
 }
@@ -176,6 +200,13 @@ run_prompt_case \
   "poem-auto"
 
 run_prompt_case \
+  "Tides Prompt" \
+  "Explain why tides happen in three sentences." \
+  "Moon's gravity" \
+  "Verification Evidence:" \
+  "tides-auto"
+
+run_prompt_case \
   "Bookstore Prompt" \
   "Give me five names for a tiny moonlit bookstore." \
   "Moonleaf Books" \
@@ -184,17 +215,24 @@ run_prompt_case \
 
 followup_workspace_root="$workspace_root/story-followup"
 mkdir -p "$followup_workspace_root"
-project_json=$(run_client project add --path "$followup_workspace_root" --name "Story Followup")
+project_json_file=$(mktemp)
+run_client_capture "$project_json_file" project add --path "$followup_workspace_root" --name "Story Followup"
+project_json=$(cat "$project_json_file")
+rm -f "$project_json_file"
 [ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed for story followup"
 workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
 [ -n "$workspace_id" ] || fail "missing workspace id for story followup"
 
-session_json=$(run_client session create --workspace-id "$workspace_id" --title "Story Followup" --model "stub-model:latest")
+session_json_file=$(mktemp)
+run_client_capture "$session_json_file" session create --workspace-id "$workspace_id" --title "Story Followup" --model "stub-model:latest"
+session_json=$(cat "$session_json_file")
+rm -f "$session_json_file"
 [ "$(json_query "$session_json" 'data.get("success")')" = "true" ] || fail "session create failed for story followup"
 conversation_id=$(json_query "$session_json" '((data.get("session") or {}).get("id") or "")')
 [ -n "$conversation_id" ] || fail "missing conversation id for story followup"
 
-first_message_json=$(run_client session message \
+first_message_json_file=$(mktemp)
+run_client_capture "$first_message_json_file" session message \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
   --prompt "Tell me a five-part story where each part takes a mysterious object and transforms it into the mysterious object which is featured in the next part." \
@@ -202,17 +240,23 @@ first_message_json=$(run_client session message \
   --compute-budget quick \
   --reasoning-effort medium \
   --command-exec-mode all \
-  --permission-mode workspace-write)
+  --permission-mode workspace-write
+first_message_json=$(cat "$first_message_json_file")
+rm -f "$first_message_json_file"
 [ "$(json_query "$first_message_json" 'data.get("success")')" = "true" ] || fail "first story message failed"
 
-first_run_json=$(run_client session run-next \
+first_run_json_file=$(mktemp)
+run_client_capture "$first_run_json_file" session run-next \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
-  --stream-session "story-followup-1")
+  --stream-session "story-followup-1"
+first_run_json=$(cat "$first_run_json_file")
+rm -f "$first_run_json_file"
 [ "$(json_query "$first_run_json" 'data.get("success")')" = "true" ] || fail "first story run failed"
 [ "$(json_query "$first_run_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "done" ] || fail "first story run should complete"
 
-second_message_json=$(run_client session message \
+second_message_json_file=$(mktemp)
+run_client_capture "$second_message_json_file" session message \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
   --prompt "No, make it stranger and give each part a title." \
@@ -220,13 +264,18 @@ second_message_json=$(run_client session message \
   --compute-budget quick \
   --reasoning-effort medium \
   --command-exec-mode all \
-  --permission-mode workspace-write)
+  --permission-mode workspace-write
+second_message_json=$(cat "$second_message_json_file")
+rm -f "$second_message_json_file"
 [ "$(json_query "$second_message_json" 'data.get("success")')" = "true" ] || fail "story followup message failed"
 
-second_run_json=$(run_client session run-next \
+second_run_json_file=$(mktemp)
+run_client_capture "$second_run_json_file" session run-next \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
-  --stream-session "story-followup-2")
+  --stream-session "story-followup-2"
+second_run_json=$(cat "$second_run_json_file")
+rm -f "$second_run_json_file"
 [ "$(json_query "$second_run_json" 'data.get("success")')" = "true" ] || fail "story followup run failed"
 [ "$(json_query "$second_run_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "done" ] || fail "story followup run should complete"
 [ "$(json_query "$second_run_json" '"Part I: The Glass Key" in ((((data.get("session") or {}).get("messages") or [{}])[-1]).get("content") or "")')" = "true" ] || fail "story followup should preserve conversational creative continuity"
@@ -236,6 +285,6 @@ record_count=$(find "$state_home/artificer/governed-work" -type f -name final-st
 case "$record_count" in
   ""|*[!0-9]*) record_count=0 ;;
 esac
-[ "$record_count" -ge 4 ] || fail "general chat panel should finalize governed records"
+[ "$record_count" -ge 5 ] || fail "general chat panel should finalize governed records"
 
 printf '%s\n' "ok control-plane governed general chat runtime: creative and general chat prompts stay on a governed path without leaking controller contracts"
