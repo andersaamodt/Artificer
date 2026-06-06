@@ -152,7 +152,7 @@
       return "Systematic security audit mode for risk analysis, hardening, and evidence-backed remediation. Inline tag: /security-audit";
     }
     if (value === "chat") {
-      return "Human conversation mode. Direct assistant-style responses. Inline tag: /chat";
+      return "Human conversation mode. Direct Artificer responses. Inline tag: /chat";
     }
     if (value === "teacher") {
       return "Personalized teaching mode with learner modeling, curriculum sequencing, and spaced review prompts. Inline tag: /teacher";
@@ -171,7 +171,7 @@
       if (focusMode) {
         return "Global LLM team mode with long-loop initiative. Active team: " + (focusMode.name || focusMode.id) + ". " + (focusMode.description || "");
       }
-      return "Global LLM team mode with long-loop initiative within safety and approval constraints. Inline tag: /assistant or /team";
+      return "Global Artificer team mode with long-loop initiative within safety and approval constraints. Inline tag: /team";
     }
     return "Adaptive default. Balanced thinking loop for mixed tasks.";
   }

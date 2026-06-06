@@ -436,7 +436,7 @@
   }
 
   function refreshThinkingSummaryLabelText(existingLabel, durationLabel) {
-    var base = "Thinking... " + (durationLabel || "0s");
+    var base = "Thinking " + (durationLabel || "0s");
     var existing = String(existingLabel || "");
     var marker = " \u00b7 ";
     var markerIndex = existing.indexOf(marker);
@@ -455,7 +455,7 @@
     var metaParts = runTraceMetaParts(event, isRunning);
     var metaSuffix = metaParts.length ? " \u00b7 " + metaParts.join(" \u00b7 ") : "";
     if (isRunning) {
-      return "Thinking... " + (duration || "0s") + metaSuffix;
+      return "Thinking " + (duration || "0s") + metaSuffix;
     }
     if (duration) {
       return "Worked for " + duration + metaSuffix;
@@ -515,7 +515,7 @@
     var activityAttr = lastActivityAt ? " data-last-activity-at='" + escAttr(lastActivityAt) + "'" : "";
     var html = "<p class='run-line running'" + startedAttr + activityAttr + ">";
     html += "<span class='run-spinner' aria-hidden='true'></span>";
-    html += "<span class='meta-glimmer'>Thinking...</span>";
+    html += "<span class='meta-glimmer thinking-word'>Thinking</span>";
     html += "<span class='run-elapsed'>" + escHtml(elapsed) + "</span>";
     html += "<span class='run-running-meta'>&middot; " + escHtml(runningMeta) + "</span>";
     html += "<span class='run-running-liveness'>" + (livenessText ? "&middot; " + escHtml(livenessText) : "") + "</span>";
@@ -1417,7 +1417,7 @@
       var finalizingAt = trim(String(event.finished_at || event.last_activity_at || event.started_at || ""));
       var finalizingAttr = finalizingAt ? " data-finalizing-at='" + escAttr(finalizingAt) + "'" : "";
       var finalizingMeta = runFinalizingLivenessText(finalizingAt);
-      html += "<p class='run-line subtle run-finalizing-line'" + finalizingAttr + "><span class='run-spinner' aria-hidden='true'></span>Finalizing response...<span class='run-finalizing-meta'>" + (finalizingMeta ? "&middot; " + escHtml(finalizingMeta) : "") + "</span></p>";
+      html += "<p class='run-line subtle run-finalizing-line'" + finalizingAttr + "><span class='run-spinner' aria-hidden='true'></span><span class='meta-glimmer thinking-word'>Thinking</span><span class='run-finalizing-meta'>" + (finalizingMeta ? "&middot; " + escHtml(finalizingMeta) : "") + "</span></p>";
     } else if (!changesCard) {
       if (completedSummaryLine) {
         html += "<p class='run-line subtle'>" + escHtml(completedSummaryLine) + "</p>";

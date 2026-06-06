@@ -1492,7 +1492,7 @@
         movePendingOutgoing(pendingKey, conversationKey, pendingId);
         pendingKey = conversationKey;
         lastPendingKey = String(pendingKey || "");
-        updatePendingOutgoingStatus(pendingKey, pendingId, "Queued. Starting assistant...");
+        updatePendingOutgoingStatus(pendingKey, pendingId, "Thinking");
         var userStayedOnOrigin = submitOriginKey && activeOutgoingKey() === submitOriginKey;
         if (userStayedOnOrigin) {
           state.activeWorkspaceId = workspaceId;

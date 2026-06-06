@@ -2448,27 +2448,33 @@ button:disabled,
   display: inline-block;
   background-image: linear-gradient(
     100deg,
-    color-mix(in srgb, var(--text-muted) 92%, var(--surface-2) 8%) 0%,
-    color-mix(in srgb, var(--text-muted) 84%, var(--surface-2) 16%) 42%,
-    color-mix(in srgb, #ffffff 82%, var(--text-muted) 18%) 50%,
-    color-mix(in srgb, var(--text-muted) 84%, var(--surface-2) 16%) 58%,
-    color-mix(in srgb, var(--text-muted) 92%, var(--surface-2) 8%) 100%
+    color-mix(in srgb, var(--text-muted) 90%, var(--surface-2) 10%) 0%,
+    color-mix(in srgb, var(--text-muted) 88%, var(--surface-2) 12%) 38%,
+    #ffffff 50%,
+    color-mix(in srgb, var(--text-muted) 88%, var(--surface-2) 12%) 62%,
+    color-mix(in srgb, var(--text-muted) 90%, var(--surface-2) 10%) 100%
   );
-  background-size: 230% 100%;
-  background-position: 180% 0;
+  background-size: 260% 100%;
+  background-position: 190% 0;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
-  animation: meta-glimmer-sweep 2s linear infinite;
+  animation: meta-glimmer-sweep 3.8s ease-in-out infinite;
+}
+
+.thinking-word {
+  font-weight: 600;
 }
 
 @keyframes meta-glimmer-sweep {
-  from {
-    background-position: 180% 0;
+  0%,
+  38% {
+    background-position: 190% 0;
   }
-  to {
-    background-position: -55% 0;
+  72%,
+  100% {
+    background-position: -70% 0;
   }
 }
 
