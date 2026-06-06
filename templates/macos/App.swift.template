@@ -1912,7 +1912,6 @@ private struct SessionDetailView: View {
       } else {
         if let session = model.selectedSession {
           SessionAttentionStrip(model: model, session: session)
-          RunTraceSummaryView(model: model, session: session)
         }
         ScrollViewReader { proxy in
           ZStack(alignment: .bottomTrailing) {
@@ -1937,6 +1936,10 @@ private struct SessionDetailView: View {
                     detail: model.activeDraftProjectID == nil ? "Send a prompt to start the transcript." : "Send a message to create the thread."
                   )
                   .padding(.top, 80)
+                }
+                if let session = model.selectedSession {
+                  RunTraceSummaryView(model: model, session: session)
+                    .id("run-trace-footer")
                 }
                 Color.clear
                   .frame(height: 1)
@@ -2209,40 +2212,36 @@ private struct RunTraceSummaryView: View {
   let session: SessionDetail
 
   var body: some View {
-    if let event = session.latestRunEvent {
+    if let event = session.latestRunEvent, event.shouldShowTranscriptFooter {
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 8) {
-          Label(runStatusLabel(event.status), systemImage: runStatusIcon(event.status))
-            .font(.system(size: 13, weight: .semibold))
-          if let started = session.trace.runningStartedAt, !started.isEmpty {
-            Text(started)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-          Spacer()
-          if event.hasGitChanges {
-            Button {
-              model.gitDiff = GitDiffResponse(success: true, isRepo: true, added: event.changeSummary.added, deleted: event.changeSummary.deleted, diff: event.gitDiff)
-              model.showingGitDiff = true
-            } label: {
-              Label("\(event.changeSummary.files.count) files", systemImage: "plusminus")
+        if event.shouldShowFooterStatusLine {
+          HStack(spacing: 8) {
+            Label(runStatusLabel(event.status), systemImage: runStatusIcon(event.status))
+              .font(.system(size: 13, weight: .semibold))
+            if let started = session.trace.runningStartedAt, !started.isEmpty {
+              Text(started)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
-            .buttonStyle(.borderless)
+            Spacer()
+            if event.hasGitChanges {
+              Button {
+                model.gitDiff = GitDiffResponse(success: true, isRepo: true, added: event.changeSummary.added, deleted: event.changeSummary.deleted, diff: event.gitDiff)
+                model.showingGitDiff = true
+              } label: {
+                Label("\(event.changeSummary.files.count) files", systemImage: "plusminus")
+              }
+              .buttonStyle(.borderless)
+            }
           }
-        }
-        if !event.streamTextPreview.isEmpty {
-          Text(event.streamTextPreview)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .lineLimit(3)
-            .textSelection(.enabled)
-        }
-        if !event.plan.isEmpty {
-          Text(event.plan)
-            .font(.footnote)
-            .lineLimit(4)
-            .textSelection(.enabled)
+          if event.shouldShowFooterStreamPreview, !event.streamTextPreview.isEmpty {
+            Text(event.streamTextPreview)
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+              .lineLimit(3)
+              .textSelection(.enabled)
+          }
         }
         if event.hasGitChanges {
           RunChangesMiniCard(summary: event.changeSummary)
@@ -12239,8 +12238,45 @@ private struct RunEvent: Identifiable, Decodable, Hashable {
     !status.isEmpty || !streamText.isEmpty || !plan.isEmpty || !assistant.isEmpty || hasGitChanges || !commands.isEmpty || !failures.isEmpty || (taskStatus?.total ?? 0) > 0
   }
 
+  var normalizedStatus: String {
+    status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
+  var shouldShowTranscriptFooter: Bool {
+    if hasGitChanges { return true }
+    switch normalizedStatus {
+    case "running", "error", "awaiting_approval", "awaiting_decision", "cancelled":
+      return true
+    default:
+      return false
+    }
+  }
+
+  var shouldShowFooterStatusLine: Bool {
+    switch normalizedStatus {
+    case "running", "error", "awaiting_approval", "awaiting_decision", "cancelled":
+      return true
+    default:
+      return false
+    }
+  }
+
+  var shouldShowFooterStreamPreview: Bool {
+    switch normalizedStatus {
+    case "running", "error":
+      return true
+    default:
+      return false
+    }
+  }
+
   var hasGitChanges: Bool {
-    !gitDiff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !gitStatus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let normalizedDiff = gitDiff.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let normalizedGitStatus = gitStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    if normalizedDiff.isEmpty && normalizedGitStatus.isEmpty { return false }
+    if normalizedDiff == "no working tree changes." || normalizedDiff == "no working tree changes" { return false }
+    if normalizedDiff == "not a git repository." || normalizedDiff == "not a git repository" { return false }
+    return true
   }
 
   var streamTextPreview: String {

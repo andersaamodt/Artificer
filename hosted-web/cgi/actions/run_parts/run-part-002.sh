@@ -731,11 +731,12 @@ EOF
     fi
     if [ "$general_chat_prompt" = "1" ]; then
       quick_mode=1
+      force_agent_execution=0
     fi
     if [ "$rich_reasoning_prompt" = "1" ]; then
       quick_mode=1
     fi
-    if [ "$force_agent_execution" = "1" ]; then
+    if [ "$force_agent_execution" = "1" ] && [ "$general_chat_prompt" != "1" ]; then
       quick_mode=0
     fi
     case "$run_mode" in

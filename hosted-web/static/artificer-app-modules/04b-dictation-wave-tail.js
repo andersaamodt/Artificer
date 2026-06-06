@@ -221,10 +221,15 @@
       }
     }
 
-    renderAnchoredEventsAt(0);
     for (var m = 0; m < messages.length; m += 1) {
       renderMessageAt(m);
+      if (m === 0) {
+        renderAnchoredEventsAt(0);
+      }
       renderAnchoredEventsAt(m + 1);
+    }
+    if (!messages.length) {
+      renderAnchoredEventsAt(0);
     }
 
     for (var p = 0; p < pendingOutgoing.length; p += 1) {

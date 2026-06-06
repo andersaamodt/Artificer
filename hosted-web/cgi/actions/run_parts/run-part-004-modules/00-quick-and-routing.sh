@@ -23,7 +23,27 @@ For non-trivial requests, structure the reply with short headings:
 EOF
 )
       fi
-      quick_plan=$(cat <<EOF
+      if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
+        quick_plan=$(cat <<EOF
+Goal:
+- answer the latest user message as a polished conversation turn
+Subgoals:
+- preserve thread continuity
+- produce only the assistant-facing reply
+Constraints:
+- do not inspect or edit project files
+- do not expose runtime traces, plans, controller output, or governed scaffolding
+- if the user asks for a creative artifact, deliver the artifact directly
+Unknowns:
+- none that need to be shown to the user
+Next Action:
+- compose the final conversational reply
+Completion Criteria:
+- the user sees a clean assistant response in the transcript
+EOF
+)
+      else
+        quick_plan=$(cat <<EOF
 Goal:
 - $user_prompt
 Subgoals:
@@ -39,6 +59,7 @@ Completion Criteria:
 - user receives a direct, useful next-step response
 EOF
 )
+      fi
 
       if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
         chat_history_text=$(conversation_history "$conv_dir" | sed -n '1,220p')
@@ -63,10 +84,20 @@ EOF
           governed_humane_reasoning_hint=$(governed_humane_reasoning_hint_for_profile "$governed_humane_reasoning_profile")
           chat_creative_hint=$(cat <<'EOF'
 - if the user asks for a story, poem, brainstorm, naming pass, or other creative output, deliver that artifact directly instead of commenting on it.
+- begin creative artifacts immediately; do not preface them with phrases like "here is" or "intriguing request".
+- when a creative request contains chained transformations, make each part end by becoming the object, image, premise, or state that begins the next part.
 - do not wrap general chat or creative replies in headings like Outcome, Risks, or Next Improvement.
 - do not mention internal reasoning contracts, governed transforms, traces, or runtime steps.
 EOF
 )
+          if printf '%s' "$user_message_lower" | grep -Eq 'part|chapter|section' && printf '%s' "$user_message_lower" | grep -Eq 'transform|turns into|becomes' && printf '%s' "$user_message_lower" | grep -Eq 'next part|next chapter|next section'; then
+            chat_creative_hint="${chat_creative_hint}
+- for this chained transformation request, start with the first numbered part immediately.
+- use exactly the requested number of parts when a count is specified.
+- each part must begin with the object inherited from the previous part and end with that object visibly transforming into the object that begins the next part.
+- every requested part must perform a transformation; do not spend the first part only introducing the first object.
+- the final part must resolve the chain instead of introducing an unexplained extra object."
+          fi
         fi
         quick_prompt=$(cat <<EOF
 You are a high-quality conversational assistant.
@@ -483,7 +514,7 @@ EOF
 )
       fi
 
-      if [ "$simple_direct_prompt" != "1" ] && [ "$rich_reasoning_prompt" != "1" ] && [ -n "$(trim "$workspace_context_text")" ]; then
+      if [ "$simple_direct_prompt" != "1" ] && [ "$rich_reasoning_prompt" != "1" ] && [ "$run_mode" != "chat" ] && [ "$general_chat_prompt" != "1" ] && [ -n "$(trim "$workspace_context_text")" ]; then
         quick_prompt="${quick_prompt}
 
 Other threads in this same workspace:
@@ -504,7 +535,7 @@ Web context:
 $web_context"
       fi
 
-      if [ -n "$(trim "$explicit_skill_context_text")" ]; then
+      if [ "$run_mode" != "chat" ] && [ "$general_chat_prompt" != "1" ] && [ -n "$(trim "$explicit_skill_context_text")" ]; then
         quick_prompt="${quick_prompt}
 
 Explicit skill actuator results:
@@ -681,7 +712,18 @@ $explicit_skill_context_text"
       quick_loop_summary=""
       quick_mode_last_command_status=""
       quick_mode_last_command_output=""
-      quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 90 10 8)
+      if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
+        quick_chat_model=""
+        if command -v chat_autoroute_model >/dev/null 2>&1; then
+          quick_chat_model=$(chat_autoroute_model "$model" || true)
+        fi
+        if [ -n "$quick_chat_model" ] && [ "$quick_chat_model" != "$model" ]; then
+          model=$quick_chat_model
+        fi
+        quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 180 15 10)
+      else
+        quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 90 10 8)
+      fi
       if [ "$use_freeform_clarify_fast_path" = "1" ]; then
         stream_emit_line "$stream_output_file" "Using deterministic ambiguous-intent clarify fast path."
         assistant_raw=$(reasoning_freeform_clarifying_question_for_prompt "$user_message_text")
@@ -1687,7 +1729,23 @@ Failed to rewrite service/config.env in place.
 
       if [ "$model_rc" -ne 0 ]; then
         if [ "$model_rc" -eq 124 ]; then
-          assistant_output="Model timed out after ${quick_timeout_sec}s. Try a smaller prompt, a faster model, or run again."
+          if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
+            set +e
+            RUN_TIMEOUT_SEC=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 120 12 8)
+            timeout_repair_output=$(salvage_chat_response "$model" "$user_message_text" "${chat_history_text:-}")
+            timeout_repair_rc=$?
+            set -e
+            unset RUN_TIMEOUT_SEC 2>/dev/null || true
+            timeout_repair_output=$(trim "$timeout_repair_output")
+            if [ "$timeout_repair_rc" -eq 0 ] && [ -n "$timeout_repair_output" ]; then
+              assistant_output=$timeout_repair_output
+              model_rc=0
+            else
+              assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
+            fi
+          else
+            assistant_output="The local model timed out after ${quick_timeout_sec}s. Please run it again or choose a faster model."
+          fi
         elif [ -z "$assistant_output" ]; then
           assistant_output="Model request failed (exit $model_rc)."
         fi
@@ -1895,10 +1953,12 @@ EOF
 
       append_message "$conv_dir" "assistant" "$assistant_output"
 
-      git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
-      git_diff=$(cd "$workspace_path" && git --no-pager diff --no-color 2>/dev/null || printf 'Not a git repository.')
-      if [ -z "$git_diff" ]; then
-        git_diff="No working tree changes."
+      if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
+        git_status=""
+        git_diff=""
+      else
+        git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
+        git_diff=$(cd "$workspace_path" && git --no-pager diff --no-color 2>/dev/null || printf 'Not a git repository.')
       fi
 
       assistant_json=$(json_escape "$assistant_output")

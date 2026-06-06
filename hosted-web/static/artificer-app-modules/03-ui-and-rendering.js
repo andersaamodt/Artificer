@@ -1402,6 +1402,10 @@
     if (!hasLatestQueueStatusLine && !shouldShowFinalizingLine) {
       completedSummaryLine = trim(runTraceSummaryLabel(event, false));
     }
+    var changesCard = formatRunChangesCard(event);
+    if (!hasLatestQueueStatusLine && !shouldShowFinalizingLine && !changesCard) {
+      return "";
+    }
     html = "<article class='" + runClass + " run-narrative'>";
     if (shouldShowQueueProgressLine) {
       html += "<p class='run-line subtle'>Run step complete. Continuing...</p>";
@@ -1414,7 +1418,7 @@
       var finalizingAttr = finalizingAt ? " data-finalizing-at='" + escAttr(finalizingAt) + "'" : "";
       var finalizingMeta = runFinalizingLivenessText(finalizingAt);
       html += "<p class='run-line subtle run-finalizing-line'" + finalizingAttr + "><span class='run-spinner' aria-hidden='true'></span>Finalizing response...<span class='run-finalizing-meta'>" + (finalizingMeta ? "&middot; " + escHtml(finalizingMeta) : "") + "</span></p>";
-    } else {
+    } else if (!changesCard) {
       if (completedSummaryLine) {
         html += "<p class='run-line subtle'>" + escHtml(completedSummaryLine) + "</p>";
       }
@@ -1422,9 +1426,11 @@
         html += "<p class='run-line subtle'>Model: " + escHtml(runModelText) + "</p>";
       }
     }
-    html += formatRunTrace(event, { defaultOpen: defaultCompletedTraceOpen });
+    if (hasLatestQueueStatusLine || shouldShowFinalizingLine) {
+      html += formatRunTrace(event, { defaultOpen: defaultCompletedTraceOpen });
+    }
     if (!hasLatestQueueStatusLine) {
-      html += formatRunChangesCard(event);
+      html += changesCard;
     }
     html += "</article>";
     return html;

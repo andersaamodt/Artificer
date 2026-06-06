@@ -106,9 +106,13 @@ Answer the latest user message while preserving conversation continuity.
 Hard constraints:
 - Treat the latest user message as an in-thread refinement.
 - If the user corrects framing, acknowledge the correction briefly and answer with the corrected framing.
+- If the user asks for a story, poem, brainstorm, naming pass, or other creative artifact, deliver that artifact directly.
+- Begin creative artifacts immediately; do not preface them with phrases like "here is" or "intriguing request".
+- When a creative request contains chained transformations, make each part end by becoming the object, image, premise, or state that begins the next part.
 - Avoid generic wellness/productivity lists unless explicitly requested.
 - Prefer concise conceptual distinctions over broad platitudes.
 - Do not switch to app onboarding/setup unless the user asks for implementation details.
+- Do not include runtime traces, plans, controller output, governed scaffolding, or headings like Outcome/Risks unless the user asks for that format.
 
 Latest user message:
 $user_prompt
@@ -123,4 +127,3 @@ EOF
   repaired=$(normalize_assistant_output "$repaired")
   printf '%s' "$repaired"
 }
-
