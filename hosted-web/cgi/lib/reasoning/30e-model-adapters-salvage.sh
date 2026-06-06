@@ -119,3 +119,140 @@ EOF
   repaired=$(normalize_assistant_output "$repaired")
   printf '%s' "$repaired"
 }
+
+creative_transform_requested_part_count() {
+  prompt_lower=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
+  count_value=$(printf '%s' "$prompt_lower" | sed -n 's/.*\([0-9][0-9]*\)[- ]*part.*/\1/p' | sed -n '1p')
+  if [ -z "$count_value" ]; then
+    case "$prompt_lower" in
+      *one-part*|*"one part"*) count_value=1 ;;
+      *two-part*|*"two part"*) count_value=2 ;;
+      *three-part*|*"three part"*) count_value=3 ;;
+      *four-part*|*"four part"*) count_value=4 ;;
+      *five-part*|*"five part"*) count_value=5 ;;
+      *six-part*|*"six part"*) count_value=6 ;;
+      *seven-part*|*"seven part"*) count_value=7 ;;
+      *eight-part*|*"eight part"*) count_value=8 ;;
+      *nine-part*|*"nine part"*) count_value=9 ;;
+      *ten-part*|*"ten part"*) count_value=10 ;;
+      *) count_value=0 ;;
+    esac
+  fi
+  case "$count_value" in
+    ""|*[!0-9]*) count_value=0 ;;
+  esac
+  printf '%s' "$count_value"
+}
+
+creative_transform_prompt_requires_chained_parts() {
+  prompt_lower=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
+  part_count=$(creative_transform_requested_part_count "$prompt_lower")
+  [ "$part_count" -gt 1 ] || return 1
+  printf '%s' "$prompt_lower" | grep -Eq '\bstory\b|\bfiction\b|\bfable\b|\bscene\b|\bmyth\b' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq '\btransform|\btransforms|\bturns into\b|\bbecomes\b' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq '\bnext part\b|\bnext chapter\b|\bnext section\b' || return 1
+}
+
+creative_transform_output_part_count() {
+  printf '%s\n' "${1-}" | awk '
+    /^[[:space:]]*(Part[[:space:]]+([0-9]+|[IVXivx]+)\b|[0-9]+[.)][[:space:]])/ { count += 1 }
+    END { print count + 0 }
+  '
+}
+
+creative_transform_story_quality_reason() {
+  prompt_text=$1
+  output_text=$2
+  expected_count=$(creative_transform_requested_part_count "$prompt_text")
+  [ "$expected_count" -gt 1 ] || return 0
+
+  part_count=$(creative_transform_output_part_count "$output_text")
+  if [ "$part_count" -ne "$expected_count" ]; then
+    printf 'expected exactly %s visible parts, found %s' "$expected_count" "$part_count"
+    return 0
+  fi
+
+  word_count=$(printf '%s\n' "$output_text" | awk '{ total += NF } END { print total + 0 }')
+  min_words=$((expected_count * 24))
+  if [ "$word_count" -lt "$min_words" ]; then
+    printf 'story is too compressed for %s parts (%s words)' "$expected_count" "$word_count"
+    return 0
+  fi
+
+  short_part=$(printf '%s\n' "$output_text" | awk '
+    /^[[:space:]]*(Part[[:space:]]+([0-9]+|[IVXivx]+)\b|[0-9]+[.)][[:space:]])/ {
+      if (seen && words < 14) {
+        bad = part
+      }
+      seen = 1
+      part = $0
+      words = 0
+      next
+    }
+    seen {
+      words += NF
+    }
+    END {
+      if (seen && words < 14 && bad == "") {
+        bad = part
+      }
+      print bad
+    }
+  ')
+  if [ -n "$(trim "$short_part")" ]; then
+    printf 'part is too thin to read as a story section: %s' "$(trim "$short_part")"
+    return 0
+  fi
+
+  transform_hits=$(printf '%s\n' "$output_text" | grep -Eio '\b(transform|transforms|transformed|turns into|turned into|becomes|became|become|changes into|changed into|melted into|melts into|folded into|folds into|hardened into|hardens into|opened into|opens into|cracked into|cracks into|unfurled into|unfurls into|dissolved into|dissolves into|grew into|grows into|softened into|softens into)\b' | wc -l | tr -d '[:space:]' || printf '0')
+  case "$transform_hits" in
+    ""|*[!0-9]*) transform_hits=0 ;;
+  esac
+  if [ "$transform_hits" -lt "$expected_count" ]; then
+    printf 'not enough explicit object transformations (%s found for %s parts)' "$transform_hits" "$expected_count"
+    return 0
+  fi
+
+  printf ''
+}
+
+creative_transform_story_quality_ok() {
+  [ -z "$(creative_transform_story_quality_reason "$1" "$2")" ]
+}
+
+repair_creative_transform_story_response() {
+  model_name=$1
+  user_prompt=$2
+  prior_output=$3
+  recent_history=${4-}
+  expected_count=$(creative_transform_requested_part_count "$user_prompt")
+  [ "$expected_count" -gt 1 ] || {
+    printf '%s' "$prior_output"
+    return 0
+  }
+  repair_prompt=$(cat <<EOF
+You are writing the final user-facing creative artifact, not analysis.
+The previous answer failed the requested chained-transform story constraints.
+
+Hard constraints:
+- Write exactly $expected_count numbered or titled parts.
+- Each part must be a real story section, not a single compressed summary line.
+- Each part must begin from the object inherited from the previous part, then visibly transform it into the object that begins or drives the next part.
+- The final part must resolve the chain instead of adding unexplained scaffolding.
+- Do not mention these constraints, governed reasoning, traces, validation, or repair.
+- Return only the finished story.
+
+User request:
+$user_prompt
+
+Recent conversation:
+$recent_history
+
+Prior failed answer:
+$prior_output
+EOF
+)
+  repaired=$(run_model "$model_name" "$repair_prompt" 2>/dev/null || true)
+  repaired=$(normalize_assistant_output "$repaired")
+  printf '%s' "$repaired"
+}

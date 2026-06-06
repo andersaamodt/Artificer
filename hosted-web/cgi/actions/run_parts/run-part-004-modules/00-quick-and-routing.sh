@@ -1825,6 +1825,28 @@ $depth_output
           assistant_output=$repaired_general_chat_output
         fi
       fi
+      creative_transform_validation_reason=""
+      if { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && \
+         command -v creative_transform_prompt_requires_chained_parts >/dev/null 2>&1 && \
+         creative_transform_prompt_requires_chained_parts "$user_message_text"; then
+        if command -v creative_transform_story_quality_reason >/dev/null 2>&1; then
+          creative_transform_validation_reason=$(creative_transform_story_quality_reason "$user_message_text" "$assistant_output")
+        fi
+        if [ -n "$(trim "$creative_transform_validation_reason")" ] && \
+           command -v repair_creative_transform_story_response >/dev/null 2>&1; then
+          stream_emit_line "$stream_output_file" "Refining creative transform output."
+          repaired_creative_output=$(repair_creative_transform_story_response "$model" "$user_message_text" "$assistant_output" "${chat_history_text:-}")
+          if [ -n "$(trim "$repaired_creative_output")" ]; then
+            repaired_creative_reason=$(creative_transform_story_quality_reason "$user_message_text" "$repaired_creative_output")
+            if [ -z "$(trim "$repaired_creative_reason")" ]; then
+              assistant_output=$repaired_creative_output
+              creative_transform_validation_reason=""
+            else
+              creative_transform_validation_reason=$repaired_creative_reason
+            fi
+          fi
+        fi
+      fi
 
       if [ "$compact_reasoning_prompt" = "1" ]; then
         assistant_output=$(normalize_compact_reasoning_contract "$assistant_output" "$compact_reasoning_context_text")
@@ -1899,6 +1921,13 @@ Focus anchors:
 $chat_focus_anchors
 EOF
 )
+        if [ -n "$(trim "${creative_transform_validation_reason:-}")" ]; then
+          quick_governed_evidence_text="${quick_governed_evidence_text}
+Creative transform validation: failed - $creative_transform_validation_reason"
+        elif command -v creative_transform_prompt_requires_chained_parts >/dev/null 2>&1 && creative_transform_prompt_requires_chained_parts "$user_message_text"; then
+          quick_governed_evidence_text="${quick_governed_evidence_text}
+Creative transform validation: ok - part count, substance, and transform handoffs satisfied."
+        fi
       fi
       if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_append_reasoning_transform >/dev/null 2>&1; then
         governed_work_append_reasoning_transform \

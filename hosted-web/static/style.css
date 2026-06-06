@@ -2512,7 +2512,7 @@ button:disabled,
 
 .run-details > summary::after {
   content: "\203A";
-  margin-left: auto;
+  margin-left: 2px;
   font-size: 0.9rem;
   color: color-mix(in srgb, var(--text-muted) 88%, var(--surface-2) 12%);
   transition: transform 130ms ease;

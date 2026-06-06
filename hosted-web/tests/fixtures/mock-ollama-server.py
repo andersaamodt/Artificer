@@ -8,6 +8,25 @@ MODEL_NAME = "stub-model:latest"
 
 
 def controller_output(prompt: str) -> str:
+    if "previous answer failed the requested chained-transform story constraints" in prompt.lower():
+        return (
+            "Part 1: The Bone-White Compass\n"
+            "Mara found the bone-white compass locked inside an empty birdcage at the edge of the salt marsh. "
+            "When she breathed on its glass, the needle softened into a silver fish that leapt from her hand and flashed toward the cliffs.\n\n"
+            "Part 2: The Silver Fish\n"
+            "The silver fish swam through the air ahead of Mara, leaving wet sparks over the black stones. "
+            "At the cliff wall it struck the rock, and its scales transformed into glowing windows that opened one by one.\n\n"
+            "Part 3: The Glowing Windows\n"
+            "Mara looked through the brightest glowing window and saw a room where rain fell upward into a waiting bowl. "
+            "The window folded into itself, became a rainwater clock, and began ticking backward toward midnight.\n\n"
+            "Part 4: The Rainwater Clock\n"
+            "The rainwater clock counted down in droplets, each one carrying a forgotten name from Mara's childhood. "
+            "When the last drop rose, the clock hardened into a blue key cold enough to frost her fingers.\n\n"
+            "Part 5: The Blue Key\n"
+            "Mara carried the blue key into the next storm, where a door-shaped sheet of rain appeared on the marsh path. "
+            "She turned the key, and it dissolved into dawn light, leaving the birdcage open and the compass alive again in her pocket.\n"
+        )
+
     if "You are Code Reviewer mode" in prompt:
         return (
             "REVIEW_DECISION:\n"

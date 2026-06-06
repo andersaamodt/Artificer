@@ -1209,7 +1209,7 @@
     var openAttr = isOpen ? " open" : "";
     var startedAttr = isRunning ? " data-started-at='" + escAttr(event.started_at || "") + "'" : "";
     var detailsClass = "run-details " + (isRunning ? "run-thinking" : "run-rollup");
-    var summaryLabel = runTraceSummaryLabel(event, isRunning);
+    var summaryLabel = isRunning ? runTraceSummaryLabel(event, true) : "Thinking";
     var summaryInner = "";
     if (isRunning) {
       summaryInner = "<span class='run-spinner' aria-hidden='true'></span><span class='run-summary-label meta-glimmer'>" + escHtml(summaryLabel) + "</span>";

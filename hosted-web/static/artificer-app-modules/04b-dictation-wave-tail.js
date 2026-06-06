@@ -215,7 +215,11 @@
         html += "<div class='msg-body'>" + escHtml(msg.content || "") + "</div>";
         html += "</article>";
       } else {
-        html += "<article class='msg assistant'><div class='msg-body'>" + escHtml(msg.content || "") + "</div></article>";
+        if (assistantLooksLikeTrace(msg.content || "")) {
+          html += "<details class='run-details run-rollup assistant-trace-message'><summary><span class='run-summary-label'>Thinking</span></summary><div class='run-trace-block'><pre class='run-code-block'>" + escHtml(msg.content || "") + "</pre></div></details>";
+        } else {
+          html += "<article class='msg assistant'><div class='msg-body'>" + escHtml(msg.content || "") + "</div></article>";
+        }
       }
     }
 
