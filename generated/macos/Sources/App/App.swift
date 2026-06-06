@@ -4101,11 +4101,17 @@ private struct ComposerModelLabel: View {
 private struct ComposerModelPopover: View {
   @ObservedObject var model: ArtificerModel
   let dismiss: () -> Void
+  @State private var isModelListExpanded = false
 
   private var installedModelDescriptions: [(name: String, description: String)] {
     model.installedModels.map { modelName in
       (name: modelName, description: model.modelDescription(for: modelName))
     }
+  }
+
+  private var selectedModelName: String {
+    let selectedModel = model.activeComposerModel.isEmpty ? "Select model" : model.activeComposerModel
+    return modelDisplayName(selectedModel)
   }
 
   var body: some View {
@@ -4130,45 +4136,73 @@ private struct ComposerModelPopover: View {
       Divider()
 
       VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text("Model")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-          Spacer()
-          Text("\(installedModelDescriptions.count) installed")
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-          FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
-            Task { await model.loadModelData() }
+        Button {
+          withAnimation(.easeInOut(duration: 0.18)) {
+            isModelListExpanded.toggle()
           }
+        } label: {
+          HStack(spacing: 8) {
+            Text("Model")
+              .font(.system(size: 12))
+              .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(selectedModelName)
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(.primary)
+              .lineLimit(1)
+            Text("\(installedModelDescriptions.count) installed")
+              .font(.caption)
+              .foregroundStyle(.tertiary)
+              .lineLimit(1)
+            Image(systemName: isModelListExpanded ? "chevron.up" : "chevron.down")
+              .font(.system(size: 10, weight: .semibold))
+              .foregroundStyle(.tertiary)
+          }
+          .padding(.horizontal, 8)
+          .padding(.vertical, 7)
+          .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+              .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+          )
         }
-        if installedModelDescriptions.isEmpty {
-          Text("No installed models found.")
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 4)
-        } else {
-          ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-              ForEach(installedModelDescriptions, id: \.name) { entry in
-                ComposerModelRow(
-                  name: entry.name,
-                  description: entry.description,
-                  isSelected: entry.name == model.activeComposerModel
-                ) {
-                  Task { await model.setSelectedSessionModel(entry.name) }
-                  dismiss()
+        .buttonStyle(.plain)
+
+        if isModelListExpanded {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(model.activeComposerModelDescription)
+              .font(.system(size: 11))
+              .foregroundStyle(.tertiary)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            FloatingIconButton(title: "Refresh models", systemImage: "arrow.clockwise", disabled: model.isBusy, size: 24) {
+              Task { await model.loadModelData() }
+            }
+          }
+
+          if installedModelDescriptions.isEmpty {
+            Text("No installed models found.")
+              .font(.system(size: 12))
+              .foregroundStyle(.secondary)
+              .padding(.vertical, 4)
+          } else {
+            ScrollView {
+              LazyVStack(alignment: .leading, spacing: 6) {
+                ForEach(installedModelDescriptions, id: \.name) { entry in
+                  ComposerModelRow(
+                    name: entry.name,
+                    description: entry.description,
+                    isSelected: entry.name == model.activeComposerModel
+                  ) {
+                    Task { await model.setSelectedSessionModel(entry.name) }
+                    dismiss()
+                  }
                 }
               }
+              .padding(2)
             }
-            .padding(2)
+            .frame(minHeight: 0, maxHeight: 240)
           }
-          .frame(minHeight: 0, maxHeight: 240)
         }
-        Text(model.activeComposerModelDescription)
-          .font(.system(size: 11))
-          .foregroundStyle(.tertiary)
-          .fixedSize(horizontal: false, vertical: true)
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
