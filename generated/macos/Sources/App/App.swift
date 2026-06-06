@@ -1918,17 +1918,21 @@ private struct SessionDetailView: View {
           ZStack(alignment: .bottomTrailing) {
             ScrollView {
               LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(model.selectedSession?.messages ?? []) { message in
+                ForEach(model.displayMessages(for: model.selectedSession)) { message in
                   MessageView(message: message)
                     .id(message.id)
+                }
+                if let pendingStatus = model.pendingPromptStatusForSelectedSession {
+                  PendingPromptStatusView(message: pendingStatus)
+                    .id("pending-prompt-status")
                 }
                 if let pendingText = model.selectedSessionStreamingPreview {
                   StreamingMessageView(content: pendingText)
                     .id("streaming-preview")
                 }
-                if (model.selectedSession?.messages ?? []).isEmpty {
+                if model.displayMessages(for: model.selectedSession).isEmpty {
                   EmptyStateView(
-                    title: model.activeDraftProjectID == nil ? "Empty Session" : "Draft (unsent)",
+                    title: model.activeDraftProjectID == nil ? "No messages yet" : "Draft (unsent)",
                     systemImage: model.activeDraftProjectID == nil ? "text.bubble" : "square.and.pencil",
                     detail: model.activeDraftProjectID == nil ? "Send a prompt to start the transcript." : "Send a message to create the thread."
                   )
@@ -1953,6 +1957,11 @@ private struct SessionDetailView: View {
             proxy.scrollTo("transcript-bottom", anchor: .bottom)
           }
           .onChange(of: model.selectedSession?.messages.count ?? 0) { _ in
+            withAnimation(.easeOut(duration: 0.16)) {
+              proxy.scrollTo("transcript-bottom", anchor: .bottom)
+            }
+          }
+          .onChange(of: model.optimisticPromptRevision) { _ in
             withAnimation(.easeOut(duration: 0.16)) {
               proxy.scrollTo("transcript-bottom", anchor: .bottom)
             }
@@ -2519,6 +2528,25 @@ private struct StreamingMessageView: View {
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
+  }
+}
+
+private struct PendingPromptStatusView: View {
+  let message: String
+
+  var body: some View {
+    HStack(spacing: 8) {
+      ProgressView()
+        .controlSize(.small)
+      Text(message)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Color.accentColor.opacity(0.06))
+    .clipShape(RoundedRectangle(cornerRadius: 8))
   }
 }
 
@@ -6529,6 +6557,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var projects: [Project] = []
   @Published var sessions: [SessionSummary] = []
   @Published var selectedSession: SessionDetail?
+  @Published var optimisticPromptRevision = 0
   @Published var automations: [AutomationItem] = []
   @Published var triageCards: [TriageCard] = []
   @Published var triageCleanupPreview = ""
@@ -6711,7 +6740,10 @@ private final class ArtificerModel: ObservableObject {
   private var draftSaveTask: Task<Void, Never>?
   private var sidebarOrderSaveTask: Task<Void, Never>?
   private var selectedSessionPollTask: Task<Void, Never>?
+  private var submissionRefreshTask: Task<Void, Never>?
   private var selectedSessionPollKey = ""
+  private var pendingPromptMessagesBySessionKey: [String: [Message]] = [:]
+  private var pendingPromptStatusBySessionKey: [String: String] = [:]
 
   let runModes = ["instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"]
   let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
@@ -7712,9 +7744,27 @@ private final class ArtificerModel: ObservableObject {
           self.cancelSelectedSessionPolling()
           return
         }
+        await self.loadSelectedSession(status: nil, trackBusy: false, showLoadingOverlay: false, restoreComposerDraft: false)
+      }
+    }
+  }
+
+  private func startSubmissionRefresh(projectID: String, sessionID: String) {
+    submissionRefreshTask?.cancel()
+    submissionRefreshTask = Task { [weak self] in
+      guard let self else { return }
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        guard !Task.isCancelled else { return }
+        guard self.selectedProjectID == projectID, self.selectedSessionID == sessionID else { return }
         await self.loadSelectedSession(status: nil, trackBusy: false, showLoadingOverlay: false)
       }
     }
+  }
+
+  private func stopSubmissionRefresh() {
+    submissionRefreshTask?.cancel()
+    submissionRefreshTask = nil
   }
 
   func updateQueueItem(_ itemID: String, prompt: String) async {
@@ -7957,6 +8007,89 @@ private final class ArtificerModel: ObservableObject {
 
   func archiveKey(projectID: String, sessionID: String) -> String {
     "\(projectID):\(sessionID)"
+  }
+
+  func displayMessages(for session: SessionDetail?) -> [Message] {
+    guard let session else { return [] }
+    let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
+    let pending = pendingPromptMessagesBySessionKey[key] ?? []
+    guard !pending.isEmpty else { return session.messages }
+    var merged = session.messages
+    for message in pending where !messagesContainUserPrompt(merged, content: message.content) {
+      merged.append(message)
+    }
+    return merged
+  }
+
+  var pendingPromptStatusForSelectedSession: String? {
+    guard let selectedSession else { return nil }
+    let key = archiveKey(projectID: selectedSession.workspaceID, sessionID: selectedSession.id)
+    let status = pendingPromptStatusBySessionKey[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return status.isEmpty ? nil : status
+  }
+
+  private func messagesContainUserPrompt(_ messages: [Message], content: String) -> Bool {
+    let normalized = content.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !normalized.isEmpty else { return false }
+    return messages.contains { message in
+      message.role == "user" &&
+        message.content.trimmingCharacters(in: .whitespacesAndNewlines) == normalized
+    }
+  }
+
+  private func setPendingPrompt(projectID: String, sessionID: String, content: String, status: String) {
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    let pendingMessage = Message(role: "user", content: content)
+    var messages = pendingPromptMessagesBySessionKey[key] ?? []
+    if !messagesContainUserPrompt(messages, content: content) {
+      messages.append(pendingMessage)
+    }
+    pendingPromptMessagesBySessionKey[key] = messages
+    pendingPromptStatusBySessionKey[key] = status
+    optimisticPromptRevision += 1
+  }
+
+  private func setPendingPromptStatus(projectID: String, sessionID: String, status: String) {
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    pendingPromptStatusBySessionKey[key] = status
+    optimisticPromptRevision += 1
+  }
+
+  private func movePendingPromptState(projectID: String, from oldSessionID: String, to newSessionID: String, status: String) {
+    let oldKey = archiveKey(projectID: projectID, sessionID: oldSessionID)
+    let newKey = archiveKey(projectID: projectID, sessionID: newSessionID)
+    if let messages = pendingPromptMessagesBySessionKey.removeValue(forKey: oldKey) {
+      pendingPromptMessagesBySessionKey[newKey] = messages
+    }
+    pendingPromptStatusBySessionKey.removeValue(forKey: oldKey)
+    pendingPromptStatusBySessionKey[newKey] = status
+    optimisticPromptRevision += 1
+  }
+
+  private func reconcilePendingPrompts(with session: SessionDetail) {
+    let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
+    guard let pending = pendingPromptMessagesBySessionKey[key], !pending.isEmpty else { return }
+    let remaining = pending.filter { message in
+      !messagesContainUserPrompt(session.messages, content: message.content)
+    }
+    if remaining.isEmpty {
+      pendingPromptMessagesBySessionKey.removeValue(forKey: key)
+    } else {
+      pendingPromptMessagesBySessionKey[key] = remaining
+    }
+    if session.queue.running > 0 || session.queue.lastStatus == "running" || session.trace.events.contains(where: { $0.status == "running" }) {
+      pendingPromptStatusBySessionKey[key] = "Assistant is responding..."
+    } else if remaining.isEmpty {
+      pendingPromptStatusBySessionKey.removeValue(forKey: key)
+    }
+    optimisticPromptRevision += 1
+  }
+
+  private func clearPendingPromptState(projectID: String, sessionID: String) {
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    pendingPromptMessagesBySessionKey.removeValue(forKey: key)
+    pendingPromptStatusBySessionKey.removeValue(forKey: key)
+    optimisticPromptRevision += 1
   }
 
   private var activePromptDraftKey: String? {
@@ -8441,7 +8574,8 @@ private final class ArtificerModel: ObservableObject {
   func loadSelectedSession(
     status nextStatus: String? = "Session loaded.",
     trackBusy: Bool = true,
-    showLoadingOverlay: Bool = true
+    showLoadingOverlay: Bool = true,
+    restoreComposerDraft shouldRestoreComposerDraft: Bool = true
   ) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else {
       selectedSession = nil
@@ -8459,9 +8593,12 @@ private final class ArtificerModel: ObservableObject {
     guard let response = decode(SessionResponse.self, from: result) else { return }
     guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
     selectedSession = response.session
+    reconcilePendingPrompts(with: response.session)
     upsertSession(response.session.summary, in: projectID, replacing: nil)
     sessions = sessionsByProject[projectID] ?? sessions
-    restorePromptDraft(for: response.session)
+    if shouldRestoreComposerDraft {
+      restorePromptDraft(for: response.session)
+    }
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: sessionID)
     await loadQueueItems()
     refreshSelectedSessionPolling()
@@ -8594,11 +8731,13 @@ private final class ArtificerModel: ObservableObject {
     sessions = sessionsByProject[projectID] ?? []
     selectedSessionID = temporarySession.id
     selectedSession = SessionDetail(summary: temporarySession)
+    setPendingPrompt(projectID: projectID, sessionID: temporarySession.id, content: draftPrompt, status: "Creating thread...")
     statusMessage = "Creating thread..."
     let result = await runBackend("session-create", [projectID, title, modelName], trackBusy: false)
     creatingSessionProjectIDs.remove(projectID)
     guard let response = decode(SessionResponse.self, from: result) else {
       removeSession(temporarySession.id, from: projectID)
+      clearPendingPromptState(projectID: projectID, sessionID: temporarySession.id)
       selectedSessionID = nil
       selectedSession = nil
       activeDraftProjectID = projectID
@@ -8611,6 +8750,7 @@ private final class ArtificerModel: ObservableObject {
     sessions = sessionsByProject[projectID] ?? []
     selectedSessionID = response.session.id
     selectedSession = response.session
+    movePendingPromptState(projectID: projectID, from: temporarySession.id, to: response.session.id, status: "Sending message...")
     activeDraftProjectID = nil
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: response.session.id)
     return response.session.id
@@ -8794,6 +8934,8 @@ private final class ArtificerModel: ObservableObject {
     guard !isSubmittingPrompt else { return }
     var text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let projectID = selectedProjectID, !text.isEmpty || !pendingAttachments.isEmpty else { return }
+    let originalPrompt = prompt
+    let originalAttachments = pendingAttachments
     isSubmittingPrompt = true
     defer { isSubmittingPrompt = false }
     var sessionID = selectedSessionID
@@ -8807,6 +8949,9 @@ private final class ArtificerModel: ObservableObject {
       text = "Please review the attached file(s)."
     }
     let attachmentIDs = pendingAttachments.map(\.id).joined(separator: ",")
+    setPendingPrompt(projectID: projectID, sessionID: sessionID, content: text, status: "Sending message...")
+    prompt = ""
+    pendingAttachments.removeAll()
     let result = await runBackend(
       "session-message",
       projectID,
@@ -8824,16 +8969,29 @@ private final class ArtificerModel: ObservableObject {
       reasoningEffort,
       runMode == "assistant" ? assistantModeID : ""
     )
-    guard decode(SessionResponse.self, from: result) != nil else { return }
+    guard let messageResponse = decode(SessionResponse.self, from: result) else {
+      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Send failed.")
+      if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        prompt = originalPrompt
+      }
+      if pendingAttachments.isEmpty {
+        pendingAttachments = originalAttachments
+      }
+      statusMessage = "Message was not sent."
+      return
+    }
+    selectedSession = messageResponse.session
+    reconcilePendingPrompts(with: messageResponse.session)
+    upsertSession(messageResponse.session.summary, in: projectID, replacing: nil)
+    sessions = sessionsByProject[projectID] ?? sessions
     if let draftProjectID {
       clearWorkspaceDraft(projectID: draftProjectID)
       draftModelsByProject[draftProjectID] = nil
     }
     clearPromptDraft(projectID: projectID, sessionID: sessionID)
-    prompt = ""
-    pendingAttachments.removeAll()
     statusMessage = runAfterQueue ? "Prompt queued; running next item." : "Prompt queued."
     if runAfterQueue {
+      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Queued; starting assistant...")
       await runNext(statusWhileRunning: "Prompt queued; running next item.", statusWhenDone: "Prompt queued; run-next completed.")
     } else {
       await loadAllSessions(status: nil)
@@ -8845,12 +9003,19 @@ private final class ArtificerModel: ObservableObject {
   func runNext(statusWhileRunning: String = "Running next item...", statusWhenDone: String = "Run-next completed.") async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
     statusMessage = statusWhileRunning
+    setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Assistant is responding...")
+    startSubmissionRefresh(projectID: projectID, sessionID: sessionID)
+    defer { stopSubmissionRefresh() }
     let result = await runBackend("session-run-next", projectID, sessionID)
-    if decode(SessionResponse.self, from: result) != nil {
+    if let response = decode(SessionResponse.self, from: result) {
+      selectedSession = response.session
+      reconcilePendingPrompts(with: response.session)
       await loadAllSessions(status: nil)
       await loadQueueItems()
       await loadGitStatusAndBranches()
       statusMessage = statusWhenDone
+    } else {
+      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Assistant run failed.")
     }
   }
 
@@ -11958,6 +12123,11 @@ private struct Message: Identifiable, Decodable, Hashable {
 
   enum CodingKeys: String, CodingKey {
     case role, content
+  }
+
+  init(role: String, content: String) {
+    self.role = role
+    self.content = content
   }
 
   init(from decoder: Decoder) throws {

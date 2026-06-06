@@ -941,6 +941,58 @@
     return messages.length;
   }
 
+  function conversationHasUserContent(conversation, text) {
+    var content = trim(String(text || ""));
+    var messages = Array.isArray(conversation && conversation.messages) ? conversation.messages : [];
+    if (!content || !messages.length) {
+      return false;
+    }
+    for (var i = 0; i < messages.length; i += 1) {
+      var msg = messages[i] || {};
+      if (String(msg.role || "") !== "user") {
+        continue;
+      }
+      if (trim(String(msg.content || "")) === content) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function ensureOptimisticUserMessage(workspaceId, conversationId, text) {
+    var wsId = String(workspaceId || "");
+    var convId = String(conversationId || "");
+    var content = trim(String(text || ""));
+    if (!wsId || !convId || !content) {
+      return false;
+    }
+    var isActiveTarget = (
+      state.activeConversation &&
+      String(state.activeWorkspaceId || "") === wsId &&
+      String(state.activeConversationId || "") === convId
+    );
+    var conversation = isActiveTarget ? state.activeConversation : ensureConversationShell(wsId, convId, {});
+    if (!conversation) {
+      return false;
+    }
+    if (!Array.isArray(conversation.messages)) {
+      conversation.messages = [];
+    }
+    if (conversationHasUserContent(conversation, content)) {
+      consumePendingOutgoingByText(outgoingKeyFor(wsId, convId, ""), content);
+      return false;
+    }
+    conversation.messages.push({ role: "user", content: content });
+    if (isActiveTarget) {
+      state.activeConversation = conversation;
+      cacheActiveConversationSnapshot(wsId, convId);
+    } else {
+      cacheConversationSnapshot(wsId, convId, conversation);
+    }
+    consumePendingOutgoingByText(outgoingKeyFor(wsId, convId, ""), content);
+    return true;
+  }
+
   function runEventPromptHint(event) {
     var sessionLog = String((event && event.session_log) || "");
     if (sessionLog) {

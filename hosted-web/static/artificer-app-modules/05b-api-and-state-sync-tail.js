@@ -1111,7 +1111,6 @@
     if (pendingCount === 0 && conversationId) {
       delete state.lastQueuedItemIdByConversation[conversationId];
       clearQueueItemsForConversation(workspaceId, conversationId);
-      clearPendingOutgoingForConversation(workspaceId, conversationId);
       clearQueueEditPostSaveHold(workspaceId, conversationId);
       if (isQueueEditForConversation(workspaceId, conversationId)) {
         clearQueueEditState();
@@ -1412,7 +1411,7 @@
       delete state.lastQueuedItemIdByConversation[conversationId];
     }
     if (trim(String(item.prompt || ""))) {
-      consumePendingOutgoingByText(outgoingKeyFor(workspaceId, conversationId, ""), String(item.prompt || ""));
+      ensureOptimisticUserMessage(workspaceId, conversationId, String(item.prompt || ""));
     }
 
     setBusy(true, workspaceId, conversationId);

@@ -1494,6 +1494,7 @@
         movePendingOutgoing(pendingKey, conversationKey, pendingId);
         pendingKey = conversationKey;
         lastPendingKey = String(pendingKey || "");
+        updatePendingOutgoingStatus(pendingKey, pendingId, "Queued. Starting assistant...");
         var userStayedOnOrigin = submitOriginKey && activeOutgoingKey() === submitOriginKey;
         if (userStayedOnOrigin) {
           state.activeWorkspaceId = workspaceId;
@@ -1533,9 +1534,11 @@
             state.selfActuation
           ).then(function () {
             queueSubmissionAccepted = true;
+            ensureOptimisticUserMessage(workspaceId, conversationId, queuedPrompt);
             resetComposerAttachments();
             // Start draining immediately; do not wait on follow-up UI fetches.
             kickQueueWorker();
+            renderUi();
           });
         }).then(function () {
           var userStayedOnOrigin = submitOriginKey && activeOutgoingKey() === submitOriginKey;

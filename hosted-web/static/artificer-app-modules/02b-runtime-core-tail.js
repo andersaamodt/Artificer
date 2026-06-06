@@ -434,11 +434,34 @@
       return false;
     }
     var key = outgoingKeyFor(wsId, convId, "");
-    if (!key || !pendingOutgoingList(key).length) {
+    var pendingList = pendingOutgoingList(key);
+    if (!key || !pendingList.length) {
       return false;
     }
-    delete state.pendingOutgoingByKey[key];
     var opts = options && typeof options === "object" ? options : {};
+    if (opts.requireUserMessage !== false) {
+      var conversation = null;
+      if (
+        state.activeWorkspaceId === wsId &&
+        state.activeConversationId === convId &&
+        state.activeConversation
+      ) {
+        conversation = state.activeConversation;
+      } else {
+        var cacheKey = conversationReadKey(wsId, convId);
+        conversation = state.conversationCacheByKey[cacheKey] || null;
+      }
+      if (conversation) {
+        for (var i = 0; i < pendingList.length; i += 1) {
+          var pending = pendingList[i] || {};
+          var content = trim(String(pending.content || ""));
+          if (content && !conversationHasUserContent(conversation, content)) {
+            return false;
+          }
+        }
+      }
+    }
+    delete state.pendingOutgoingByKey[key];
     if (opts.persist !== false) {
       persistPendingOutgoingSoon();
     }
@@ -637,6 +660,7 @@
     state.pendingOutgoingByKey[safeKey].push({
       id: id,
       content: content,
+      status: "Sending...",
       createdAt: Date.now()
     });
     // Flush immediately so reload/crash right after submit does not drop queued user text.
@@ -666,6 +690,35 @@
       delete state.pendingOutgoingByKey[safeKey];
     }
     persistPendingOutgoingSoon();
+  }
+
+  function updatePendingOutgoingStatus(key, pendingId, statusText) {
+    var safeKey = String(key || "");
+    var id = String(pendingId || "");
+    var status = trim(String(statusText || ""));
+    if (!safeKey || !id || !status) {
+      return false;
+    }
+    var list = pendingOutgoingList(safeKey);
+    if (!list.length) {
+      return false;
+    }
+    var changed = false;
+    for (var i = 0; i < list.length; i += 1) {
+      var item = list[i] || {};
+      if (String(item.id || "") !== id) {
+        continue;
+      }
+      if (String(item.status || "") !== status) {
+        item.status = status;
+        changed = true;
+      }
+      break;
+    }
+    if (changed) {
+      persistPendingOutgoingSoon();
+    }
+    return changed;
   }
 
   function movePendingOutgoing(oldKey, newKey, pendingId) {
@@ -1373,6 +1426,7 @@
         kept.push({
           id: String(entry.id || ("pending-" + String(createdAt) + "-" + String(Math.floor(Math.random() * 1000000)))),
           content: String(entry.content || ""),
+          status: String(entry.status || "Sending..."),
           createdAt: createdAt
         });
       }

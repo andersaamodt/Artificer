@@ -27,7 +27,7 @@
         var draftPendingHtml = "";
         for (var d = 0; d < pendingOutgoing.length; d += 1) {
           var pendingDraft = pendingOutgoing[d] || {};
-          draftPendingHtml += "<article class='msg user pending'><div class='msg-body'>" + escHtml(pendingDraft.content || "") + "</div><p class='msg-pending-line'><span class='run-spinner' aria-hidden='true'></span>Sending...</p></article>";
+          draftPendingHtml += "<article class='msg user pending'><div class='msg-body'>" + escHtml(pendingDraft.content || "") + "</div><p class='msg-pending-line'><span class='run-spinner' aria-hidden='true'></span>" + escHtml(pendingDraft.status || "Sending...") + "</p></article>";
         }
         if (state.chatMarkupCache !== draftPendingHtml) {
           el.chatLog.innerHTML = draftPendingHtml;
@@ -229,7 +229,7 @@
 
     for (var p = 0; p < pendingOutgoing.length; p += 1) {
       var pending = pendingOutgoing[p] || {};
-      html += "<article class='msg user pending'><div class='msg-body'>" + escHtml(pending.content || "") + "</div><p class='msg-pending-line'><span class='run-spinner' aria-hidden='true'></span>Sending...</p></article>";
+      html += "<article class='msg user pending'><div class='msg-body'>" + escHtml(pending.content || "") + "</div><p class='msg-pending-line'><span class='run-spinner' aria-hidden='true'></span>" + escHtml(pending.status || "Sending...") + "</p></article>";
     }
 
     for (var j = 0; j < tailEvents.length; j += 1) {
