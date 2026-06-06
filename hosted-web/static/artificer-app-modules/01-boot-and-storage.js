@@ -75,6 +75,9 @@
     var detailNode = document.getElementById("artificer-boot-detail");
     var barNode = document.getElementById("artificer-boot-progress-fill");
     var progressValue = Number(progress);
+    if (window.__artificerBootOverlayReleased && phaseName !== "ready") {
+      return;
+    }
     if (!isFinite(progressValue)) {
       progressValue = bootPhaseProgress(phaseName);
     }
@@ -99,10 +102,9 @@
       barNode.style.width = String(progressValue) + "%";
     }
     if (phaseName === "ready") {
+      window.__artificerBootOverlayReleased = true;
       document.body.classList.add("artificer-boot-ready");
-      window.setTimeout(function () {
-        overlay.setAttribute("hidden", "hidden");
-      }, 360);
+      overlay.setAttribute("hidden", "hidden");
     } else {
       overlay.removeAttribute("hidden");
       document.body.classList.remove("artificer-boot-ready");

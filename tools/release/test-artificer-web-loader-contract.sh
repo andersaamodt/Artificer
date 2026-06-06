@@ -62,7 +62,7 @@ if grep -q 'requestJson("/cgi/artificer-api' "$runtime_api_module"; then
   exit 1
 fi
 
-if ! grep -q 'versionTag = "20260603-remote-tree-state' "$runtime_entry" || ! grep -q 'versionTag = "20260603-remote-tree-state' "$runtime_source"; then
+if ! grep -q 'versionTag = "20260605-fast-startup-shell' "$runtime_entry" || ! grep -q 'versionTag = "20260605-fast-startup-shell' "$runtime_source"; then
   printf '%s\n' "Artificer Web boot version must change when bridge API/runtime URL behavior changes" >&2
   exit 1
 fi

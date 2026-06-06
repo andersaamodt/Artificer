@@ -30,7 +30,7 @@
   <script src="/static/js/idiomorph-ext.min.js"></script>
 </head>
 <body>
-<link rel="stylesheet" href="/static/style.css?v=20260311-terminalempty1" />
+<link rel="stylesheet" href="/static/style.css?v=20260605-fast-startup-shell" />
 <link id="artificer-theme-stylesheet" rel="stylesheet" href="/static/themes/psionic.css" />
 <div id="artificer-boot-overlay" class="artificer-boot-overlay"
 role="status" aria-live="polite" aria-busy="true">
@@ -1055,7 +1055,7 @@ Decision filters</label>
 </div>
 <script>
 (function loadArtificerRuntime() {
-  var versionTag = "20260603-remote-tree-state2";
+  var versionTag = "20260605-fast-startup-shell";
   var modules = [
     "01-boot-and-storage.js",
     "01b-runtime-state-and-automation.js",
@@ -1145,6 +1145,16 @@ Decision filters</label>
     return;
   }
 
+  function shouldLoadSplitModules() {
+    try {
+      var params = new URLSearchParams(String(window.location.search || ""));
+      var mode = String(params.get("artificer_loader") || params.get("loader") || "").toLowerCase();
+      return mode === "modules" || mode === "split";
+    } catch (_err) {
+      return false;
+    }
+  }
+
   function fetchModule(index) {
     var moduleUrl = artificerAssetUrl("/static/artificer-app-modules/" + modules[index] + "?v=" + encodeURIComponent(versionTag));
     return new Promise(function (resolve, reject) {
@@ -1209,7 +1219,11 @@ Decision filters</label>
       });
   }
 
-  loadModules();
+  if (shouldLoadSplitModules()) {
+    loadModules();
+  } else {
+    loadBundleFallback("bundled startup");
+  }
 })();
 </script>
 </body>

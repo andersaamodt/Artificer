@@ -8094,10 +8094,12 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func bootstrap() async {
-    await refreshDoctor()
-    await loadDesktopPrefs()
     await hydrateStartupSidebar()
-    await refreshAll()
+    Task { [weak self] in
+      await self?.refreshDoctor()
+      await self?.loadDesktopPrefs()
+      await self?.refreshAll()
+    }
   }
 
   func bootstrapFromWindowAppear() {
@@ -8127,7 +8129,40 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func hydrateStartupSidebar() async {
-    await loadProjects()
+    startupSidebarReady = true
+    statusMessage = "Loading threads..."
+    await loadStartupProjectSnapshot()
+  }
+
+  private func loadStartupProjectSnapshot() async {
+    let prior = selectedProjectID
+    let stateResult = await runBackend("projects-state", trackBusy: false)
+    var response = decode(ProjectsResponse.self, from: stateResult)
+    if let stateResponse = decode(MultiAgentStateResponse.self, from: stateResult) {
+      multiAgentCatalog = stateResponse.multiAgentCatalog
+    }
+    if response == nil {
+      let result = await runBackend("projects", trackBusy: false)
+      response = decode(ProjectsResponse.self, from: result)
+    }
+    guard let response else {
+      statusMessage = "Runtime is still loading."
+      return
+    }
+    projects = response.projects.filter { $0.pathExists }.sorted { left, right in
+      left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
+    }
+    pruneSidebarOrdering()
+    if let prior, projects.contains(where: { $0.id == prior }) {
+      selectedProjectID = prior
+    } else if let selectedProjectID, projects.contains(where: { $0.id == selectedProjectID }) {
+      self.selectedProjectID = selectedProjectID
+    } else {
+      selectedProjectID = projects.first?.id
+    }
+    if let selectedProjectID {
+      expandedProjectIDs.insert(selectedProjectID)
+    }
     startupSidebarReady = true
   }
 

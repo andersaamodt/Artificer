@@ -17,6 +17,7 @@ ROOT="${WEB_WIZARDRY_ROOT:-$HOME/sites}"
 SITE="$ROOT/artificer"
 CFG="$SITE/site.conf"
 ARTIFICER_STATE_ROOT=${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}
+SITE_SYNC_STAMP="$SITE/.artificer-site-sync.stamp"
 
 resolve_apps_root() {
   apps_root=${WIZARDRY_APPS_ROOT:-}
@@ -72,6 +73,120 @@ run_shell_command_compat_bg() {
     return 0
   fi
   nohup "$cmd_name" "$@" >"$log_file" 2>&1 &
+}
+
+command_dir() {
+  command_dir_path=${1-}
+  [ -n "$command_dir_path" ] || return 1
+  command_dir_resolved=$(resolve_command_path "$command_dir_path" 2>/dev/null || true)
+  [ -n "$command_dir_resolved" ] || command_dir_resolved="$command_dir_path"
+  (CDPATH= cd -- "$(dirname "$command_dir_resolved")" && pwd -P)
+}
+
+web_helper_path() {
+  web_helper_name=${1-}
+  [ -n "$web_helper_name" ] || return 1
+  web_helper_cmd=${2-}
+  [ -n "$web_helper_cmd" ] || web_helper_cmd=$(resolve_web_cmd)
+  web_helper_dir=$(command_dir "$web_helper_cmd" 2>/dev/null || true)
+  if [ -n "$web_helper_dir" ] && [ -x "$web_helper_dir/$web_helper_name" ]; then
+    printf '%s\n' "$web_helper_dir/$web_helper_name"
+    return 0
+  fi
+  resolve_command_path "$web_helper_name"
+}
+
+process_command_contains() {
+  process_command_pid=${1-}
+  process_command_needle=${2-}
+  case "$process_command_pid" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ -n "$process_command_needle" ] || return 1
+  kill -0 "$process_command_pid" 2>/dev/null || return 1
+  process_command_text=$(ps -p "$process_command_pid" -o command= 2>/dev/null || printf '')
+  printf '%s\n' "$process_command_text" | grep -F "$process_command_needle" >/dev/null 2>&1
+}
+
+cleanup_stale_site_runtime() {
+  cleanup_runtime_nginx_pid_file="$SITE/nginx/nginx.pid"
+  cleanup_runtime_nginx_conf="$SITE/nginx/nginx.conf"
+  cleanup_runtime_fcgi_pid_file="$SITE/nginx/fcgiwrap.pid"
+  cleanup_runtime_fcgi_sock="$SITE/nginx/fcgiwrap.sock"
+
+  if [ -f "$cleanup_runtime_nginx_pid_file" ]; then
+    cleanup_runtime_nginx_pid=$(cat "$cleanup_runtime_nginx_pid_file" 2>/dev/null || printf '')
+    if ! process_command_contains "$cleanup_runtime_nginx_pid" "$cleanup_runtime_nginx_conf"; then
+      rm -f "$cleanup_runtime_nginx_pid_file"
+    fi
+  fi
+
+  if [ -S "$cleanup_runtime_fcgi_sock" ] || [ -f "$cleanup_runtime_fcgi_pid_file" ]; then
+    cleanup_runtime_fcgi_live=0
+    cleanup_runtime_fcgi_pid=$(cat "$cleanup_runtime_fcgi_pid_file" 2>/dev/null || printf '')
+    if process_command_contains "$cleanup_runtime_fcgi_pid" "$cleanup_runtime_fcgi_sock"; then
+      cleanup_runtime_fcgi_live=1
+    fi
+    if [ "$cleanup_runtime_fcgi_live" -eq 0 ]; then
+      rm -f "$cleanup_runtime_fcgi_pid_file" "$cleanup_runtime_fcgi_sock"
+    fi
+  fi
+}
+
+direct_site_daemon_running() {
+  direct_site_nginx_pid_file="$SITE/nginx/nginx.pid"
+  direct_site_nginx_conf="$SITE/nginx/nginx.conf"
+  if [ -f "$direct_site_nginx_pid_file" ]; then
+    direct_site_nginx_pid=$(cat "$direct_site_nginx_pid_file" 2>/dev/null || printf '')
+    process_command_contains "$direct_site_nginx_pid" "$direct_site_nginx_conf" && return 0
+  fi
+  return 1
+}
+
+site_system_daemon_configured() {
+  site_daemon_name=${1-}
+  [ -n "$site_daemon_name" ] || site_daemon_name=artificer
+  if [ "$(uname -s 2>/dev/null)" = "Darwin" ] && command -v launchctl >/dev/null 2>&1; then
+    site_daemon_plist_dir=${LAUNCHD_PLIST_DIR:-/Library/LaunchDaemons}
+    [ -f "$site_daemon_plist_dir/org.wizardry.web.$site_daemon_name.plist" ]
+    return $?
+  fi
+  if command -v systemctl >/dev/null 2>&1; then
+    site_daemon_service_dir=${SERVICE_DIR:-/etc/systemd/system}
+    [ -f "$site_daemon_service_dir/wizardry-site-$site_daemon_name.service" ]
+    return $?
+  fi
+  return 1
+}
+
+start_direct_site_daemon_bg() {
+  start_direct_log=${1-}
+  start_direct_web_cmd=${2-}
+  [ -n "$start_direct_log" ] || return 1
+  [ -n "$start_direct_web_cmd" ] || start_direct_web_cmd=$(resolve_web_cmd)
+  start_direct_daemon=$(web_helper_path run-site-daemon "$start_direct_web_cmd" 2>/dev/null || true)
+  [ -n "$start_direct_daemon" ] || return 1
+
+  if [ ! -f "$SITE/nginx/nginx.conf" ]; then
+    start_direct_configure=$(web_helper_path configure-nginx "$start_direct_web_cmd" 2>/dev/null || true)
+    if [ -n "$start_direct_configure" ]; then
+      WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_apps_root)" \
+        run_shell_command_compat "$start_direct_configure" artificer
+    else
+      run_shell_command_compat "$start_direct_web_cmd" configure artificer
+    fi
+  fi
+
+  cleanup_stale_site_runtime
+  if direct_site_daemon_running; then
+    return 0
+  fi
+
+  {
+    printf 'Starting Artificer local runtime directly with %s\n' "$start_direct_daemon"
+  } >>"$start_direct_log"
+  WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_apps_root)" \
+    nohup sh "$start_direct_daemon" artificer >>"$start_direct_log" 2>&1 &
 }
 
 set_site_port_value() {
@@ -235,11 +350,42 @@ cmd_ensure_site() {
       printf '%s\n' "$app_root_canonical" > "$SITE/.artificer-app-root"
     fi
   fi
+  : > "$SITE_SYNC_STAMP" 2>/dev/null || true
+}
+
+site_assets_need_sync() {
+  site_sync_app_dir=${APP_DIR-}
+  [ -n "$site_sync_app_dir" ] || return 1
+  site_sync_hosted="$site_sync_app_dir/hosted-web"
+  [ -d "$site_sync_hosted" ] || return 1
+
+  [ -f "$CFG" ] || return 0
+  [ -d "$SITE/site/pages" ] || return 0
+  [ -d "$SITE/site/static" ] || return 0
+  [ -d "$SITE/cgi" ] || return 0
+
+  site_sync_app_root=$(cd "$site_sync_app_dir" 2>/dev/null && pwd -P || true)
+  site_sync_recorded_root=$(cat "$SITE/.artificer-app-root" 2>/dev/null || printf '')
+  if [ -n "$site_sync_app_root" ] && [ "$site_sync_recorded_root" != "$site_sync_app_root" ]; then
+    return 0
+  fi
+
+  [ -f "$SITE_SYNC_STAMP" ] || return 0
+  for site_sync_dir in pages static includes cgi; do
+    [ -d "$site_sync_hosted/$site_sync_dir" ] || continue
+    if find "$site_sync_hosted/$site_sync_dir" -type f -newer "$SITE_SYNC_STAMP" 2>/dev/null | read site_sync_match; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 cmd_start_serve() {
   ensure_wizardry_runtime
   web_cmd=$(resolve_web_cmd)
+  if site_assets_need_sync; then
+    cmd_ensure_site
+  fi
   ready_port=$(cmd_detect_ready_port)
   if [ -n "$ready_port" ]; then
     printf '%s\n' "$ready_port"
@@ -252,14 +398,26 @@ cmd_start_serve() {
 
   serve_log="$ARTIFICER_STATE_ROOT/logs/backend-serve.log"
   mkdir -p "$SITE" "$(dirname "$serve_log")"
-  run_shell_command_compat_bg "$web_cmd" "$serve_log" serve artificer
+  : > "$serve_log"
+  cleanup_stale_site_runtime
+  if site_system_daemon_configured artificer; then
+    run_shell_command_compat_bg "$web_cmd" "$serve_log" serve artificer
+  else
+    start_direct_site_daemon_bg "$serve_log" "$web_cmd" || true
+    direct_start_attempted=1
+  fi
 
   i=0
+  direct_start_attempted=${direct_start_attempted:-0}
   while [ "$i" -lt 40 ]; do
     ready_port=$(cmd_detect_ready_port)
     if [ -n "$ready_port" ]; then
       printf '%s\n' "$ready_port"
       exit 0
+    fi
+    if [ "$i" -ge 2 ] && [ "$direct_start_attempted" -eq 0 ] && grep -q 'daemon not configured' "$serve_log" 2>/dev/null; then
+      direct_start_attempted=1
+      start_direct_site_daemon_bg "$serve_log" "$web_cmd" || true
     fi
     sleep 0.25
     i=$((i+1))
