@@ -101,13 +101,16 @@ call_action_get() {
     shift 2
     query="${query}&$(url_encode "$key")=$(url_encode "$value")"
   done
-  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" sh "$api_script" 2>&1 || true)
-  json_payload=$(printf '%s\n' "$response" | strip_headers)
+  response_file=$(mktemp)
+  REQUEST_METHOD=GET QUERY_STRING="$query" sh "$api_script" >"$response_file" 2>&1 || true
+  json_payload=$(strip_headers < "$response_file")
   if [ -n "$json_payload" ]; then
+    rm -f "$response_file"
     printf '%s\n' "$json_payload"
     return 0
   fi
-  printf '%s\n' "$response"
+  cat "$response_file"
+  rm -f "$response_file"
 }
 
 call_action_post() {
@@ -121,13 +124,16 @@ call_action_post() {
     body="${body}&$(url_encode "$key")=$(url_encode "$value")"
   done
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
-  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$api_script" 2>&1 || true)
-  json_payload=$(printf '%s\n' "$response" | strip_headers)
+  response_file=$(mktemp)
+  printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$api_script" >"$response_file" 2>&1 || true
+  json_payload=$(strip_headers < "$response_file")
   if [ -n "$json_payload" ]; then
+    rm -f "$response_file"
     printf '%s\n' "$json_payload"
     return 0
   fi
-  printf '%s\n' "$response"
+  cat "$response_file"
+  rm -f "$response_file"
 }
 
 resource=${1:-}

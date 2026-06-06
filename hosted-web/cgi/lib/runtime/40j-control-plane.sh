@@ -42,13 +42,16 @@ control_plane_call_action_get_json() {
     shift 2
     query="${query}&$(control_plane_url_encode "$key")=$(control_plane_url_encode "$value")"
   done
-  response=$(REQUEST_METHOD=GET QUERY_STRING="$query" sh "$ARTIFICER_API_SCRIPT" 2>&1 || true)
-  json_payload=$(printf '%s\n' "$response" | control_plane_strip_headers)
+  response_file=$(mktemp)
+  REQUEST_METHOD=GET QUERY_STRING="$query" sh "$ARTIFICER_API_SCRIPT" >"$response_file" 2>&1 || true
+  json_payload=$(control_plane_strip_headers < "$response_file")
   if [ -n "$(trim "$json_payload")" ]; then
+    rm -f "$response_file"
     printf '%s\n' "$json_payload"
     return 0
   fi
-  printf '%s\n' "$response"
+  cat "$response_file"
+  rm -f "$response_file"
 }
 
 control_plane_call_action_post_json() {
@@ -62,13 +65,16 @@ control_plane_call_action_post_json() {
     body="${body}&$(control_plane_url_encode "$key")=$(control_plane_url_encode "$value")"
   done
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
-  response=$(printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$ARTIFICER_API_SCRIPT" 2>&1 || true)
-  json_payload=$(printf '%s\n' "$response" | control_plane_strip_headers)
+  response_file=$(mktemp)
+  printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$ARTIFICER_API_SCRIPT" >"$response_file" 2>&1 || true
+  json_payload=$(control_plane_strip_headers < "$response_file")
   if [ -n "$(trim "$json_payload")" ]; then
+    rm -f "$response_file"
     printf '%s\n' "$json_payload"
     return 0
   fi
-  printf '%s\n' "$response"
+  cat "$response_file"
+  rm -f "$response_file"
 }
 
 control_plane_json_success() {
