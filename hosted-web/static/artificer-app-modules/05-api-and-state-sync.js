@@ -1132,6 +1132,8 @@
     });
   }
 
+  var activeConversationLoadController = null;
+
   function loadConversation(options) {
     var opts = options || {};
     var explicitWorkspaceId = "";
@@ -1168,6 +1170,22 @@
     var requestOptions = null;
     if (opts && Number(opts.timeoutMs) > 0) {
       requestOptions = { timeoutMs: Number(opts.timeoutMs) };
+    }
+    var loadController = null;
+    if (
+      isCurrentActiveTarget &&
+      typeof AbortController === "function" &&
+      !(opts && opts.abortPrevious === false)
+    ) {
+      if (activeConversationLoadController) {
+        try {
+          activeConversationLoadController.abort();
+        } catch (_abortError) {}
+      }
+      loadController = new AbortController();
+      activeConversationLoadController = loadController;
+      requestOptions = requestOptions || {};
+      requestOptions.signal = loadController.signal;
     }
 
     return apiGet("get_conversation", {
@@ -1241,6 +1259,9 @@
       }
       return conversation;
     }).finally(function () {
+      if (loadController && activeConversationLoadController === loadController) {
+        activeConversationLoadController = null;
+      }
       if (
         shouldShowLoading &&
         targetLoadingKey &&
@@ -1940,23 +1961,18 @@
         };
       }
     }
-    var hasCachedMessages = !!(
-      cachedConversation &&
-      Array.isArray(cachedConversation.messages) &&
-      cachedConversation.messages.length
-    );
+    var hasRenderableConversation = !!cachedConversation;
     var hasCachedDraft = hasComposerDraftForKey(outgoingKeyFor(workspaceId, conversationId, ""));
-    var canRenderCachedConversation = hasCachedMessages && hasCachedDraft;
-    if (canRenderCachedConversation) {
+    if (hasRenderableConversation) {
       state.activeConversation = cachedConversation;
     } else if (switchingConversation && previousConversation) {
-      state.activeConversation = previousConversation;
+      state.activeConversation = null;
     } else {
       state.activeConversation = null;
     }
     state.activeConversationSelectedAt = Date.now();
-    setActiveConversationLoading(workspaceId, conversationId, !canRenderCachedConversation);
-    state.conversationSwitchOverlay = switchingConversation && !!previousConversation;
+    setActiveConversationLoading(workspaceId, conversationId, true);
+    state.conversationSwitchOverlay = false;
     state.activeDraftWorkspaceId = "";
     state.openWorkspaceMenuWorkspaceId = "";
     state.expandedWorkspaceIds[workspaceId] = true;
@@ -1966,9 +1982,9 @@
     syncSelectionUrl(false);
     renderUi();
 
-    return loadConversation({ showLoading: !canRenderCachedConversation, applyComposerDraft: true })
+    return loadConversation({ showLoading: false, applyComposerDraft: true })
       .catch(function (firstErr) {
-        if (!canRenderCachedConversation) {
+        if (!hasRenderableConversation) {
           setActiveConversationLoading(workspaceId, conversationId, true);
           renderUi();
         }
@@ -1977,10 +1993,10 @@
             if (state.activeWorkspaceId !== workspaceId || state.activeConversationId !== conversationId) {
               return null;
             }
-            if (!canRenderCachedConversation) {
+            if (!hasRenderableConversation) {
               setActiveConversationLoading(workspaceId, conversationId, true);
             }
-            return loadConversation({ showLoading: !canRenderCachedConversation, applyComposerDraft: true });
+            return loadConversation({ showLoading: false, applyComposerDraft: true });
           })
           .catch(function () {
             if (isSelectionVersionCurrent(selectionVersion)) {

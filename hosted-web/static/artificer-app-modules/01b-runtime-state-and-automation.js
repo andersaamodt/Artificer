@@ -295,7 +295,8 @@
       method: "GET",
       headers: { Accept: "application/json" },
       cacheMode: "no-store",
-      timeoutMs: timeoutMs
+      timeoutMs: timeoutMs,
+      signal: options && options.signal ? options.signal : null
     });
     if (action === "state") {
       stateGetInFlightKey = stateRequestKey;

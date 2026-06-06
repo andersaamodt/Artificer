@@ -336,9 +336,7 @@
           state.pendingArchiveReadyAt = 0;
           state.pendingArchiveSubmittingKey = "";
         }
-        runWithControlPending(target, function () {
-          return selectConversation(workspaceId, conversationId);
-        }, { spinner: false }).catch(showError);
+        selectConversation(workspaceId, conversationId).catch(showError);
       }
       return;
     }

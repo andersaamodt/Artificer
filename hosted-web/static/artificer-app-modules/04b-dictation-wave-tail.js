@@ -100,14 +100,6 @@
       return;
     }
 
-    if (state.activeConversationLoading) {
-      // Keep the currently visible thread while loading the next one.
-      state.chatAutoScroll = true;
-      state.chatLastKey = conversationKey;
-      updateChatJumpButton();
-      return;
-    }
-
     var messages = Array.isArray(state.activeConversation.messages) ? state.activeConversation.messages : [];
     healRunningEventsForConversationFromSummary(state.activeWorkspaceId, state.activeConversationId);
     backfillRunEventAnchorsFromMessages(state.activeConversationId, messages);
@@ -126,7 +118,13 @@
       );
       var selectedAt = Number(state.activeConversationSelectedAt || 0);
       var recentlySelected = selectedAt > 0 && Date.now() - selectedAt < 12000;
-      if (runIsActiveHere || recentlySelected) {
+      if (state.activeConversationLoading) {
+        var loadingTargetMarkup = "<p class='empty-thread-hint loading-thread-hint'><span>Loading thread...</span><span class='run-spinner' aria-hidden='true'></span></p>";
+        if (state.chatMarkupCache !== loadingTargetMarkup) {
+          el.chatLog.innerHTML = loadingTargetMarkup;
+          state.chatMarkupCache = loadingTargetMarkup;
+        }
+      } else if (runIsActiveHere || recentlySelected) {
         var runningOnlyMarkup = "";
         if (runIsActiveHere) {
           var ghostStartedIso = selectedAt > 0 ? new Date(selectedAt).toISOString() : new Date().toISOString();
