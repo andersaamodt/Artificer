@@ -712,18 +712,7 @@ $explicit_skill_context_text"
       quick_loop_summary=""
       quick_mode_last_command_status=""
       quick_mode_last_command_output=""
-      if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
-        quick_chat_model=""
-        if command -v chat_autoroute_model >/dev/null 2>&1; then
-          quick_chat_model=$(chat_autoroute_model "$model" || true)
-        fi
-        if [ -n "$quick_chat_model" ] && [ "$quick_chat_model" != "$model" ]; then
-          model=$quick_chat_model
-        fi
-        quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 180 15 10)
-      else
-        quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 90 10 8)
-      fi
+      quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 90 10 8)
       if [ "$use_freeform_clarify_fast_path" = "1" ]; then
         stream_emit_line "$stream_output_file" "Using deterministic ambiguous-intent clarify fast path."
         assistant_raw=$(reasoning_freeform_clarifying_question_for_prompt "$user_message_text")

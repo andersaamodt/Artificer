@@ -73,10 +73,6 @@ salvage_direct_response() {
   model_name=$1
   user_prompt=$2
   salvage_model=$model_name
-  preferred_model=$(preferred_chat_model || true)
-  if [ -n "$preferred_model" ]; then
-    salvage_model=$preferred_model
-  fi
   fallback_prompt=$(cat <<EOF
 You are a coding assistant.
 Respond directly to the latest user message in 1-3 concise sentences.
@@ -96,10 +92,6 @@ salvage_chat_response() {
   user_prompt=$2
   recent_history=$3
   salvage_model=$model_name
-  preferred_model=$(preferred_chat_model || true)
-  if [ -n "$preferred_model" ]; then
-    salvage_model=$preferred_model
-  fi
   fallback_prompt=$(cat <<EOF
 You are a high-quality conversational assistant in a multi-turn thread.
 Answer the latest user message while preserving conversation continuity.

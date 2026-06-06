@@ -26,14 +26,14 @@ if ! grep -Fq 'self_improve_capability_guidance_prompt_block "$run_mode" "$user_
   exit 1
 fi
 
-if ! grep -Fq 'run_capability_autoroute_model "$model" "$run_mode" "$run_capability_guidance_seed_trace_json"' "$run_part_file"; then
-  printf '%s\n' "run bootstrap is missing capability-guided model routing call" >&2
+if grep -Fq 'run_capability_autoroute_model "$model" "$run_mode" "$run_capability_guidance_seed_trace_json"' "$run_part_file"; then
+  printf '%s\n' "run bootstrap must not override the selected model with capability-guided routing" >&2
   exit 1
 fi
 
-if ! grep -Fq 'Auto-selected model for capability focus' "$run_part_file"; then
-  printf '%s\n' "run bootstrap is missing capability-guided routing stream status" >&2
+if grep -Fq 'Auto-selected model for capability focus' "$run_part_file"; then
+  printf '%s\n' "run bootstrap must not surface hidden capability-guided model swaps" >&2
   exit 1
 fi
 
-printf '%s\n' "ok capability-guided model routing surface: benchmark guidance is seeded before run startup, used for model selection, and surfaced in stream status"
+printf '%s\n' "ok capability-guided model routing surface: benchmark guidance is seeded before run startup while preserving the selected model"

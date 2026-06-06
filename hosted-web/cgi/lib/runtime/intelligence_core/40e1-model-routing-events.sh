@@ -245,11 +245,11 @@ model_preference_score_for_mode() {
         llama3.1*|*llama3.1*|llama3*|*llama3*)
           score=120
           ;;
-        mistral*|*mistral*)
-          score=128
-          ;;
         qwen2.5*|*qwen2.5*|qwen3*|*qwen3*|qwen*|*qwen*)
           score=124
+          ;;
+        mistral*|*mistral*)
+          score=108
           ;;
         phi3*|*phi3*|phi4*|*phi4*|gemma2*|*gemma2*)
           score=102
@@ -1015,10 +1015,6 @@ chat_autoroute_model() {
   esac
 
   if [ "$coder_like" -eq 1 ] && [ "$score_gap" -ge 12 ]; then
-    printf '%s' "$best_chat_model"
-    return 0
-  fi
-  if [ "$score_gap" -ge 4 ]; then
     printf '%s' "$best_chat_model"
     return 0
   fi
