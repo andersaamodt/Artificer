@@ -12,6 +12,7 @@ API_SCRIPT="$APP_ROOT/hosted-web/cgi/artificer-api"
 
 STATE_ROOT=${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}
 LOCK_DIR="$STATE_ROOT/automation-worker.lock"
+PAUSE_FILE="$STATE_ROOT/automation-daemon.paused"
 DAEMON_LABEL="com.artificer.automations"
 SYSTEMD_TIMER="artificer-automations.timer"
 SYSTEMD_SERVICE="artificer-automations.service"
@@ -27,10 +28,80 @@ api_post_json() {
     printf '%s\n' '{"success":false,"error":"artificer-api is not executable"}'
     return 0
   fi
-  raw=$(REQUEST_METHOD=POST sh "$API_SCRIPT" <<EOF
+
+  timeout_sec=${ARTIFICER_API_TIMEOUT_SEC:-10}
+  case "$timeout_sec" in
+    ''|*[!0-9]*)
+      timeout_sec=10
+      ;;
+  esac
+  if [ "$timeout_sec" -lt 2 ]; then
+    timeout_sec=2
+  fi
+  if [ "$timeout_sec" -gt 60 ]; then
+    timeout_sec=60
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    body_file=$(mktemp "${TMPDIR:-/tmp}/artificer-api-body.XXXXXX")
+    printf '%s' "$body" > "$body_file"
+    raw=$(python3 - "$API_SCRIPT" "$timeout_sec" "$body_file" <<'PY'
+import json
+import os
+import signal
+import subprocess
+import sys
+
+api_script = sys.argv[1]
+try:
+    timeout_sec = int(sys.argv[2])
+except Exception:
+    timeout_sec = 10
+body_file = sys.argv[3]
+try:
+    with open(body_file, "r", encoding="utf-8") as handle:
+        body = handle.read()
+except Exception:
+    body = ""
+
+env = os.environ.copy()
+env["REQUEST_METHOD"] = "POST"
+
+try:
+    proc = subprocess.Popen(
+        ["sh", api_script],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        start_new_session=True,
+    )
+    try:
+        stdout, _stderr = proc.communicate(body, timeout=timeout_sec)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except Exception:
+            proc.kill()
+        try:
+            proc.communicate(timeout=2)
+        except Exception:
+            pass
+        print(json.dumps({"success": False, "error": f"artificer-api timed out after {timeout_sec}s"}))
+        raise SystemExit(0)
+    sys.stdout.write(stdout)
+except Exception as exc:
+    print(json.dumps({"success": False, "error": f"artificer-api failed: {exc}"}))
+PY
+)
+    rm -f "$body_file"
+  else
+    raw=$(REQUEST_METHOD=POST sh "$API_SCRIPT" <<EOF
 $body
 EOF
 )
+  fi
   json=$(printf '%s' "$raw" | json_only)
   if [ -z "$(printf '%s' "$json" | tr -d '[:space:]')" ]; then
     printf '%s\n' '{"success":false,"error":"API response did not include JSON payload"}'
@@ -45,6 +116,29 @@ acquire_lock() {
 
 release_lock() {
   lockdir_release "$LOCK_DIR"
+}
+
+tick_deadline_epoch() {
+  deadline_sec=${ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC:-25}
+  case "$deadline_sec" in
+    ''|*[!0-9]*)
+      deadline_sec=25
+      ;;
+  esac
+  if [ "$deadline_sec" -lt 5 ]; then
+    deadline_sec=5
+  fi
+  if [ "$deadline_sec" -gt 300 ]; then
+    deadline_sec=300
+  fi
+  now_epoch=$(date +%s)
+  printf '%s' $((now_epoch + deadline_sec))
+}
+
+deadline_expired() {
+  deadline_epoch=$1
+  now_epoch=$(date +%s)
+  [ "$now_epoch" -ge "$deadline_epoch" ]
 }
 
 queue_targets_from_state_json() {
@@ -140,9 +234,25 @@ PY
 }
 
 tick_once_kv() {
+  if [ -f "$PAUSE_FILE" ]; then
+    cat <<'EOF'
+busy=0
+paused=1
+checked=0
+triggered=0
+errors=0
+attempted=0
+processed=0
+failures=0
+message=automation daemon paused
+EOF
+    return 0
+  fi
+
   if ! acquire_lock; then
     cat <<'EOF'
 busy=1
+paused=0
 checked=0
 triggered=0
 errors=0
@@ -155,6 +265,7 @@ EOF
   fi
 
   trap 'release_lock' EXIT HUP INT TERM
+  deadline_epoch=$(tick_deadline_epoch)
 
   tick_json=$(api_post_json "$(form_body action automations_tick)")
   tick_info=$(python3 - "$tick_json" <<'PY'
@@ -196,23 +307,28 @@ if [ "$ok" = "1" ]; then
   state_json=$(api_post_json "$(form_body action state)")
   targets=$(queue_targets_from_state_json "$state_json")
 
-  max_runs=${ARTIFICER_AUTOMATION_MAX_RUNS_PER_TICK:-6}
+  max_runs=${ARTIFICER_AUTOMATION_MAX_RUNS_PER_TICK:-1}
   case "$max_runs" in
     ''|*[!0-9]*)
-      max_runs=6
+      max_runs=1
       ;;
   esac
   if [ "$max_runs" -lt 1 ]; then
     max_runs=1
   fi
-  if [ "$max_runs" -gt 30 ]; then
-    max_runs=30
+  if [ "$max_runs" -gt 6 ]; then
+    max_runs=6
   fi
 
   while IFS="$(printf '\t')" read -r workspace_id conversation_id || [ -n "$workspace_id$conversation_id" ]; do
     [ -n "$workspace_id" ] || continue
     [ -n "$conversation_id" ] || continue
     if [ "$attempted" -ge "$max_runs" ]; then
+      break
+    fi
+    if deadline_expired "$deadline_epoch"; then
+      failures=$((failures + 1))
+      message="automation tick deadline reached"
       break
     fi
 
@@ -233,6 +349,11 @@ if [ "$ok" = "1" ]; then
         if [ -z "$run_body" ]; then
           failures=$((failures + 1))
           continue
+        fi
+        if deadline_expired "$deadline_epoch"; then
+          failures=$((failures + 1))
+          message="automation tick deadline reached"
+          break
         fi
         attempted=$((attempted + 1))
         run_json=$(api_post_json "$run_body")
@@ -263,6 +384,7 @@ fi
 
 cat <<EOF
 busy=0
+paused=0
 checked=${checked:-0}
 triggered=${triggered:-0}
 errors=${errors:-0}
@@ -314,6 +436,7 @@ daemon_status_kv() {
   method=$(daemon_method)
   enabled=0
   active=0
+  paused=0
   supported=1
   detail=""
 
@@ -349,12 +472,16 @@ daemon_status_kv() {
       detail="unsupported platform"
       ;;
   esac
+  if [ -f "$PAUSE_FILE" ]; then
+    paused=1
+  fi
 
   cat <<EOF
 supported=$supported
 method=$method
 enabled=$enabled
 active=$active
+paused=$paused
 label=$DAEMON_LABEL
 detail=$detail
 EOF
@@ -378,12 +505,13 @@ daemon_enable_launchd() {
   <array>
     <string>/bin/sh</string>
     <string>$SCRIPT_DIR/artificer-automations.sh</string>
-    <string>tick</string>
+    <string>loop</string>
+    <string>$interval</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
-  <key>StartInterval</key>
-  <integer>$interval</integer>
+  <key>KeepAlive</key>
+  <true/>
   <key>StandardOutPath</key>
   <string>$log_file</string>
   <key>StandardErrorPath</key>
@@ -509,6 +637,17 @@ daemon_disable() {
   daemon_status_kv
 }
 
+daemon_pause() {
+  mkdir -p "$STATE_ROOT"
+  date +%s > "$PAUSE_FILE"
+  daemon_status_kv
+}
+
+daemon_resume() {
+  rm -f "$PAUSE_FILE"
+  daemon_status_kv
+}
+
 status_json() {
   status_kv=$1
   python3 - "$status_kv" <<'PY'
@@ -530,6 +669,7 @@ payload = {
     "supported": as_bool(pairs.get("supported", "0")),
     "enabled": as_bool(pairs.get("enabled", "0")),
     "active": as_bool(pairs.get("active", "0")),
+    "paused": as_bool(pairs.get("paused", "0")),
     "method": pairs.get("method", "none"),
     "label": pairs.get("label", ""),
     "detail": pairs.get("detail", ""),
@@ -543,6 +683,7 @@ print_status_human() {
   supported=$(kv_get supported "$status_kv")
   enabled=$(kv_get enabled "$status_kv")
   active=$(kv_get active "$status_kv")
+  paused=$(kv_get paused "$status_kv")
   method=$(kv_get method "$status_kv")
   detail=$(kv_get detail "$status_kv")
 
@@ -554,6 +695,9 @@ print_status_human() {
   daemon_state='disabled'
   if [ "$enabled" = "1" ]; then
     daemon_state='enabled'
+  fi
+  if [ "$paused" = "1" ]; then
+    daemon_state='paused'
   fi
   running_state='inactive'
   if [ "$active" = "1" ]; then
@@ -576,6 +720,8 @@ Commands:
   status-kv        Print daemon status as key=value lines.
   status-json      Print daemon status JSON.
   enable           Enable background daemon.
+  pause            Pause background ticks without uninstalling the daemon.
+  resume           Resume paused background ticks.
   disable          Disable background daemon.
 EOF
 }
@@ -613,6 +759,12 @@ case "$command" in
     ;;
   enable)
     daemon_enable
+    ;;
+  pause)
+    daemon_pause
+    ;;
+  resume)
+    daemon_resume
     ;;
   disable)
     daemon_disable

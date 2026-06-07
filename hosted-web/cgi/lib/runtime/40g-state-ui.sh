@@ -1310,10 +1310,6 @@ emit_state() {
   if [ "$state_level" = "light" ]; then
     state_light=1
   fi
-  automations_tick_info=$(automations_tick_due_runs)
-  if [ "$(kv_get "changed" "$automations_tick_info")" = "1" ]; then
-    state_light_cache_invalidate
-  fi
   cache_revision_snapshot=$(state_light_current_revision)
   state_revision_json=$(json_escape "$cache_revision_snapshot")
   if [ "$state_light" = "1" ] && [ "$cached_pref" -ne 0 ] && state_light_cache_valid_for_revision "$cache_revision_snapshot"; then

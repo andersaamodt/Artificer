@@ -83,10 +83,14 @@ That refreshes the installed runtime from the current checkout.
 ## Optional: Background Automations Scheduler
 
 Artificer can run due automations in the background (outside a browser tab).
+The background scheduler is the only path that should run due automations
+automatically; ordinary state refreshes are read-only.
 
 ```sh
 artificer automations status
 artificer automations enable
+artificer automations pause
+artificer automations resume
 artificer automations disable
 ```
 
