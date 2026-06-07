@@ -19,6 +19,8 @@ grep -q 'os.killpg(proc.pid, signal.SIGKILL)' "$daemon_script" ||
   fail "automation daemon timeout must kill the subprocess group"
 grep -q 'ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC' "$daemon_script" ||
   fail "automation daemon ticks must have an overall deadline"
+grep -q 'trap - EXIT HUP INT TERM' "$daemon_script" ||
+  fail "automation daemon ticks must clear the per-tick lock trap in long-lived loops"
 grep -q '<key>KeepAlive</key>' "$daemon_script" ||
   fail "launchd automation daemon must use a long-lived loop"
 if grep -q '<key>StartInterval</key>' "$daemon_script"; then
@@ -51,5 +53,13 @@ printf '%s\n' "$tick_output" | grep -q '^message=automation daemon paused$' ||
 resume_output=$(ARTIFICER_STATE_ROOT="$tmp_root/state" sh "$daemon_script" resume)
 printf '%s\n' "$resume_output" | grep -q '^paused=0$' ||
   fail "resume command must report paused=0"
+
+first_tick=$(ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_API_TIMEOUT_SEC=2 ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC=5 sh "$daemon_script" tick)
+printf '%s\n' "$first_tick" | grep -q '^busy=0$' ||
+  fail "first unpaused tick must release its worker lock"
+
+second_tick=$(ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_API_TIMEOUT_SEC=2 ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC=5 sh "$daemon_script" tick)
+printf '%s\n' "$second_tick" | grep -q '^busy=0$' ||
+  fail "second unpaused tick must not be blocked by stale loop lock"
 
 printf '%s\n' "ok automation daemon safety"

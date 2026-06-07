@@ -382,6 +382,9 @@ $targets
 EOF
 fi
 
+  release_lock
+  trap - EXIT HUP INT TERM
+
 cat <<EOF
 busy=0
 paused=0
