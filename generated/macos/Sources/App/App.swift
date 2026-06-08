@@ -11205,6 +11205,16 @@ private enum Backend {
       if fileManager.fileExists(atPath: url.path) { return url }
     }
 
+    if let resourceURL = Bundle.main.resourceURL {
+      let bundledScript = resourceURL
+        .appendingPathComponent("artificer-app", isDirectory: true)
+        .appendingPathComponent("scripts", isDirectory: true)
+        .appendingPathComponent("artificer-native-backend.sh")
+      if fileManager.fileExists(atPath: bundledScript.path) {
+        return bundledScript
+      }
+    }
+
     let absolute = URL(fileURLWithPath: fallbackProjectDir, isDirectory: true)
       .appendingPathComponent("scripts", isDirectory: true)
       .appendingPathComponent("artificer-native-backend.sh")

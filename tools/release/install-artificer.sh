@@ -89,36 +89,8 @@ chmod +x "$shim"
 
 install_macos_bundle() {
   target=$1
-  parent=$(dirname "$target")
-  bundle="$target"
-  macos_dir="$bundle/Contents/MacOS"
-  resources_dir="$bundle/Contents/Resources"
-  mkdir -p "$macos_dir" "$resources_dir"
-  cat > "$macos_dir/Artificer" <<APP
-#!/bin/sh
-set -eu
-exec "$shim" "\$@"
-APP
-  chmod +x "$macos_dir/Artificer"
-  cp "$root/assets/icons/macos/forge.icns" "$resources_dir/ArtificerIcon.icns"
-  cat > "$bundle/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleName</key><string>Artificer</string>
-<key>CFBundleDisplayName</key><string>Artificer</string>
-<key>CFBundleIdentifier</key><string>com.artificer.app</string>
-<key>NSMicrophoneUsageDescription</key><string>Artificer uses the microphone for local dictation and voice automation commands.</string>
-<key>CFBundleVersion</key><string>$version</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleExecutable</key><string>Artificer</string>
-<key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
-</dict></plist>
-PLIST
-  if command -v codesign >/dev/null 2>&1; then
-    codesign --force --deep --sign - --identifier com.artificer.app "$bundle" >/dev/null 2>&1 || true
-  fi
-  mkdir -p "$parent"
+  mkdir -p "$(dirname "$target")"
+  artificer_build_native_macos_bundle "$root" "$target"
 }
 
 os=$(uname -s 2>/dev/null || printf unknown)

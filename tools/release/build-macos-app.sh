@@ -12,40 +12,8 @@ app_name="Artificer.app"
 mkdir -p "$out_dir"
 out_dir=$(CDPATH= cd -- "$out_dir" && pwd -P)
 app_root="$out_dir/$app_name"
-resources_dir="$app_root/Contents/Resources/artificer-app"
-macos_dir="$app_root/Contents/MacOS"
 zip_path="$out_dir/artificer-$version-macos.zip"
-rm -rf "$app_root"
-mkdir -p "$macos_dir" "$app_root/Contents/Resources"
-artificer_stage_runtime "$ROOT_DIR" "$resources_dir"
-cp "$ROOT_DIR/assets/icons/macos/forge.icns" "$app_root/Contents/Resources/ArtificerIcon.icns"
-
-cat > "$macos_dir/Artificer" <<'APP'
-#!/bin/sh
-set -eu
-HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
-exec "$HERE/../Resources/artificer-app/artificer" "$@"
-APP
-chmod +x "$macos_dir/Artificer"
-
-cat > "$app_root/Contents/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleName</key><string>Artificer</string>
-<key>CFBundleDisplayName</key><string>Artificer</string>
-<key>CFBundleIdentifier</key><string>com.artificer.app</string>
-<key>NSMicrophoneUsageDescription</key><string>Artificer uses the microphone for local dictation and voice automation commands.</string>
-<key>CFBundleVersion</key><string>$version</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleExecutable</key><string>Artificer</string>
-<key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
-</dict></plist>
-PLIST
-
-if command -v codesign >/dev/null 2>&1; then
-  codesign --force --deep --sign - --identifier com.artificer.app "$app_root" >/dev/null 2>&1 || true
-fi
+artificer_build_native_macos_bundle "$ROOT_DIR" "$app_root"
 
 rm -f "$zip_path"
 (

@@ -18,6 +18,68 @@ SYSTEMD_TIMER="artificer-automations.timer"
 SYSTEMD_SERVICE="artificer-automations.service"
 CRON_MARKER="ARTIFICER_AUTOMATIONS"
 
+desktop_prefs_file() {
+  printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/artificer/ui-prefs.env"
+}
+
+read_desktop_pref() {
+  key=${1-}
+  prefs_file=$(desktop_prefs_file)
+  [ -n "$key" ] || return 1
+  [ -f "$prefs_file" ] || return 1
+  awk -F= -v key="$key" '$1 == key { value=$0; sub("^[^=]*=", "", value); print value; found=1; exit } END { if (!found) exit 1 }' "$prefs_file"
+}
+
+desktop_pref_enabled() {
+  key=${1-}
+  value=$(read_desktop_pref "$key" 2>/dev/null || printf '%s' 0)
+  case "$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')" in
+    1|true|yes|on|enabled)
+      printf '%s' 1
+      ;;
+    *)
+      printf '%s' 0
+      ;;
+  esac
+}
+
+artificer_background_host_required() {
+  background_mode=$(desktop_pref_enabled background_mode)
+  menu_bar_icon=$(desktop_pref_enabled menu_bar_icon)
+  if [ "$background_mode" = "1" ] || [ "$menu_bar_icon" = "1" ]; then
+    printf '%s' 1
+  else
+    printf '%s' 0
+  fi
+}
+
+artificer_app_bundle_path() {
+  if [ -n "${ARTIFICER_APP_BUNDLE-}" ] && [ -d "${ARTIFICER_APP_BUNDLE-}" ]; then
+    printf '%s\n' "$ARTIFICER_APP_BUNDLE"
+    return 0
+  fi
+  for candidate in /Applications/Artificer.app "$HOME/Applications/Artificer.app"; do
+    if [ -d "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+artificer_app_running() {
+  app_info=$(lsappinfo info -only pid com.artificer.app 2>/dev/null || true)
+  printf '%s\n' "$app_info" | grep -E '"pid"=[0-9]+' >/dev/null 2>&1
+}
+
+ensure_background_app_host() {
+  [ "$(artificer_background_host_required)" = "1" ] || return 0
+  artificer_app_running && return 0
+  app_bundle=$(artificer_app_bundle_path 2>/dev/null || true)
+  [ -n "$app_bundle" ] || return 0
+  open -gj -a "$app_bundle" >/dev/null 2>&1 || true
+}
+
 log_file_path() {
   printf '%s' "$STATE_ROOT/automation-daemon.log"
 }
@@ -234,6 +296,7 @@ PY
 }
 
 tick_once_kv() {
+  ensure_background_app_host
   if [ -f "$PAUSE_FILE" ]; then
     cat <<'EOF'
 busy=0

@@ -162,3 +162,90 @@ ensure_wizardry_installed() {
   fi
   printf '%s\n' "$wiz_dir"
 }
+
+artificer_native_app_id() {
+  root=${1-}
+  [ -n "$root" ] || return 1
+  jq -r '.app.id' "$root/app-blueprint/app.ir.yaml"
+}
+
+artificer_native_app_name() {
+  root=${1-}
+  [ -n "$root" ] || return 1
+  jq -r '.app.name' "$root/app-blueprint/app.ir.yaml"
+}
+
+artificer_build_native_macos_bundle() {
+  root=${1-}
+  bundle=${2-}
+  [ -n "$root" ] || {
+    printf '%s\n' 'artificer_build_native_macos_bundle: ROOT required' >&2
+    exit 2
+  }
+  [ -n "$bundle" ] || {
+    printf '%s\n' 'artificer_build_native_macos_bundle: BUNDLE required' >&2
+    exit 2
+  }
+  if ! command -v swift >/dev/null 2>&1; then
+    printf '%s\n' 'artificer_build_native_macos_bundle: swift is required on macOS' >&2
+    exit 1
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    printf '%s\n' 'artificer_build_native_macos_bundle: jq is required' >&2
+    exit 1
+  fi
+
+  bundle_version=$(artificer_version "$root")
+  native_app_id=$(artificer_native_app_id "$root")
+  native_app_name=$(artificer_native_app_name "$root")
+  generated_dir="$root/generated/macos"
+  resources_dir="$bundle/Contents/Resources"
+  macos_dir="$bundle/Contents/MacOS"
+  runtime_dir="$resources_dir/artificer-app"
+  resource_bundle_name="${native_app_id}_App.bundle"
+
+  sh "$root/scripts/render-native-desktop.sh" >/dev/null
+  (
+    cd "$generated_dir"
+    swift build -c release >/dev/null
+  )
+
+  executable_src=$(find "$generated_dir/.build" -type f -path "*/release/$native_app_id" | head -n 1)
+  [ -n "$executable_src" ] || {
+    printf '%s\n' "artificer_build_native_macos_bundle: missing built executable for $native_app_id" >&2
+    exit 1
+  }
+  build_dir=$(dirname "$executable_src")
+  resource_bundle_src="$build_dir/$resource_bundle_name"
+  [ -d "$resource_bundle_src" ] || {
+    printf '%s\n' "artificer_build_native_macos_bundle: missing resource bundle $resource_bundle_name" >&2
+    exit 1
+  }
+
+  rm -rf "$bundle"
+  mkdir -p "$macos_dir" "$resources_dir"
+  cp "$executable_src" "$macos_dir/$native_app_name"
+  chmod +x "$macos_dir/$native_app_name"
+  cp -R "$resource_bundle_src" "$bundle/$resource_bundle_name"
+  artificer_stage_runtime "$root" "$runtime_dir"
+  cp "$root/assets/icons/macos/forge.icns" "$resources_dir/ArtificerIcon.icns"
+
+  cat > "$bundle/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>$native_app_name</string>
+<key>CFBundleDisplayName</key><string>$native_app_name</string>
+<key>CFBundleIdentifier</key><string>com.artificer.app</string>
+<key>NSMicrophoneUsageDescription</key><string>Artificer uses the microphone for local dictation and voice automation commands.</string>
+<key>CFBundleVersion</key><string>$bundle_version</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleExecutable</key><string>$native_app_name</string>
+<key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
+</dict></plist>
+PLIST
+
+  if command -v codesign >/dev/null 2>&1; then
+    codesign --force --deep --sign - --identifier com.artificer.app "$bundle" >/dev/null 2>&1 || true
+  fi
+}
