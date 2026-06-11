@@ -8,6 +8,7 @@
 - Keep wizardry around Artificer for installation, inspection, repair, release, and compatibility spells.
 - Shell backend actions may remain as compatibility wrappers, but new stateful or latency-sensitive behavior should enter through typed `artificer-core` commands.
 - Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
+- Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.
 
 ## Core Runtime Capability Rules
@@ -27,5 +28,6 @@
 - Run `cargo fmt --check` and `cargo check` after Rust runtime changes.
 - Run `tools/release/test-theurgy-core-runtime.sh` after changing the compiled core or native backend bridge.
 - Run `tools/release/test-release-bundle-compiled-core.sh` after release staging changes.
+- Run `tools/release/test-linux-native-artifact-contract.sh` after Linux native template or release artifact changes.
 - Run `tools/release/test-macos-native-bundle-layout.sh` on macOS after bundle layout changes.
 - Run `scripts/render-native-desktop.sh` after changing `app-blueprint/app.ir.yaml` or native templates.

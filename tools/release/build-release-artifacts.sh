@@ -13,7 +13,8 @@ case "$os" in
     "$SCRIPT_DIR/build-macos-app.sh" "$out_dir"
     ;;
   Linux)
-    "$SCRIPT_DIR/build-release-bundle.sh" "$out_dir"
+    "$SCRIPT_DIR/build-release-bundle.sh" "$out_dir" >/dev/null
+    "$SCRIPT_DIR/build-linux-app.sh" "$out_dir"
     ;;
   *)
     printf '%s\n' "build-release-artifacts: unsupported OS $os" >&2

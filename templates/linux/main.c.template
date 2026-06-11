@@ -1,7 +1,9 @@
 /* Generated from templates/linux/main.c.template. Regenerate with scripts/render-native-desktop.sh. */
 #include <gtk/gtk.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char *fallback_project_dir = "__PROJECT_DIR__";
 
@@ -15,6 +17,20 @@ static char *backend_path(void) {
   const char *override = g_getenv("ARTIFICER_NATIVE_BACKEND");
   if (override != NULL && g_file_test(override, G_FILE_TEST_IS_EXECUTABLE)) {
     return g_strdup(override);
+  }
+  char exe_path[PATH_MAX];
+  ssize_t exe_len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+  if (exe_len > 0) {
+    exe_path[exe_len] = '\0';
+    char *bin_dir = g_path_get_dirname(exe_path);
+    char *app_root = g_path_get_dirname(bin_dir);
+    char *packaged = g_build_filename(app_root, "share", "artificer-app", "scripts", "artificer-native-backend.sh", NULL);
+    g_free(bin_dir);
+    g_free(app_root);
+    if (g_file_test(packaged, G_FILE_TEST_IS_EXECUTABLE)) {
+      return packaged;
+    }
+    g_free(packaged);
   }
   return g_build_filename(fallback_project_dir, "scripts", "artificer-native-backend.sh", NULL);
 }
