@@ -5991,6 +5991,20 @@ private struct RuntimePreferencesTab: View {
           Button("Keystroke") { Task { await model.runCoreDesktopControl("keystroke") } }
         }
         .buttonStyle(.bordered)
+        HStack {
+          TextField("X", text: $model.coreDesktopClickXDraft)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 70)
+          TextField("Y", text: $model.coreDesktopClickYDraft)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 70)
+          Button("Click") { Task { await model.runCoreDesktopControl("click") } }
+          TextField("Scroll", text: $model.coreDesktopScrollDraft)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 80)
+          Button("Scroll") { Task { await model.runCoreDesktopControl("scroll") } }
+        }
+        .buttonStyle(.bordered)
         if !model.coreDesktopMessage.isEmpty {
           Text(model.coreDesktopMessage)
             .font(.footnote)
@@ -6956,6 +6970,9 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreDesktopRevealPathDraft = ""
   @Published var coreDesktopTypeTextDraft = ""
   @Published var coreDesktopKeyDraft = "36"
+  @Published var coreDesktopClickXDraft = "0"
+  @Published var coreDesktopClickYDraft = "0"
+  @Published var coreDesktopScrollDraft = "-3"
   @Published var coreDesktopMessage = ""
   @Published var isWorkspaceDropTargeted = false
   @Published var isComposerDropTargeted = false
@@ -8870,6 +8887,10 @@ private final class ArtificerModel: ObservableObject {
       result = await runBackend("macos-control-type-text", coreDesktopTypeTextDraft)
     case "keystroke":
       result = await runBackend("macos-control-keystroke", coreDesktopKeyDraft)
+    case "click":
+      result = await runBackend("macos-control-click", coreDesktopClickXDraft, coreDesktopClickYDraft)
+    case "scroll":
+      result = await runBackend("macos-control-scroll", coreDesktopScrollDraft)
     case "snapshot":
       result = await runBackend("macos-control-snapshot")
     default:
