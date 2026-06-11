@@ -3667,7 +3667,10 @@ run_model() {
   fi
 
   if command -v curl >/dev/null 2>&1; then
-    stream_output_file=${ARTIFICER_STREAM_FILE:-}
+    stream_output_file=""
+    if [ "${ARTIFICER_USER_VISIBLE_MODEL_STREAM:-0}" = "1" ]; then
+      stream_output_file=${ARTIFICER_STREAM_FILE:-}
+    fi
     if [ -n "$(trim "$stream_output_file")" ]; then
       mkdir -p "$(dirname "$stream_output_file")" 2>/dev/null || true
       if [ ! -f "$stream_output_file" ]; then
