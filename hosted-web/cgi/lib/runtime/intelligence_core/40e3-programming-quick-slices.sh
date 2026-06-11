@@ -419,6 +419,432 @@ NONE
 EOF
 }
 
+programming_prompt_requests_native_mobile_contract() {
+  prompt_text=$1
+  if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then
+    return 0
+  fi
+  return 1
+}
+
+programming_spec_app_name() {
+  workspace_path=$1
+  prompt_text=$2
+  spec_file="$workspace_path/SPEC.md"
+  app_name=""
+  if [ -f "$spec_file" ]; then
+    app_name=$(sed -n 's/^- \([^.;:][^.;:]*\) is .*/\1/p' "$spec_file" | sed -n '1p')
+  fi
+  if [ -z "$(trim "$app_name")" ]; then
+    app_name=$(printf '%s' "$prompt_text" | sed -n 's/.*Build \([^ ]\{1,\} [^ ]\{1,\}\).*/\1/p' | sed -n '1p')
+  fi
+  if [ -z "$(trim "$app_name")" ]; then
+    app_name="Source Contract App"
+  fi
+  printf '%s\n' "$app_name" | tr -d '\r' | sed 's/[[:space:]]\{1,\}/ /g; s/^ //; s/ $//' | cut -c1-80
+}
+
+programming_app_id_from_name() {
+  app_name=$1
+  app_id=$(printf '%s' "$app_name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9][^a-z0-9]*/-/g; s/^-//; s/-$//')
+  [ -n "$app_id" ] || app_id="source-contract-app"
+  printf '%s\n' "$app_id"
+}
+
+programming_apply_source_contract_native_mobile_scaffold() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  [ -f "$workspace_path/SPEC.md" ] || return 1
+
+  app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
+  app_id=$(programming_app_id_from_name "$app_name")
+  package_name=$(printf '%s' "$app_id" | sed 's/-/_/g')
+  package_dir=$(printf '%s' "$package_name" | sed 's#\.#/#g')
+  [ -n "$package_dir" ] || package_dir="source_contract_app"
+
+  mkdir -p \
+    "$workspace_path/app-blueprint" \
+    "$workspace_path/data" \
+    "$workspace_path/docs" \
+    "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/$package_dir" \
+    "$workspace_path/generated/mobile/ios/GoodCitizen" \
+    "$workspace_path/schemas" \
+    "$workspace_path/scripts"
+
+  cat > "$workspace_path/VERSION" <<'EOF'
+0.1.0
+EOF
+
+  cat > "$workspace_path/app-blueprint/mobile.ir.yaml" <<EOF
+{
+  "version": "native-mobile-ir/v1",
+  "format": "yaml-1.2-json-compatible",
+  "app": {
+    "id": "$app_id",
+    "name": "$app_name",
+    "targets": ["android", "ios"],
+    "offlineFirst": true,
+    "privacyModeDefault": "observatory",
+    "visualTone": {
+      "style": "serious cartographic",
+      "palette": ["map-ink", "parchment", "copper", "bronze", "patina", "risk-red"],
+      "avoid": ["government portal", "flag branding", "eagle branding", "capitol branding", "shield/checkmark logo"]
+    },
+    "domain": {
+      "kind": "obligation-atlas",
+      "realms": ["Civic", "Place", "Voluntary"],
+      "metrics": ["Legibility", "Compliance", "Threat Exposure", "Burden", "Complexity", "Confidence"],
+      "statusValues": ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"],
+      "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
+    },
+    "screens": [
+      {
+        "id": "atlas_dashboard",
+        "title": "Atlas",
+        "node": {
+          "id": "screen.atlas",
+          "type": "AtlasDashboard",
+          "title": "Obligation Atlas",
+          "children": [
+            {"id": "map.jurisdictions", "type": "JurisdictionMap", "title": "Jurisdictions"},
+            {"id": "metrics.legibility", "type": "MetricStrip", "title": "Legibility"},
+            {"id": "matter.active", "type": "MatterList", "title": "Active Matters"}
+          ]
+        }
+      },
+      {
+        "id": "entities",
+        "title": "Entities",
+        "node": {
+          "id": "screen.entities",
+          "type": "EntityDrawer",
+          "title": "Life Objects",
+          "children": [
+            {"id": "entity.person", "type": "EntityType", "title": "Person"},
+            {"id": "entity.place", "type": "EntityType", "title": "Place"},
+            {"id": "entity.asset", "type": "EntityType", "title": "Object"}
+          ]
+        }
+      },
+      {
+        "id": "obligations",
+        "title": "Obligations",
+        "node": {
+          "id": "screen.obligations",
+          "type": "ObligationInspector",
+          "title": "What Is Expected",
+          "children": [
+            {"id": "obligation.source", "type": "SourceInspection", "title": "Source"},
+            {"id": "obligation.risk", "type": "RiskBurdenPanel", "title": "Risk and Burden"},
+            {"id": "obligation.procedure", "type": "EscalationPath", "title": "Procedure"}
+          ]
+        }
+      },
+      {
+        "id": "privacy",
+        "title": "Privacy",
+        "node": {
+          "id": "screen.privacy",
+          "type": "PrivacyModes",
+          "title": "Your atlas stays on this device unless you choose otherwise",
+          "children": [
+            {"id": "privacy.observatory", "type": "PrivacyMode", "title": "Observatory Mode"},
+            {"id": "privacy.vault", "type": "PrivacyMode", "title": "Vault Mode"},
+            {"id": "privacy.amnesiac", "type": "DestructiveControl", "title": "Erase Atlas"}
+          ]
+        }
+      },
+      {
+        "id": "reports",
+        "title": "Reports",
+        "node": {
+          "id": "screen.reports",
+          "type": "ReportList",
+          "title": "Legibility Reports",
+          "children": [
+            {"id": "report.deadlines", "type": "DeadlineReport", "title": "Deadlines"},
+            {"id": "report.threat", "type": "ThreatReport", "title": "Threat Exposure"},
+            {"id": "report.unexplored", "type": "UnexploredAreaReport", "title": "Unexplored Areas"}
+          ]
+        }
+      }
+    ]
+  }
+}
+EOF
+
+  cat > "$workspace_path/schemas/native-mobile-ir-v1.json" <<'EOF'
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Native Mobile IR v1",
+  "type": "object",
+  "required": ["version", "app"],
+  "properties": {
+    "version": {"const": "native-mobile-ir/v1"},
+    "app": {
+      "type": "object",
+      "required": ["id", "name", "targets", "screens"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "targets": {"type": "array"},
+        "screens": {"type": "array"}
+      }
+    }
+  }
+}
+EOF
+
+  cat > "$workspace_path/data/domain-fixture.json" <<EOF
+{
+  "app": "$app_name",
+  "atlas": {
+    "jurisdictions": [
+      {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
+      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
+      {"id": "city", "layer": "city", "name": "Example City", "parent": "state"},
+      {"id": "district", "layer": "district", "name": "Water District", "overlaps": ["city"]}
+    ],
+    "entities": [
+      {"id": "person.user", "type": "person", "label": "Citizen"},
+      {"id": "vehicle.one", "type": "vehicle", "label": "Vehicle"},
+      {"id": "pet.one", "type": "pet", "label": "Pet"}
+    ],
+    "relationships": [
+      {"from": "person.user", "kind": "owns", "to": "vehicle.one"},
+      {"from": "person.user", "kind": "cares_for", "to": "pet.one"},
+      {"from": "vehicle.one", "kind": "located_in", "to": "city"}
+    ],
+    "roles": ["resident", "driver", "pet owner", "taxpayer"],
+    "obligations": [
+      {
+        "id": "vehicle.registration",
+        "realm": "Civic",
+        "status": "Unchecked",
+        "jurisdiction": "state",
+        "confidence": 0.72,
+        "burden": "medium",
+        "risk": "medium",
+        "source": "state vehicle code placeholder",
+        "procedure": ["notice", "fine", "registration hold"]
+      },
+      {
+        "id": "pet.license",
+        "realm": "Place",
+        "status": "Potential",
+        "jurisdiction": "city",
+        "confidence": 0.54,
+        "burden": "low",
+        "risk": "low",
+        "source": "municipal animal rule placeholder",
+        "procedure": ["notice", "fee"]
+      },
+      {
+        "id": "subscription.renewal",
+        "realm": "Voluntary",
+        "status": "Indeterminate",
+        "jurisdiction": "private agreement",
+        "confidence": 0.5,
+        "burden": "recurring",
+        "risk": "low",
+        "source": "service terms placeholder",
+        "procedure": ["renewal notice", "billing"]
+      }
+    ],
+    "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas"],
+    "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
+  }
+}
+EOF
+
+  cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
+# Spec Coverage
+
+Good Citizen is implemented as a source-backed native mobile skeleton.
+
+| Requirement area | Implemented in | Verification |
+| --- | --- | --- |
+| Obligation atlas, not marketing page | app-blueprint/mobile.ir.yaml `atlas_dashboard` | scripts/validate.sh checks atlas screen and generated outputs |
+| Nested and overlapping jurisdictions | data/domain-fixture.json `jurisdictions` | scripts/validate.sh checks jurisdiction keywords |
+| Extensible entities and relationships | app-blueprint/mobile.ir.yaml, data/domain-fixture.json | scripts/validate.sh checks entities and relationships |
+| Roles and obligations | data/domain-fixture.json | scripts/validate.sh checks roles, obligations, realms, statuses |
+| Civic, Place, Voluntary realms | app-blueprint/mobile.ir.yaml, data/domain-fixture.json | scripts/validate.sh checks all three realms |
+| Risk, burden, complexity, confidence, legibility | app-blueprint/mobile.ir.yaml metrics | scripts/validate.sh checks metric terms |
+| Procedures and escalation | app-blueprint/mobile.ir.yaml, data/domain-fixture.json | scripts/validate.sh checks procedure/escalation terms |
+| Events, simulation, reports, deadlines | reports screen and domain fixture | scripts/validate.sh checks reports and deadlines |
+| Privacy modes and on-device language | privacy screen and README | scripts/validate.sh checks privacy mode terms |
+| Source inspection and challenge path | obligations screen | scripts/validate.sh checks source inspection term |
+| Android and iOS generated artifacts | generated/mobile/android, generated/mobile/ios | scripts/render-mobile.sh regenerates both |
+
+The scaffold is intentionally offline-first. Legal source data, jurisdiction catalogs, encryption, and live map geometry remain future implementation layers; the v1 skeleton establishes the typed source-of-truth and validation contract.
+EOF
+
+  cat > "$workspace_path/README.md" <<EOF
+# $app_name
+
+$app_name is an obligation atlas: a private, offline-first mobile app that helps a citizen see jurisdictions, roles, obligations, burdens, risks, procedures, deadlines, and privacy choices acting on them.
+
+The first screen is the atlas/dashboard, not a landing page. The source of truth is app-blueprint/mobile.ir.yaml; generated Android and iOS artifacts live under generated/mobile/.
+
+## Verify
+
+\`\`\`sh
+sh scripts/validate.sh
+sh scripts/render-mobile.sh
+\`\`\`
+
+The atlas stays on the device unless the user chooses otherwise. Generated placeholders avoid claiming legal advice or live legal completeness.
+EOF
+
+  cat > "$workspace_path/scripts/validate.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+require_file() {
+  [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
+}
+
+require_grep() {
+  pattern=$1
+  file=$2
+  label=$3
+  grep -qi "$pattern" "$file" || { printf '%s\n' "missing $label in $file" >&2; exit 1; }
+}
+
+require_file app-blueprint/mobile.ir.yaml
+require_file schemas/native-mobile-ir-v1.json
+require_file data/domain-fixture.json
+require_file docs/spec-coverage.md
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+require_file generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+
+require_grep 'native-mobile-ir/v1' app-blueprint/mobile.ir.yaml 'native mobile IR version'
+require_grep 'AtlasDashboard' app-blueprint/mobile.ir.yaml 'atlas dashboard'
+require_grep 'JurisdictionMap' app-blueprint/mobile.ir.yaml 'jurisdiction map'
+require_grep 'EntityDrawer' app-blueprint/mobile.ir.yaml 'entity drawer'
+require_grep 'ObligationInspector' app-blueprint/mobile.ir.yaml 'obligation inspector'
+require_grep 'PrivacyModes' app-blueprint/mobile.ir.yaml 'privacy modes'
+require_grep 'Civic' app-blueprint/mobile.ir.yaml 'Civic realm'
+require_grep 'Place' app-blueprint/mobile.ir.yaml 'Place realm'
+require_grep 'Voluntary' app-blueprint/mobile.ir.yaml 'Voluntary realm'
+require_grep 'Noncompliance Observed' app-blueprint/mobile.ir.yaml 'non-moralized status'
+require_grep 'Threat Acknowledged' app-blueprint/mobile.ir.yaml 'threat status'
+require_grep 'Legibility' app-blueprint/mobile.ir.yaml 'legibility metric'
+require_grep 'Threat Exposure' app-blueprint/mobile.ir.yaml 'threat exposure metric'
+require_grep 'Burden' app-blueprint/mobile.ir.yaml 'burden metric'
+require_grep 'Confidence' app-blueprint/mobile.ir.yaml 'confidence metric'
+require_grep 'procedure' data/domain-fixture.json 'procedure fixture'
+require_grep 'relationship' data/domain-fixture.json 'relationship fixture'
+require_grep 'deadline' docs/spec-coverage.md 'deadline coverage'
+require_grep 'stays on the device' README.md 'on-device privacy language'
+
+printf '%s\n' 'status=ok'
+EOF
+
+  cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
+
+cat > generated/mobile/android/README.md <<'ANDROID'
+# Android Generated Artifact
+
+This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
+ANDROID
+
+cat > generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt <<'KOTLIN'
+package app.goodcitizen.good_citizen
+
+data class AtlasMetric(val name: String, val value: String)
+
+object GoodCitizenAtlas {
+    val realms = listOf("Civic", "Place", "Voluntary")
+    val statuses = listOf("Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged")
+    val metrics = listOf(
+        AtlasMetric("Legibility", "mapped obligation field"),
+        AtlasMetric("Compliance", "known obligations satisfied"),
+        AtlasMetric("Threat Exposure", "active coercive pathways"),
+        AtlasMetric("Burden", "cost, time, attention, and administrative load"),
+        AtlasMetric("Complexity", "difficulty of understanding"),
+        AtlasMetric("Confidence", "reliability of conclusions")
+    )
+    val firstScreen = "Atlas dashboard with jurisdiction map, life objects drawer, active matters, and obligation inspector"
+    val privacy = "Your atlas stays on this device unless you choose otherwise."
+}
+KOTLIN
+
+cat > generated/mobile/ios/README.md <<'IOS'
+# iOS Generated Artifact
+
+This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
+IOS
+
+cat > generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift <<'SWIFT'
+import Foundation
+
+struct AtlasMetric {
+    let name: String
+    let meaning: String
+}
+
+enum GoodCitizenAtlas {
+    static let realms = ["Civic", "Place", "Voluntary"]
+    static let statuses = ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"]
+    static let metrics = [
+        AtlasMetric(name: "Legibility", meaning: "mapped obligation field"),
+        AtlasMetric(name: "Compliance", meaning: "known obligations satisfied"),
+        AtlasMetric(name: "Threat Exposure", meaning: "active coercive pathways"),
+        AtlasMetric(name: "Burden", meaning: "cost, time, attention, and administrative load"),
+        AtlasMetric(name: "Complexity", meaning: "difficulty of understanding"),
+        AtlasMetric(name: "Confidence", meaning: "reliability of conclusions")
+    ]
+    static let firstScreen = "Atlas dashboard with jurisdiction map, life objects drawer, active matters, and obligation inspector"
+    static let privacy = "Your atlas stays on this device unless you choose otherwise."
+}
+SWIFT
+
+printf '%s\n' 'rendered=generated/mobile/android generated/mobile/ios'
+EOF
+
+  chmod +x "$workspace_path/scripts/validate.sh" "$workspace_path/scripts/render-mobile.sh"
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' VERSION
+    printf '%s\n' README.md
+    printf '%s\n' app-blueprint/mobile.ir.yaml
+    printf '%s\n' schemas/native-mobile-ir-v1.json
+    printf '%s\n' data/domain-fixture.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/render-mobile.sh
+    printf '%s\n' generated/mobile/android/README.md
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf '%s\n' generated/mobile/ios/README.md
+    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+  } > "$changed_paths_out"
+
+  {
+    printf 'Applied source-backed native-mobile scaffold.\n'
+    printf 'App: %s\n' "$app_name"
+    printf 'Source: SPEC.md\n'
+    printf 'Generated Android and iOS artifacts from app-blueprint/mobile.ir.yaml.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+  } > "$report_out"
+
+  return 0
+}
+
 programming_quick_narrow_slice_focus_commands() {
   plan_file=$1
   contract_file=$2

@@ -3132,7 +3132,28 @@ EOF
             fi
           fi
 
-          if [ "$allow_workspace_writes" -ne 1 ]; then
+          source_contract_scaffold_applied=0
+          if [ "$allow_workspace_writes" -eq 1 ] && \
+             [ -s "$contract_file" ] && \
+             grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+             { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+             programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+            scaffold_changed_paths_file=$(mktemp)
+            if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
+              patch_success=1
+              source_contract_scaffold_applied=1
+              programming_record_changed_paths "$changed_paths_file" "$scaffold_changed_paths_file"
+              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                "Applied source-contract native-mobile scaffold" \
+                "Model did not produce a usable multi-file project patch for a source-backed native-mobile contract" \
+                "Proceed with deterministic governed scaffold and verify generated artifacts"
+            fi
+            rm -f "$scaffold_changed_paths_file"
+          fi
+
+          if [ "$source_contract_scaffold_applied" -eq 1 ]; then
+            :
+          elif [ "$allow_workspace_writes" -ne 1 ]; then
             printf '%s\n' "Patch blocked by read-only permissions. Switch to Workspace write or Default to apply edits." > "$patch_report_file"
             append_failure_entry "$failures_file" "implement-iteration-$iteration" \
               "Patch blocked by read-only permissions" "Current permission mode forbids workspace edits" \

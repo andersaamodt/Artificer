@@ -1,0 +1,78 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
+quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
+loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
+
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-mobile-scaffold.XXXXXX")
+trap 'rm -rf "$tmpdir"' EXIT HUP INT TERM
+
+trim() {
+  printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+. "$quick_file"
+
+cat > "$tmpdir/SPEC.md" <<'SPEC'
+- Good Citizen is an obligation atlas.
+- Good Citizen should have a jurisdictional map.
+- Good Citizen should model entities, relationships, roles, obligations, realms, statuses, risk, burden, confidence, legibility, procedures, reports, deadlines, and privacy modes.
+- Onboarding should say the map stays on the user’s device unless the user chooses otherwise.
+SPEC
+
+changed_paths="$tmpdir/changed-paths.txt"
+report="$tmpdir/report.txt"
+
+programming_apply_source_contract_native_mobile_scaffold \
+  "$tmpdir" \
+  "Build Good Citizen as a native mobile app for Android and iOS from SPEC.md using app-blueprint/mobile.ir.yaml." \
+  "$changed_paths" \
+  "$report" || {
+    printf '%s\n' "native mobile scaffold function failed" >&2
+    sed -n '1,160p' "$report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required in \
+  app-blueprint/mobile.ir.yaml \
+  schemas/native-mobile-ir-v1.json \
+  data/domain-fixture.json \
+  docs/spec-coverage.md \
+  scripts/validate.sh \
+  scripts/render-mobile.sh \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt \
+  generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+do
+  [ -f "$tmpdir/$required" ] || {
+    printf '%s\n' "missing scaffold file: $required" >&2
+    exit 1
+  }
+done
+
+(cd "$tmpdir" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "generated scaffold did not validate" >&2
+  exit 1
+}
+
+grep -q 'Good Citizen' "$tmpdir/app-blueprint/mobile.ir.yaml" || {
+  printf '%s\n' "app name was not derived from SPEC.md" >&2
+  exit 1
+}
+
+grep -q 'Threat Acknowledged' "$tmpdir/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" || {
+  printf '%s\n' "iOS generated artifact missing governed obligation status" >&2
+  exit 1
+}
+
+grep -q 'Applied source-backed native-mobile scaffold' "$report" || {
+  printf '%s\n' "scaffold report missing source-backed status" >&2
+  exit 1
+}
+
+grep -q 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should call native-mobile scaffold fallback" >&2
+  exit 1
+}
+
+printf '%s\n' "source contract native mobile scaffold test passed"
