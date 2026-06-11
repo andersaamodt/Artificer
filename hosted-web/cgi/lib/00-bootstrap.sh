@@ -25,7 +25,13 @@ run_path_command_compat() {
   "$cmd_name" "$@"
 }
 
-run_path_command_compat http-ok-json
+emit_http_ok_json_headers() {
+  printf 'Status: 200 OK\r\n'
+  printf 'Content-Type: application/json\r\n'
+  printf '\r\n'
+}
+
+emit_http_ok_json_headers
 
 request_method=${REQUEST_METHOD:-GET}
 query_data=${QUERY_STRING:-}
