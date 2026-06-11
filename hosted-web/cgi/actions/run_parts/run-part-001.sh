@@ -844,10 +844,10 @@ EOF
       mkdir -p "$workspace_path/$assay_edit_root" 2>/dev/null || true
     fi
 
-    model=$(read_file_line "$conv_dir/model" "")
-    if [ -z "$model" ]; then
-      model=$(default_model)
-      printf '%s\n' "$model" > "$conv_dir/model"
+    run_model_name=$(read_file_line "$conv_dir/model" "")
+    if [ -z "$run_model_name" ]; then
+      run_model_name=$(default_model)
+      printf '%s\n' "$run_model_name" > "$conv_dir/model"
     fi
     ALLOW_NETWORK=0
     case "$(printf '%s' "$network_access_raw" | tr '[:upper:]' '[:lower:]')" in
@@ -944,7 +944,7 @@ EOF
     web_context=$(fetch_web_context_from_prompt "$user_prompt" "$run_mode" || true)
     model_has_vision=0
     if [ "$has_image_attachments" = "1" ]; then
-      if model_supports_vision "$model"; then
+      if model_supports_vision "$run_model_name"; then
         model_has_vision=1
       fi
     fi

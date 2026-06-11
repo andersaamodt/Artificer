@@ -725,7 +725,7 @@ $explicit_skill_context_text"
         stream_emit_line "$stream_output_file" "Requesting model output for attached diagram or annotated screenshot."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -733,7 +733,7 @@ $explicit_skill_context_text"
         stream_emit_line "$stream_output_file" "Requesting model output for attached dashboard chart or table."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -741,7 +741,7 @@ $explicit_skill_context_text"
         stream_emit_line "$stream_output_file" "Requesting model output for attached before/after UI screenshots."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -749,7 +749,7 @@ $explicit_skill_context_text"
         stream_emit_line "$stream_output_file" "Requesting model output for attached before/after terminal screenshots."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -757,7 +757,7 @@ $explicit_skill_context_text"
         stream_emit_line "$stream_output_file" "Requesting model output for attached terminal or log screenshot."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -769,7 +769,7 @@ $explicit_skill_context_text"
         browser_image_prompt=$(browser_image_run_compose_prompt "$user_prompt" "$browser_image_runtime_output")
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$browser_image_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$browser_image_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -898,7 +898,7 @@ No direct documentation URL was found in the prompt.
         stream_emit_line "$stream_output_file" "Requesting model output for attached screenshot triage."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -1706,7 +1706,7 @@ Failed to rewrite service/config.env in place.
         stream_emit_line "$stream_output_file" "Requesting model output."
         set +e
         RUN_TIMEOUT_SEC=$quick_timeout_sec
-        assistant_raw=$(run_model "$model" "$quick_prompt" "$attachment_image_payload" 2>&1)
+        assistant_raw=$(run_model "$run_model_name" "$quick_prompt" "$attachment_image_payload" 2>&1)
         model_rc=$?
         set -e
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -1721,7 +1721,7 @@ Failed to rewrite service/config.env in place.
           if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
             set +e
             RUN_TIMEOUT_SEC=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 120 12 8)
-            timeout_repair_output=$(salvage_chat_response "$model" "$user_message_text" "${chat_history_text:-}")
+            timeout_repair_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "${chat_history_text:-}")
             timeout_repair_rc=$?
             set -e
             unset RUN_TIMEOUT_SEC 2>/dev/null || true
@@ -1793,12 +1793,12 @@ $depth_output
       fi
 
       if output_looks_derailed "$assistant_output"; then
-        repaired_output=$(salvage_direct_response "$model" "$user_prompt")
+        repaired_output=$(salvage_direct_response "$run_model_name" "$user_prompt")
         if [ -n "$(trim "$repaired_output")" ]; then
           assistant_output=$repaired_output
         fi
       elif { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && chat_output_looks_off_topic "$user_message_text" "$assistant_output"; then
-        repaired_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        repaired_chat_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
         if [ -n "$(trim "$repaired_chat_output")" ]; then
           assistant_output=$repaired_chat_output
         fi
@@ -1806,7 +1806,7 @@ $depth_output
       if [ "$general_chat_prompt" = "1" ] && {
         command -v assistant_output_is_compact_reasoning_contract >/dev/null 2>&1 && assistant_output_is_compact_reasoning_contract "$assistant_output";
       }; then
-        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        repaired_general_chat_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
         if [ -n "$(trim "$repaired_general_chat_output")" ]; then
           assistant_output=$repaired_general_chat_output
         fi
@@ -1814,13 +1814,13 @@ $depth_output
       if [ "$general_chat_prompt" = "1" ] && {
         command -v assistant_output_is_reasoning_completion_contract >/dev/null 2>&1 && assistant_output_is_reasoning_completion_contract "$assistant_output";
       }; then
-        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        repaired_general_chat_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
         if [ -n "$(trim "$repaired_general_chat_output")" ]; then
           assistant_output=$repaired_general_chat_output
         fi
       fi
       if [ "$general_chat_prompt" = "1" ] && command -v output_is_intermediate_contract >/dev/null 2>&1 && output_is_intermediate_contract "$assistant_output"; then
-        repaired_general_chat_output=$(salvage_chat_response "$model" "$user_message_text" "$chat_history_text")
+        repaired_general_chat_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
         if [ -n "$(trim "$repaired_general_chat_output")" ]; then
           assistant_output=$repaired_general_chat_output
         fi
@@ -1835,7 +1835,7 @@ $depth_output
         if [ -n "$(trim "$creative_transform_validation_reason")" ] && \
            command -v repair_creative_transform_story_response >/dev/null 2>&1; then
           stream_emit_line "$stream_output_file" "Refining creative transform output."
-          repaired_creative_output=$(repair_creative_transform_story_response "$model" "$user_message_text" "$assistant_output" "${chat_history_text:-}")
+          repaired_creative_output=$(repair_creative_transform_story_response "$run_model_name" "$user_message_text" "$assistant_output" "${chat_history_text:-}")
           if [ -n "$(trim "$repaired_creative_output")" ]; then
             repaired_creative_reason=$(creative_transform_story_quality_reason "$user_message_text" "$repaired_creative_output")
             if [ -z "$(trim "$repaired_creative_reason")" ]; then
@@ -1981,7 +1981,7 @@ EOF
 
       assistant_json=$(json_escape "$assistant_output")
       plan_json=$(json_escape "$quick_plan")
-      model_json=$(json_escape "$model")
+      model_json=$(json_escape "$run_model_name")
       git_status_json=$(json_escape "$git_status")
       git_diff_json=$(json_escape "$git_diff")
       state_json=$(json_escape "mode=DONE")
@@ -2044,7 +2044,7 @@ $explicit_skill_context_text"
             "$conversation_id" \
             "$run_event_id" \
             "$active_run_mode" \
-            "$model" \
+            "$run_model_name" \
             "$queue_status_from_run" \
             "$user_prompt" \
             "$assistant_output" \
@@ -2071,7 +2071,7 @@ $explicit_skill_context_text"
         "$queue_status_from_run" \
         "$run_started_iso" \
         "$run_finished_iso" \
-        "$model" \
+        "$run_model_name" \
         "$quick_plan" \
         "$quick_commands_array_json" \
         "$run_stream_preview" \

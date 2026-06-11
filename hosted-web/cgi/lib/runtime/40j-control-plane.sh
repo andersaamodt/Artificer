@@ -32,6 +32,28 @@ control_plane_strip_headers() {
   '
 }
 
+control_plane_invoke_api() {
+  control_plane_method=$1
+  shift
+  case "$control_plane_method" in
+    GET)
+      REQUEST_METHOD=GET \
+      QUERY_STRING=$1 \
+      OLLAMA_HOST=${OLLAMA_HOST:-} \
+      sh "$ARTIFICER_API_SCRIPT"
+      ;;
+    POST)
+      control_plane_body=$1
+      control_plane_length=$2
+      printf '%s' "$control_plane_body" | REQUEST_METHOD=POST \
+        CONTENT_TYPE='application/x-www-form-urlencoded' \
+        CONTENT_LENGTH="$control_plane_length" \
+        OLLAMA_HOST=${OLLAMA_HOST:-} \
+        sh "$ARTIFICER_API_SCRIPT"
+      ;;
+  esac
+}
+
 control_plane_call_action_get_json() {
   action_name=$1
   shift
@@ -43,7 +65,7 @@ control_plane_call_action_get_json() {
     query="${query}&$(control_plane_url_encode "$key")=$(control_plane_url_encode "$value")"
   done
   response_file=$(mktemp)
-  REQUEST_METHOD=GET QUERY_STRING="$query" sh "$ARTIFICER_API_SCRIPT" >"$response_file" 2>&1 || true
+  control_plane_invoke_api GET "$query" >"$response_file" 2>&1 || true
   json_payload=$(control_plane_strip_headers < "$response_file")
   if [ -n "$(trim "$json_payload")" ]; then
     rm -f "$response_file"
@@ -66,7 +88,7 @@ control_plane_call_action_post_json() {
   done
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
   response_file=$(mktemp)
-  printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$ARTIFICER_API_SCRIPT" >"$response_file" 2>&1 || true
+  control_plane_invoke_api POST "$body" "$content_length" >"$response_file" 2>&1 || true
   json_payload=$(control_plane_strip_headers < "$response_file")
   if [ -n "$(trim "$json_payload")" ]; then
     rm -f "$response_file"

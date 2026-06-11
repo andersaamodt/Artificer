@@ -8,7 +8,7 @@
         governed_run_event_id="run-live"
       fi
       governed_record_dir=$(governed_work_record_dir_for_run "$workspace_id" "$conversation_id" "$governed_run_event_id")
-      governed_work_init_record "$governed_record_dir" "$workspace_id" "$conversation_id" "$governed_run_event_id" "$workspace_path" "$user_prompt" "$run_mode" "$model"
+      governed_work_init_record "$governed_record_dir" "$workspace_id" "$conversation_id" "$governed_run_event_id" "$workspace_path" "$user_prompt" "$run_mode" "$run_model_name"
       ARTIFICER_GOVERNED_RECORD_DIR=$governed_record_dir
       export ARTIFICER_GOVERNED_RECORD_DIR
       stream_emit_line "$stream_output_file" "Governed work record initialized."
@@ -67,7 +67,7 @@ EOF
           "error" \
           "$run_started_iso" \
           "$run_finished_iso" \
-          "$model" \
+          "$run_model_name" \
           "$governed_preflight_plan" \
           "[]" \
           "$run_stream_preview" \
@@ -89,7 +89,7 @@ EOF
 
         assistant_json=$(json_escape "$assistant_output")
         plan_json=$(json_escape "$governed_preflight_plan")
-        model_json=$(json_escape "$model")
+        model_json=$(json_escape "$run_model_name")
         git_status_json=$(json_escape "$git_status")
         git_diff_json=$(json_escape "$git_diff")
         session_json=$(json_escape "$governed_preflight_session_log")
@@ -111,11 +111,11 @@ EOF
     model_inventory=$(list_models_raw || true)
     if [ -n "$(trim "$model_inventory")" ]; then
       model_inventory_known=1
-      if model_present_in_inventory "$model" "$model_inventory"; then
+      if model_present_in_inventory "$run_model_name" "$model_inventory"; then
         model_installed=1
       fi
     fi
-    model_install_runtime=$(model_install_runtime_status_for_model "$model")
+    model_install_runtime=$(model_install_runtime_status_for_model "$run_model_name")
     model_install_status=$(printf '%s\n' "$model_install_runtime" | cut -d'|' -f1)
     model_install_phase=$(printf '%s\n' "$model_install_runtime" | cut -d'|' -f2)
     model_install_progress=$(printf '%s\n' "$model_install_runtime" | cut -d'|' -f3)
@@ -124,7 +124,7 @@ EOF
       task_snippet=$(programming_task_snippet_for_prompt "$user_prompt")
       if [ "$model_install_status" = "running" ]; then
         stream_emit_line "$stream_output_file" "Selected model is still installing; stopping before implementation loop."
-        install_detail="$model"
+        install_detail="$run_model_name"
         if [ -n "$(trim "$model_install_phase")" ]; then
           install_detail="$install_detail ($model_install_phase"
           if [ -n "$(trim "$model_install_progress")" ]; then
@@ -135,7 +135,7 @@ EOF
         fi
         assistant_output=$(cat <<EOF
 Outcome: I did not start the implementation for $task_snippet because the selected model is still downloading.
-Verification Evidence: Model inventory did not list $model. Active install status: $install_detail.
+Verification Evidence: Model inventory did not list $run_model_name. Active install status: $install_detail.
 Risks: Waiting here would stall the run and can leak install chatter into the conversation instead of doing project work.
 Next Improvement: Let the download finish in Settings > Models or switch this conversation to an installed model, then rerun.
 EOF
@@ -144,9 +144,9 @@ EOF
         stream_emit_line "$stream_output_file" "Selected model is not installed; stopping before implementation loop."
         assistant_output=$(cat <<EOF
 Outcome: I did not start the implementation for $task_snippet because the selected model is not installed locally.
-Verification Evidence: Current model inventory is available, and it does not include $model.
+Verification Evidence: Current model inventory is available, and it does not include $run_model_name.
 Risks: Starting the run anyway would likely stall, auto-pull a model unexpectedly, or produce unreliable implementation output.
-Next Improvement: Install $model in Settings > Models or switch this conversation to an installed model, then rerun.
+Next Improvement: Install $run_model_name in Settings > Models or switch this conversation to an installed model, then rerun.
 EOF
 )
       fi
@@ -182,7 +182,7 @@ EOF
 )
       preflight_session_log=$(cat <<EOF
 ## programming-model-preflight
-requested_model=$model
+      requested_model=$run_model_name
 inventory_known=$model_inventory_known
 model_installed=$model_installed
 install_status=$model_install_status
@@ -197,7 +197,7 @@ EOF
         "error" \
         "$run_started_iso" \
         "$run_finished_iso" \
-        "$model" \
+        "$run_model_name" \
         "$preflight_plan" \
         "[]" \
         "$run_stream_preview" \
@@ -219,7 +219,7 @@ EOF
 
       assistant_json=$(json_escape "$assistant_output")
       plan_json=$(json_escape "$preflight_plan")
-      model_json=$(json_escape "$model")
+      model_json=$(json_escape "$run_model_name")
       git_status_json=$(json_escape "$git_status")
       git_diff_json=$(json_escape "$git_diff")
       session_json=$(json_escape "$preflight_session_log")

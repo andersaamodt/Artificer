@@ -411,7 +411,7 @@ $teacher_model_snapshot"
     else
       plan_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" "$plan_timeout_fallback" 8 5)
       RUN_TIMEOUT_SEC=$plan_timeout_sec
-      bootstrap_plan_file "$plan_file" "$model" "$workspace_path" "$augmented_user_prompt"
+      bootstrap_plan_file "$plan_file" "$run_model_name" "$workspace_path" "$augmented_user_prompt"
       unset RUN_TIMEOUT_SEC 2>/dev/null || true
     fi
     programming_seed_spec_contract_file "$contract_file" "$workspace_path" "$augmented_user_prompt"
@@ -558,7 +558,7 @@ EOF
       tasks_context_text=$(sed -n '1,220p' "$tasks_index_file" 2>/dev/null || true)
       refresh_context_memory_file "$plan_file" "$contract_file" "$session_log_file" "$failures_file" "$assumptions_file" "$compliance_file" "$architecture_file" "$tasks_index_file" "$snapshot_text" "$run_mode" "$context_memory_file"
       context_memory_text=$(sed -n '1,260p' "$context_memory_file" 2>/dev/null || true)
-      context_tokens=$(model_context_tokens_for "$model")
+      context_tokens=$(model_context_tokens_for "$run_model_name")
       case "$context_tokens" in
         ""|*[!0-9]*)
           context_tokens=8192
@@ -1257,7 +1257,7 @@ EOF
           unset ARTIFICER_STREAM_FILE 2>/dev/null || true
         fi
         RUN_TIMEOUT_SEC=$controller_timeout_sec
-        iteration_output=$(run_model "$model" "$controller_prompt" || true)
+        iteration_output=$(run_model "$run_model_name" "$controller_prompt" || true)
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
         unset ARTIFICER_STREAM_FILE 2>/dev/null || true
         iteration_output=$(strip_terminal_noise "$iteration_output")
@@ -1292,7 +1292,7 @@ EOF
           unset ARTIFICER_STREAM_FILE 2>/dev/null || true
         fi
         RUN_TIMEOUT_SEC=$controller_retry_timeout_sec
-        iteration_output=$(run_model "$model" "$controller_retry_prompt" || true)
+        iteration_output=$(run_model "$run_model_name" "$controller_retry_prompt" || true)
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
         unset ARTIFICER_STREAM_FILE 2>/dev/null || true
         iteration_output=$(strip_terminal_noise "$iteration_output")
@@ -1419,7 +1419,7 @@ EOF
             unset ARTIFICER_STREAM_FILE 2>/dev/null || true
           fi
           RUN_TIMEOUT_SEC=$controller_format_retry_timeout_sec
-          format_retry_output=$(run_model "$model" "$controller_format_retry_prompt" || true)
+          format_retry_output=$(run_model "$run_model_name" "$controller_format_retry_prompt" || true)
           unset RUN_TIMEOUT_SEC 2>/dev/null || true
           unset ARTIFICER_STREAM_FILE 2>/dev/null || true
           format_retry_output=$(strip_terminal_noise "$format_retry_output")
@@ -2626,7 +2626,7 @@ EOF
                     fi
                     review_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 22 8 5)
                     RUN_TIMEOUT_SEC=$review_timeout_sec
-                    review_output=$(run_model "$model" "$review_prompt" || true)
+                    review_output=$(run_model "$run_model_name" "$review_prompt" || true)
                     unset RUN_TIMEOUT_SEC 2>/dev/null || true
                     unset ARTIFICER_STREAM_FILE 2>/dev/null || true
                     review_output=$(strip_terminal_noise "$review_output")
@@ -2735,7 +2735,7 @@ $review_feedback"
           case "$implement_failure_count" in
             ''|*[!0-9]*) implement_failure_count=0 ;;
           esac
-          implement_models=$(implementation_model_candidates "$model")
+          implement_models=$(implementation_model_candidates "$run_model_name")
           bootstrap_forced=0
           bootstrap_fast_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
           bootstrap_fast_patch=$(trim "$bootstrap_fast_patch")
@@ -3958,7 +3958,7 @@ Recovered controller output cannot complete the run; requesting one clean struct
         done_claim="no"
         if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
           if [ "${general_chat_prompt:-0}" = "1" ] && command -v salvage_chat_response >/dev/null 2>&1; then
-            assistant_output=$(salvage_chat_response "$model" "$user_message_text" "$history_text")
+            assistant_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$history_text")
           fi
           if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
             if [ "${general_chat_prompt:-0}" = "1" ]; then
@@ -4230,7 +4230,7 @@ EOF
             export ARTIFICER_STREAM_FILE
           fi
           RUN_TIMEOUT_SEC=$reasoning_synthesis_timeout_sec
-          reasoning_synthesis_output=$(run_model "$model" "$reasoning_synthesis_prompt" || true)
+          reasoning_synthesis_output=$(run_model "$run_model_name" "$reasoning_synthesis_prompt" || true)
           unset RUN_TIMEOUT_SEC 2>/dev/null || true
           unset ARTIFICER_STREAM_FILE 2>/dev/null || true
           reasoning_synthesis_output=$(normalize_assistant_output "$reasoning_synthesis_output")
@@ -4421,7 +4421,7 @@ EOF
       else
         synthesis_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" "$synthesis_timeout_fallback" 8 6)
         RUN_TIMEOUT_SEC=$synthesis_timeout_sec
-        assistant_output=$(run_model "$model" "$synthesis_prompt" || true)
+        assistant_output=$(run_model "$run_model_name" "$synthesis_prompt" || true)
         unset RUN_TIMEOUT_SEC 2>/dev/null || true
         unset ARTIFICER_STREAM_FILE 2>/dev/null || true
         assistant_output=$(normalize_assistant_output "$assistant_output")
@@ -4448,7 +4448,7 @@ EOF
     fi
 
     if output_looks_derailed "$assistant_output"; then
-      repaired_output=$(salvage_direct_response "$model" "$user_prompt")
+      repaired_output=$(salvage_direct_response "$run_model_name" "$user_prompt")
       if [ -n "$(trim "$repaired_output")" ]; then
         assistant_output=$repaired_output
       fi
@@ -4775,7 +4775,7 @@ EOF
     state_text=$(sed -n '1,80p' "$state_file")
     assistant_json=$(json_escape "$assistant_output")
     plan_json=$(json_escape "$plan_text")
-    model_json=$(json_escape "$model")
+    model_json=$(json_escape "$run_model_name")
     git_status_json=$(json_escape "$git_status")
     git_diff_json=$(json_escape "$git_diff")
     failures_json=$(json_escape "$failures_tail")
@@ -4910,7 +4910,7 @@ EOF
         "$decision_requested_for_variant" \
         "$failure_count_for_variant" \
         "$run_mode" \
-        "$model" >/dev/null 2>&1 || true
+        "$run_model_name" >/dev/null 2>&1 || true
     fi
     stream_emit_line "$stream_output_file" "Final response prepared for delivery."
     stream_emit_line "$stream_output_file" "Run artifacts captured (state, failures, trace)."
@@ -4938,7 +4938,7 @@ EOF
           "$conversation_id" \
           "$run_event_id" \
           "$active_run_mode" \
-          "$model" \
+          "$run_model_name" \
           "$queue_status_from_run" \
           "$user_prompt" \
           "$assistant_output" \
@@ -4972,7 +4972,7 @@ EOF
       "$run_event_status" \
       "$run_started_iso" \
       "$run_finished_iso" \
-      "$model" \
+      "$run_model_name" \
       "$plan_text" \
       "$commands_array_json" \
       "$run_stream_preview" \
