@@ -138,6 +138,11 @@ programming_prompt_requests_native_mobile_full_app_depth 'Complete Good Citizen 
   exit 1
 }
 
+programming_prompt_requests_native_mobile_full_app_depth 'Build Good Citizen in this repo to the spec in SPEC.md as a wizardry native mobile app for Android and iPhone. Implement the real product, not just schema or scaffolding. Work through concrete product slices until you reach the deepest honestly verifiable completion, and make the remaining gaps precise.' || {
+  printf '%s\n' "real-product to-the-spec prompt should be detected as broad full-app native-mobile work" >&2
+  exit 1
+}
+
 if programming_prompt_requests_native_mobile_full_app_depth 'Implement a product-depth Good Citizen data and validation slice with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, and purge controls.'; then
   printf '%s\n' "product-depth slice prompt should not be hijacked by full-app app-depth gating" >&2
   exit 1
@@ -602,6 +607,56 @@ programming_source_contract_native_mobile_app_depth_ready "$workspace" || {
   exit 1
 }
 
+programming_contract_context_prefers_existing_runtime_execution \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' || {
+    printf '%s\n' "broad full-app native-mobile prompts should prefer existing runtime execution once app-depth contract is present" >&2
+    exit 1
+  }
+
+plan_file="$tmpdir/runtime-depth-plan.txt"
+contract_seed_file="$tmpdir/runtime-depth-contract.md"
+bootstrap_plan_file \
+  "$plan_file" \
+  "stub-model" \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.'
+
+grep -q 'implement the next runtime-backed slice instead of re-deriving the source contract' "$plan_file" || {
+  printf '%s\n' "runtime-depth plan should direct implementation toward the next runtime-backed slice" >&2
+  sed -n '1,200p' "$plan_file" >&2
+  exit 1
+}
+
+if grep -q 'extract the spec sources into a typed implementation contract and coverage checklist' "$plan_file"; then
+  printf '%s\n' "runtime-depth plan should not fall back to spec-contract extraction once app-depth contract is present" >&2
+  sed -n '1,200p' "$plan_file" >&2
+  exit 1
+fi
+
+programming_seed_spec_contract_file \
+  "$contract_seed_file" \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.'
+
+grep -q 'Existing source-backed contract coverage is already present' "$contract_seed_file" || {
+  printf '%s\n' "runtime-depth source contract seed should acknowledge existing checked-in contract coverage" >&2
+  sed -n '1,220p' "$contract_seed_file" >&2
+  exit 1
+}
+
+runtime_investigate_output=$(seed_programming_existing_runtime_investigate_output 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' "$(cat "$plan_file")")
+printf '%s\n' "$runtime_investigate_output" | grep -q 'queued runtime/workflow/build gap inspection instead of re-deriving scaffold obligations' || {
+  printf '%s\n' "runtime-depth investigate seed should keep focus on runtime/workflow/build gaps" >&2
+  exit 1
+}
+
+runtime_design_output=$(seed_programming_existing_runtime_design_output 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' "$(cat "$plan_file")")
+printf '%s\n' "$runtime_design_output" | grep -q 'accepted existing source-backed contracts and selected the next runtime-backed implementation layer before patching' || {
+  printf '%s\n' "runtime-depth design seed should accept existing contracts and select the next runtime layer" >&2
+  exit 1
+}
+
 for required_app_depth_path in \
   data/app-depth-contract.json \
   docs/spec-coverage.md \
@@ -668,6 +723,26 @@ grep -q 'Applied source-contract native-mobile product data transform' "$loop_fi
 
 grep -q 'seed_programming_spec_contract_app_depth_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
   printf '%s\n' "controller loop should seed app-depth source-contract implementation before model calls for broad full-app prompts" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_existing_runtime_investigate_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed runtime-depth investigation before reopening source-contract extraction" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_existing_runtime_design_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed runtime-depth design before reopening source-contract extraction" >&2
+  exit 1
+}
+
+grep -q 'inspecting the existing source-backed implementation for the next runtime layer' "$loop_file" || {
+  printf '%s\n' "controller loop should name runtime-layer investigation when app-depth contract already exists" >&2
+  exit 1
+}
+
+grep -q 'planning the next runtime-backed implementation layer' "$loop_file" || {
+  printf '%s\n' "controller loop should name runtime-layer planning when app-depth contract already exists" >&2
   exit 1
 }
 

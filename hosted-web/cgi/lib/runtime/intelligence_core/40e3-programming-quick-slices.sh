@@ -54,6 +54,22 @@ programming_workspace_contract_context() {
   done
 }
 
+programming_contract_context_prefers_existing_runtime_execution() {
+  workspace_path=$1
+  prompt_text=$2
+
+  programming_prompt_primary_action_is_implementation "$prompt_text" || return 1
+  contract_context=$(programming_workspace_contract_context "$workspace_path" "$prompt_text")
+  [ -n "$(trim "$contract_context")" ] || return 1
+
+  if programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && \
+     programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+    return 0
+  fi
+
+  return 1
+}
+
 programming_spec_contract_subgoals() {
   workspace_path=$1
   prompt_text=$2
@@ -73,12 +89,56 @@ programming_spec_contract_subgoals() {
 EOF
 }
 
+programming_existing_runtime_execution_subgoals() {
+  workspace_path=$1
+  prompt_text=$2
+  contract_context=$(programming_workspace_contract_context "$workspace_path" "$prompt_text")
+  if [ -z "$(trim "$contract_context")" ]; then
+    return 1
+  fi
+  cat <<EOF
+- inspect the existing checked-in source contract, runtime state paths, generated platform outputs, and validation gates to find the next missing real-product layer
+- implement the next runtime-backed slice instead of re-deriving the source contract, scaffold, or coverage checklist
+- add or tighten verification that distinguishes source-backed progress from actual runtime, privacy, build, and release evidence
+- keep any broad completion claim bounded to the deepest layer proven by commands in this run
+- document remaining runtime, source-data, privacy/security, build, device, or release gaps precisely when they are not yet verified
+EOF
+}
+
 programming_seed_spec_contract_file() {
   contract_file=$1
   workspace_path=$2
   prompt_text=$3
   contract_context=$(programming_workspace_contract_context "$workspace_path" "$prompt_text")
   [ -n "$(trim "$contract_context")" ] || return 0
+  if programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$prompt_text"; then
+    cat > "$contract_file" <<EOF
+# Source Contract
+
+Inputs:
+- User request, workspace specification files, and checked-in source-backed contract layers are binding requirements.
+- Existing source-backed contract coverage is already present; do not restart from scaffold or checklist extraction unless evidence shows those layers are missing or wrong.
+Outputs:
+- Real runtime/workflow/build/privacy/source-data implementation evidence for the next missing layer.
+- Updated verification and docs that keep broad completion claims bounded to command-backed evidence.
+Side Effects:
+- Workspace files may be created or modified.
+- Generated artifacts may be committed only when reproducible and intentionally canonical.
+Dependencies:
+- Existing project tooling, POSIX sh-compatible scripts, local model/governed runtime, and repository filesystem.
+Exit Codes:
+- 0 on verified success, non-zero on mediated command or validation failure.
+Invariants:
+- Treat the checked-in source contract as established context, not as work that must be re-derived on every broad implementation prompt.
+- Investigate runtime/storage/workflow/build files before reopening scaffold, schema, or coverage derivation.
+- Broad full-app claims require runtime, privacy/security, source-data, build/device, and release evidence rather than scaffold or fixture evidence alone.
+- Keep runtime logs and scratch output out of tracked source unless explicitly documented as fixtures.
+- Commit a clean verified result or a committed gap report with exact blockers.
+
+$contract_context
+EOF
+    return 0
+  fi
   cat > "$contract_file" <<EOF
 # Source Contract
 
@@ -116,6 +176,32 @@ bootstrap_plan_file() {
   contract_context=$(programming_workspace_contract_context "$workspace_path" "$user_prompt" | sed -n '1,220p')
   contract_guidance=""
   if [ -n "$(trim "$contract_context")" ]; then
+    if programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$user_prompt"; then
+      runtime_subgoals=$(programming_existing_runtime_execution_subgoals "$workspace_path" "$user_prompt" || true)
+      plan_text=$(cat <<EOF
+Goal:
+- $user_prompt
+Subgoals:
+$runtime_subgoals
+Constraints:
+- treat workspace specification files and checked-in source-backed contracts as binding requirements
+- do not reopen scaffold or coverage-extraction work unless commands show those layers are missing or broken
+- prefer real runtime/workflow/build/privacy/source-data implementation over another schema-only pass
+- keep broad completion claims bounded to the deepest command-verified layer
+Unknowns:
+- which runtime, workflow, privacy, source-data, build, or device layer is the next real blocker
+- which existing validation gates already cover that layer and which new evidence must be added
+Next Action:
+- inspect existing runtime, validation, generated platform, and source-contract files to select the next missing real-product layer
+Completion Criteria:
+- the next missing runtime-backed layer is implemented in source with command-backed verification
+- docs and coverage reflect the new evidence without overclaiming full product readiness
+- worktree is clean with a verified commit or a precise committed gap report
+EOF
+)
+      printf '%s\n' "$plan_text" > "$plan_file"
+      return 0
+    fi
     contract_guidance=$(cat <<'EOF'
 Spec-backed project instructions:
 - Treat the listed spec/requirements files as a binding implementation contract.
@@ -326,6 +412,44 @@ NONE
 EOF
 }
 
+seed_programming_existing_runtime_investigate_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.54
+
+COMMANDS:
+- find . -maxdepth 3 -type f
+- sed -n '1,240p' docs/spec-coverage.md
+- git status --short
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- accepted the checked-in source contract and queued runtime/workflow/build gap inspection instead of re-deriving scaffold obligations
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_design_output() {
   prompt_text=$1
   plan_text=$2
@@ -410,6 +534,64 @@ $plan_text
 
 CHECKPOINT:
 - established a source-backed implementation contract and coverage obligations before patching
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
+seed_programming_existing_runtime_design_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.66
+
+COMMANDS:
+- sed -n '1,260p' data/app-depth-contract.json
+- sed -n '1,260p' scripts/validate.sh
+- find generated/mobile -maxdepth 3 -type f
+
+CONTRACT:
+Inputs:
+- The user request, source specification files, and checked-in source-backed contract layers are binding.
+- Existing app-depth/source-backed contract files are accepted as the current baseline unless command evidence disproves them.
+Outputs:
+- A concrete next runtime/workflow/build/privacy/source-data implementation slice with matching verification evidence.
+- Coverage/docs updates that distinguish source-backed progress from unverified full-product claims.
+Side Effects:
+- Workspace files may be created or modified.
+- Generated artifacts may be regenerated only through reproducible source paths.
+Dependencies:
+- POSIX sh, local filesystem, local model/governed runtime, and project-local scripts.
+Exit Codes:
+- Validation scripts return 0 only when the newly targeted runtime-backed slice is present and checked.
+Invariants:
+- Do not re-derive scaffold or checklist layers that are already present and validated.
+- Broad full-app prompts must advance real runtime/workflow/build/privacy/source-data layers, not only contract prose.
+- Keep user-visible output concise; internal traces and reasoning records stay in logs/inspection surfaces.
+Verification:
+- Validation must fail when the targeted runtime/workflow/build/privacy/source-data layer is missing.
+- Broad completion text must stay bounded to the deepest layer proven by command evidence in the run.
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- accepted existing source-backed contracts and selected the next runtime-backed implementation layer before patching
 
 DECISION_REQUEST:
 NONE
@@ -860,7 +1042,7 @@ programming_prompt_requests_native_mobile_full_app_depth() {
      programming_prompt_requests_native_mobile_source_expansion "$prompt_text"; then
     return 1
   fi
-  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|fully to-spec|100%|to spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|fully to-spec|100%|to spec|to the spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce|real product|not just schema|not just scaffolding|deepest honestly verifiable completion' || return 1
   return 0
 }
 

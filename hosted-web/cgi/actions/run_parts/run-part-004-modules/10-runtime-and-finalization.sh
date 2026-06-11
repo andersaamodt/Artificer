@@ -1077,7 +1077,30 @@ EOF
          [ "$active_run_mode" = "programming" ] && \
          [ "$state_mode" = "INVESTIGATE" ] && \
          [ -s "$contract_file" ] && \
-         grep -q '^# Source Contract' "$contract_file" 2>/dev/null; then
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$augmented_user_prompt"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: inspecting the existing source-backed implementation for the next runtime layer."
+        iteration_output=$(seed_programming_existing_runtime_investigate_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "DESIGN" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$augmented_user_prompt"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: planning the next runtime-backed implementation layer."
+        iteration_output=$(seed_programming_existing_runtime_design_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "INVESTIGATE" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         ! programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$augmented_user_prompt"; then
         stream_emit_line "$stream_output_file" "Step $iteration: inspecting spec contract and workspace layout."
         iteration_output=$(seed_programming_spec_contract_investigate_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
@@ -1087,7 +1110,8 @@ EOF
          [ "$active_run_mode" = "programming" ] && \
          [ "$state_mode" = "DESIGN" ] && \
          [ -s "$contract_file" ] && \
-         grep -q '^# Source Contract' "$contract_file" 2>/dev/null; then
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         ! programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$augmented_user_prompt"; then
         stream_emit_line "$stream_output_file" "Step $iteration: deriving a source-backed implementation contract."
         iteration_output=$(seed_programming_spec_contract_design_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
