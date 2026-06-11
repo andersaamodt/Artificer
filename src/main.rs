@@ -52,6 +52,7 @@ fn run(args: Vec<String>) -> Result<()> {
         "status" => status(),
         "capabilities" => capabilities(),
         "desktop-snapshot" => desktop_snapshot(),
+        "run-context" => run_context(&args[2..]),
         "memory" => memory(&args[2..]),
         "image" => image(&args[2..]),
         "macos-control" => macos_control(&args[2..]),
@@ -62,7 +63,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, desktop-snapshot, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, desktop-snapshot, run-context, memory, image, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -104,6 +105,190 @@ fn desktop_snapshot() -> Result<()> {
         artifact_count
     );
     Ok(())
+}
+
+fn run_context(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("path") {
+        "path" => {
+            let workspace_id = require_arg(args, "--workspace-id")?;
+            let conversation_id = require_arg(args, "--conversation-id")?;
+            let queue_item_id = require_arg(args, "--queue-item-id")?;
+            let path = run_context_file(&workspace_id, &conversation_id, &queue_item_id)?;
+            println!("{{\"success\":true,\"path\":{}}}", json_string_path(&path));
+            Ok(())
+        }
+        "write" => {
+            let workspace_id = require_arg(args, "--workspace-id")?;
+            let conversation_id = require_arg(args, "--conversation-id")?;
+            let queue_item_id = require_arg(args, "--queue-item-id")?;
+            let prompt = require_arg(args, "--prompt")?;
+            write_run_context(&workspace_id, &conversation_id, &queue_item_id, &prompt)
+        }
+        other => Err(CoreError::new(format!("unsupported run-context command: {other}")).into()),
+    }
+}
+
+fn write_run_context(
+    workspace_id: &str,
+    conversation_id: &str,
+    queue_item_id: &str,
+    prompt: &str,
+) -> Result<()> {
+    let path = run_context_file(workspace_id, conversation_id, queue_item_id)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let text = build_run_context(prompt);
+    fs::write(&path, text)?;
+    println!("{{\"success\":true,\"path\":{}}}", json_string_path(&path));
+    Ok(())
+}
+
+fn build_run_context(prompt: &str) -> String {
+    let mut output = String::new();
+    output.push_str("Artificer compiled core context\n");
+    output.push_str("- Internal context only; do not quote this block as user text.\n");
+    output.push_str(
+        "- Use these governed capabilities when they materially improve the answer or task.\n",
+    );
+    output.push_str("- Keep user-visible output concise and humane; expose logs only through inspection surfaces.\n");
+    output.push('\n');
+    output.push_str("Governed capabilities:\n");
+    output.push_str("- persistent_memory: retrieve active memories, propose uncertain facts, and commit only durable operator-approved facts.\n");
+    output.push_str("- background_agents: use resident agents for durable follow-up work and scheduled review, not as hidden one-off branches.\n");
+    output.push_str("- image_generation: create local or explicitly configured image artifacts when visual mockups, generated assets, or design exploration would help.\n");
+    output.push_str("- desktop_control: use structured audited desktop actions only; never use freeform shell or AppleScript as a control surface.\n");
+    output.push_str("- governed_transforms: preserve typed inputs, explicit transformations, and verifiable outputs through reasoning.\n");
+    output.push('\n');
+    output.push_str("Relevant memory:\n");
+    let memories = relevant_memories(prompt, 8);
+    if memories.is_empty() {
+        output.push_str("- none\n");
+    } else {
+        for record in memories {
+            output.push_str("- ");
+            output.push_str(&clean_context_line(&format!(
+                "{} / {}: {}",
+                record.scope, record.source, record.text
+            )));
+            output.push('\n');
+        }
+    }
+    output.push('\n');
+    output.push_str("Active background agents:\n");
+    let agents = active_agent_records()
+        .into_iter()
+        .filter(|agent| agent.enabled)
+        .take(6)
+        .collect::<Vec<_>>();
+    if agents.is_empty() {
+        output.push_str("- none\n");
+    } else {
+        for agent in agents {
+            output.push_str("- ");
+            output.push_str(&clean_context_line(&format!(
+                "{}: {}",
+                agent.id, agent.mandate
+            )));
+            output.push('\n');
+        }
+    }
+    output.push('\n');
+    output.push_str("Recent image artifacts:\n");
+    let artifacts = recent_image_artifacts(5);
+    if artifacts.is_empty() {
+        output.push_str("- none\n");
+    } else {
+        for artifact in artifacts {
+            output.push_str("- ");
+            output.push_str(&clean_context_line(&artifact));
+            output.push('\n');
+        }
+    }
+    output
+}
+
+fn run_context_file(
+    workspace_id: &str,
+    conversation_id: &str,
+    queue_item_id: &str,
+) -> Result<PathBuf> {
+    Ok(state_root()
+        .join("run-context")
+        .join(safe_context_component(workspace_id, "workspace id")?)
+        .join(safe_context_component(conversation_id, "conversation id")?)
+        .join(format!(
+            "{}.md",
+            safe_context_component(queue_item_id, "queue item id")?
+        )))
+}
+
+fn safe_context_component(value: &str, label: &str) -> Result<String> {
+    if value.is_empty()
+        || value.len() > 160
+        || value == "."
+        || value == ".."
+        || value.contains('/')
+        || value.contains('\\')
+        || value.contains('\n')
+        || value.contains('\r')
+    {
+        return Err(CoreError::new(format!("invalid run context {label}")).into());
+    }
+    Ok(value.to_string())
+}
+
+fn relevant_memories(prompt: &str, limit: usize) -> Vec<MemoryRecord> {
+    let prompt_terms = prompt_terms(prompt);
+    let mut scored = active_memory_records(&load_memory_records())
+        .into_iter()
+        .rev()
+        .filter_map(|record| {
+            let haystack =
+                format!("{} {} {}", record.scope, record.source, record.text).to_ascii_lowercase();
+            let score = prompt_terms
+                .iter()
+                .filter(|term| haystack.contains(term.as_str()))
+                .count();
+            if score > 0 || prompt_terms.is_empty() {
+                Some((score, record))
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    scored.sort_by(|left, right| right.0.cmp(&left.0));
+    scored
+        .into_iter()
+        .map(|(_, record)| record)
+        .take(limit)
+        .collect()
+}
+
+fn prompt_terms(prompt: &str) -> Vec<String> {
+    let mut terms = prompt
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter_map(|term| {
+            let normalized = term.to_ascii_lowercase();
+            if normalized.len() >= 4 {
+                Some(normalized)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    terms.sort();
+    terms.dedup();
+    terms
+}
+
+fn clean_context_line(value: &str) -> String {
+    let mut cleaned = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.len() > 260 {
+        cleaned.truncate(257);
+        cleaned.push_str("...");
+    }
+    cleaned
 }
 
 fn memory(args: &[String]) -> Result<()> {
@@ -834,6 +1019,31 @@ fn record_artifact(id: &str, kind: &str, provider: &str, prompt: &str, path: &Pa
             json_string(&timestamp_string())
         ),
     )
+}
+
+fn recent_image_artifacts(limit: usize) -> Vec<String> {
+    fs::read_to_string(artifact_index_file())
+        .map(|contents| {
+            contents
+                .lines()
+                .rev()
+                .filter(|line| {
+                    json_field(line, "kind")
+                        .map(|kind| kind == "image")
+                        .unwrap_or(false)
+                })
+                .take(limit)
+                .map(|line| {
+                    let id = json_field(line, "id").unwrap_or_else(|| "unknown".to_string());
+                    let provider =
+                        json_field(line, "provider").unwrap_or_else(|| "unknown".to_string());
+                    let prompt = json_field(line, "prompt").unwrap_or_default();
+                    let path = json_field(line, "path").unwrap_or_default();
+                    format!("{id} via {provider}: {prompt} ({path})")
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn print_generated_artifact(id: &str, provider: &str, path: &Path) -> Result<()> {

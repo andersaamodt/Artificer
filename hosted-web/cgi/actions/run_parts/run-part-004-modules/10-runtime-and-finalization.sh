@@ -263,6 +263,27 @@ Assay mentoring contract:
 Explicit skill actuator results:
 $explicit_skill_context_text"
     fi
+    compiled_core_context_text=""
+    if [ -n "$queue_item_id" ] && valid_id "$workspace_id" && valid_id "$conversation_id" && valid_id "$queue_item_id"; then
+      compiled_core_state_base=${ARTIFICER_STATE_ROOT:-}
+      if [ -z "$compiled_core_state_base" ]; then
+        if [ -n "${XDG_STATE_HOME:-}" ]; then
+          compiled_core_state_base="$XDG_STATE_HOME/artificer"
+        else
+          compiled_core_state_base="${HOME:-/tmp}/.local/state/artificer"
+        fi
+      fi
+      compiled_core_context_file="$compiled_core_state_base/core/run-context/$workspace_id/$conversation_id/$queue_item_id.md"
+      if [ -f "$compiled_core_context_file" ]; then
+        compiled_core_context_text=$(sed -n '1,180p' "$compiled_core_context_file" 2>/dev/null || true)
+      fi
+    fi
+    if [ -n "$(trim "$compiled_core_context_text")" ]; then
+      augmented_user_prompt="${augmented_user_prompt}
+
+Compiled core context:
+$compiled_core_context_text"
+    fi
     if [ -n "$assistant_mode_id" ]; then
       augmented_user_prompt="${augmented_user_prompt}
 

@@ -22,6 +22,8 @@ Actions:
   health
   core-status
   core-capabilities
+  core-run-context-path WORKSPACE_ID CONVERSATION_ID QUEUE_ITEM_ID
+  core-run-context-write WORKSPACE_ID CONVERSATION_ID QUEUE_ITEM_ID PROMPT
   desktop-snapshot
   memory-state
   memory-search QUERY
@@ -212,6 +214,23 @@ json_escape() {
 import json
 import sys
 print(json.dumps(sys.argv[1] if len(sys.argv) > 1 else ""))
+PY
+}
+
+json_get_field() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+try:
+    data = json.loads(sys.argv[1])
+except Exception:
+    print("")
+    raise SystemExit(0)
+value = data.get(sys.argv[2], "")
+if value is None:
+    value = ""
+print(str(value))
 PY
 }
 
@@ -793,6 +812,19 @@ case "$action" in
   core-capabilities)
     run_artificer_core capabilities
     ;;
+  core-run-context-path)
+    workspace_id=${1-}
+    conversation_id=${2-}
+    queue_item_id=${3-}
+    run_artificer_core run-context path --workspace-id "$workspace_id" --conversation-id "$conversation_id" --queue-item-id "$queue_item_id"
+    ;;
+  core-run-context-write)
+    workspace_id=${1-}
+    conversation_id=${2-}
+    queue_item_id=${3-}
+    prompt=${4-}
+    run_artificer_core run-context write --workspace-id "$workspace_id" --conversation-id "$conversation_id" --queue-item-id "$queue_item_id" --prompt "$prompt"
+    ;;
   desktop-snapshot)
     run_artificer_core desktop-snapshot
     ;;
@@ -1080,7 +1112,7 @@ case "$action" in
     if [ "$reasoning_effort" = "auto" ]; then
       reasoning_effort=$(auto_native_reasoning_effort_for_query "$prompt" "$run_mode" "$compute_budget" "$attachments")
     fi
-    runtime_client session message \
+    message_json=$(runtime_client session message \
       --workspace-id "$workspace_id" \
       --conversation-id "$conversation_id" \
       --prompt "$prompt" \
@@ -1094,7 +1126,12 @@ case "$action" in
       --programmer-review "$programmer_review" \
       --programmer-review-rounds "$programmer_review_rounds" \
       --reflexive-knowledge "$reflexive_knowledge" \
-      --self-actuation "$self_actuation"
+      --self-actuation "$self_actuation")
+    queue_item_id=$(json_get_field "$message_json" "item_id")
+    if [ -n "$queue_item_id" ]; then
+      run_artificer_core run-context write --workspace-id "$workspace_id" --conversation-id "$conversation_id" --queue-item-id "$queue_item_id" --prompt "$prompt" >/dev/null 2>&1 || true
+    fi
+    printf '%s\n' "$message_json"
     ;;
   draft-get)
     workspace_id=${1-}
