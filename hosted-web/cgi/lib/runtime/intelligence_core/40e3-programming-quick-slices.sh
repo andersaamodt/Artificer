@@ -1811,12 +1811,26 @@ public final class MainActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ArrayList<String> items = new ArrayList<>();
+        items.add("SECTION: Atlas");
 $android_items
-        items.add("DeclarationInterview");
-        items.add("ScenarioSimulator");
-        items.add("EscalationPath");
-        items.add("SourceInspection");
-        items.add("PurgeControls");
+        items.add("SECTION: Discovery");
+        items.add("  - DeclarationInterview");
+        items.add("  - Quick Scan");
+        items.add("  - Standard Survey");
+        items.add("  - Deep Survey");
+        items.add("SECTION: Simulation");
+        items.add("  - ScenarioSimulator");
+        items.add("SECTION: Procedures");
+        items.add("  - EscalationPath");
+        items.add("  - Deadlines");
+        items.add("  - Mitigations");
+        items.add("SECTION: Privacy");
+        items.add("  - PurgeControls");
+        items.add("SECTION: Reports");
+        items.add("  - Legibility Reports");
+        items.add("SECTION: Source Inspection");
+        items.add("  - Authority type");
+        items.add("  - Confidence");
         ListView list = new ListView(this);
         list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items));
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -1901,6 +1915,13 @@ $mitigation_items
                         Text(item)
                     }
                 }
+                Section("Workflows") {
+                    Text("Discovery")
+                    Text("Simulation")
+                    Text("Procedures")
+                    Text("Privacy")
+                    Text("Reports")
+                }
                 Section("Reasoning Model") {
                     Text("DeclarationInterview")
                     Text("ScenarioSimulator")
@@ -1916,6 +1937,13 @@ $mitigation_items
                 }
                 Section("Mitigations") {
                     ForEach(mitigationOptions, id: \.self) { item in Text(item) }
+                }
+                Section("Source Inspection") {
+                    Text("authority type")
+                    Text("effective date")
+                    Text("jurisdictional scope")
+                    Text("confidence")
+                    Text("contradiction flags")
                 }
             }
             .navigationTitle("$primary_title")
@@ -1999,6 +2027,15 @@ require_grep 'SwiftUI' generated/mobile/ios/Host/App.swift 'iOS SwiftUI app'
 require_grep 'NavigationStack' generated/mobile/ios/Host/ContentView.swift 'iOS navigation'
 require_grep 'DeclarationInterview' generated/mobile/ios/Host/ContentView.swift 'declaration interview projection'
 require_grep 'ScenarioSimulator' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'scenario simulator projection'
+require_grep 'SECTION: Atlas' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android atlas section'
+require_grep 'SECTION: Discovery' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android discovery section'
+require_grep 'SECTION: Simulation' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android simulation section'
+require_grep 'SECTION: Procedures' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android procedures section'
+require_grep 'SECTION: Privacy' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android privacy section'
+require_grep 'SECTION: Reports' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android reports section'
+require_grep 'SECTION: Source Inspection' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android source inspection section'
+require_grep 'Section("Workflows")' generated/mobile/ios/Host/ContentView.swift 'iOS workflow section'
+require_grep 'Section("Source Inspection")' generated/mobile/ios/Host/ContentView.swift 'iOS source inspection section'
 require_grep 'eventTypes' app-blueprint/mobile.ir.yaml 'event type model'
 require_grep 'simulationScenarios' app-blueprint/mobile.ir.yaml 'simulation scenario model'
 require_grep 'mitigationOptions' app-blueprint/mobile.ir.yaml 'mitigation model'

@@ -439,6 +439,31 @@ if grep -R 'play-services\|com.google.android.gms' "$workspace/generated/mobile/
   exit 1
 fi
 
+for required_ui_section in \
+  'SECTION: Atlas' \
+  'SECTION: Discovery' \
+  'SECTION: Simulation' \
+  'SECTION: Procedures' \
+  'SECTION: Privacy' \
+  'SECTION: Reports' \
+  'SECTION: Source Inspection'
+do
+  grep -q "$required_ui_section" "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" || {
+    printf '%s\n' "Android platform renderer missing UI section: $required_ui_section" >&2
+    exit 1
+  }
+done
+
+grep -q 'Section("Workflows")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "iOS platform renderer missing workflow section" >&2
+  exit 1
+}
+
+grep -q 'Section("Source Inspection")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "iOS platform renderer missing source inspection section" >&2
+  exit 1
+}
+
 grep -q 'committed source-backed native mobile platform renderer' "$platform_report" || {
   printf '%s\n' "platform renderer report missing commit status" >&2
   sed -n '1,220p' "$platform_report" >&2
