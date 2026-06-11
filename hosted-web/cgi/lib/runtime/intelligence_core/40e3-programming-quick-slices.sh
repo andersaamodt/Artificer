@@ -495,9 +495,9 @@ Outcome: Implemented the source-backed native mobile scaffold and generated Andr
 Verification Evidence: Ran render and validation scripts from the generated project.
 Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
 Claim-to-Evidence Map:
-- scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
-- spec coverage -> anchor: docs/spec-coverage.md and sh scripts/validate.sh (ok) -> verification method: rerun validation after source-contract edits -> invalidation trigger: validation omits a required spec concept or required file.
-- clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Additional Claim Map Entry: scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
+Additional Claim Map Entry: spec coverage -> anchor: docs/spec-coverage.md and sh scripts/validate.sh (ok) -> verification method: rerun validation after source-contract edits -> invalidation trigger: validation omits a required spec concept or required file.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
 Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
