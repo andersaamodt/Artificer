@@ -312,6 +312,30 @@ prompt_requests_autonomous_defaults() {
   return 1
 }
 
+decision_prompt_missing_inputs_should_pause() {
+  prompt_text=$1
+  run_mode_text=$(normalize_run_mode_name "${2:-}")
+  contract_file_path=${3:-}
+
+  if ! decision_prompt_has_missing_required_inputs "$prompt_text"; then
+    return 1
+  fi
+
+  if prompt_requests_autonomous_defaults "$prompt_text"; then
+    return 1
+  fi
+
+  case "$run_mode_text" in
+    programming)
+      if [ -n "$contract_file_path" ] && [ -f "$contract_file_path" ] && grep -q '^# Source Contract' "$contract_file_path"; then
+        return 1
+      fi
+      ;;
+  esac
+
+  return 0
+}
+
 decision_question_looks_required_input() {
   question_lower=$(lowercase_text "$1")
   if printf '%s' "$question_lower" | grep -Eq 'which|what|provide|enter|confirm|select'; then
@@ -445,4 +469,3 @@ should_allow_model_decision_request() {
   fi
   return 0
 }
-

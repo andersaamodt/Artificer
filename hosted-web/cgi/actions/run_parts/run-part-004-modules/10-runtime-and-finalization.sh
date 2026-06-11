@@ -1816,7 +1816,7 @@ EOF
         decision_requested=1
         decision_surface_category="external-action-gate"
       fi
-      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_has_missing_required_inputs "$augmented_user_prompt"; then
+      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$augmented_user_prompt" "$active_run_mode" "$contract_file"; then
         if prompt_requests_autonomous_defaults "$augmented_user_prompt"; then
           append_failure_entry "$failures_file" "decision-request-iteration-$iteration" \
             "Suppressed missing-input decision due autonomous-default directive" \
