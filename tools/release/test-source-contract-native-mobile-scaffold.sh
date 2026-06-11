@@ -4,6 +4,7 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
 quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
 history_patch_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e2-workspace-history-patch.sh"
+task_detection_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f2-task-detection-fastpaths.sh"
 contract_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f3-final-contract-normalizers.sh"
 state_ui_file="$repo_root/hosted-web/cgi/lib/runtime/40g-state-ui.sh"
 governed_work_file="$repo_root/hosted-web/cgi/lib/runtime/40k-governed-work.sh"
@@ -20,6 +21,7 @@ trim() {
 
 . "$quick_file"
 . "$history_patch_file"
+. "$task_detection_file"
 . "$contract_file"
 . "$state_ui_file"
 . "$governed_work_file"
@@ -78,6 +80,16 @@ programming_prompt_is_source_contract_verification 'Re-verify Good Citizen now a
 
 if ! programming_prompt_primary_action_is_implementation 'Implement the next source-backed slice and run validation checks.'; then
   printf '%s\n' "primary implementation action should be detected even when prompt mentions validation checks" >&2
+  exit 1
+fi
+
+prompt_requires_code_implementation 'Implement a product-depth Good Citizen data and validation slice without editing SPEC.md. Make the checked-in source model and fixture substantially more to-spec, update docs/spec-coverage.md and scripts/validate.sh, run render and validation, and commit the result.' || {
+  printf '%s\n' "source model, fixture, validation, and commit prompts should force programming execution" >&2
+  exit 1
+}
+
+if prompt_requires_code_implementation 'Should we implement a product-depth Good Citizen data model someday?'; then
+  printf '%s\n' "discussion-only implementation questions should not force programming execution" >&2
   exit 1
 fi
 

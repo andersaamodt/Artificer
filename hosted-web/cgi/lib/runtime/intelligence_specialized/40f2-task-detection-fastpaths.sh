@@ -11,6 +11,10 @@ prompt_requires_code_implementation() {
   if printf '%s' "$prompt_primary" | grep -Eq 'apply patch|unified diff|modify file|edit file|update file|write file|implement in code|fix bug in|run tests?|compile|build target|function|class|api endpoint|refactor|codebase|source file|unit test|integration test|test suite|bin/status\.sh|bin/restart\.sh|bin/health\.sh|bin/rollback\.sh|bin/audit\.sh|bin/test\.sh|bin/ssh\.sh|config\.env|package-lock\.json|restart cleanly|health check|keep rollback intact|run the restart|run the health|restart the service|restart the demo service|systemctl|journalctl|docker compose|docker service|kubectl|env drift|package upgrade|dependency bump|lockfile|remote host|remote server|ssh'; then
     return 0
   fi
+  if printf '%s' "$prompt_primary" | grep -Eq '(^|[^a-z])(implement|create|add|update|change|modify|repair|fix|refactor|scaffold|generate|render)([^a-z])' \
+    && printf '%s' "$prompt_primary" | grep -Eq 'source model|source of truth|fixture|validation|validate[.]sh|render-mobile|spec[.]md|spec-coverage|checked-in|commit|repository|workspace|app-blueprint|generated artifact|generated output|project files?'; then
+    return 0
+  fi
   return 1
 }
 
@@ -2336,4 +2340,3 @@ Risks: The remote host still needs a clean deploy/health pass before this releas
 Next Improvement: Re-run the remote status, deploy, and health helpers after inspecting the current release config and rollback readiness for any remaining mismatch.
 EOF
 }
-
