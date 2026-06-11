@@ -37,6 +37,8 @@
 - Capability output shown to users must be concise and humane. Logs, audit records, and internal reasoning traces belong behind explicit inspection surfaces.
 - Persistent memory, background agents, image generation, desktop control, command execution, and governed transforms should all be represented as governed capabilities rather than unrelated special cases.
 - Governed capability context should improve the model's general reasoning path without dumping traces or system text into the conversation.
+- Governed programming fallbacks must be subtype-specific. A source-model expansion prompt may trigger an events/procedures/simulation/deadline transform, and a platform-renderer prompt may trigger Android/iOS skeleton generation, but broad native-mobile prompts must not be hijacked by whichever fallback was added most recently.
+- Native-mobile source-contract transforms should preserve a clean progression: missing scaffold -> expanded source model -> platform renderer -> optional toolchain build checks. Each phase needs its own predicate, verification final, stream label, and regression test.
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
