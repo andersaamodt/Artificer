@@ -6,6 +6,7 @@ quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-program
 history_patch_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e2-workspace-history-patch.sh"
 contract_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f3-final-contract-normalizers.sh"
 state_ui_file="$repo_root/hosted-web/cgi/lib/runtime/40g-state-ui.sh"
+governed_work_file="$repo_root/hosted-web/cgi/lib/runtime/40k-governed-work.sh"
 loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
 
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-mobile-scaffold.XXXXXX")
@@ -21,6 +22,7 @@ trim() {
 . "$history_patch_file"
 . "$contract_file"
 . "$state_ui_file"
+. "$governed_work_file"
 
 programming_task_snippet_for_prompt() {
   printf '%s\n' "Build Good Citizen native mobile"
@@ -226,6 +228,29 @@ grep -q 'existing governed native-mobile scaffold detected; routing verification
 
 grep -q 'source_contract_native_mobile_verify_ready=1' "$loop_file" || {
   printf '%s\n' "controller loop should recognize ready native-mobile source-contract verification before quick-slice routing" >&2
+  exit 1
+}
+
+audit_record="$tmpdir/governed-audit"
+mkdir -p "$audit_record/counters" "$audit_record/markers"
+printf '%s\n' 'programming' > "$audit_record/run-mode.txt"
+printf '%s\n' 'Verify that the app satisfies SPEC.md with command-backed verification.' > "$audit_record/request.txt"
+governed_work_mark_phase "$audit_record" "verify"
+printf '%s\n' '3' > "$audit_record/counters/commands-ok"
+[ -z "$(governed_work_done_gate_reason "$audit_record" "VERIFY" "DONE")" ] || {
+  printf '%s\n' "governed work should allow command-backed verification audits of existing work" >&2
+  governed_work_done_gate_reason "$audit_record" "VERIFY" "DONE" >&2
+  exit 1
+}
+
+regular_record="$tmpdir/governed-regular"
+mkdir -p "$regular_record/counters" "$regular_record/markers"
+printf '%s\n' 'programming' > "$regular_record/run-mode.txt"
+printf '%s\n' 'Create hello.sh that prints Hello, world.' > "$regular_record/request.txt"
+governed_work_mark_phase "$regular_record" "verify"
+printf '%s\n' '1' > "$regular_record/counters/commands-ok"
+[ "$(governed_work_done_gate_reason "$regular_record" "VERIFY" "DONE")" = "design phase has not been recorded" ] || {
+  printf '%s\n' "ordinary programming runs should still require staged design/implement/verify markers" >&2
   exit 1
 }
 

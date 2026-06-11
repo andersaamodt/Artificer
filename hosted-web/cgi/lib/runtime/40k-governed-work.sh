@@ -214,6 +214,13 @@ governed_work_phase_seen() {
   [ -f "$(governed_work_marker_file "$record_dir" "phase-$phase_name")" ]
 }
 
+governed_work_request_is_verification_audit() {
+  record_dir=$1
+  request_text=$(cat "$record_dir/request.txt" 2>/dev/null || true)
+  request_text=$(printf '%s' "$request_text" | tr '[:upper:]' '[:lower:]')
+  printf '%s' "$request_text" | grep -Eq '(^|[^a-z])(re-verify|verify|confirm|check|validate|audit)([^a-z]|$)|satisf(y|ies)|clean committed worktree|command-backed verification'
+}
+
 governed_work_record_count() {
   record_root=$(governed_work_record_root)
   if [ ! -d "$record_root" ]; then
@@ -423,7 +430,14 @@ governed_work_done_gate_reason() {
     verify_seen=1
   fi
 
-  if [ "$staged_required" -eq 1 ]; then
+  verification_audit=0
+  if [ "$run_mode_value" = "programming" ] && \
+     [ "$verify_seen" -eq 1 ] && \
+     governed_work_request_is_verification_audit "$record_dir"; then
+    verification_audit=1
+  fi
+
+  if [ "$staged_required" -eq 1 ] && [ "$verification_audit" -ne 1 ]; then
     if [ "$design_seen" -ne 1 ]; then
       printf '%s' "design phase has not been recorded"
       return 0
