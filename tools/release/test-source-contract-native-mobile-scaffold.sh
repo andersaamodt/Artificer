@@ -76,6 +76,16 @@ programming_prompt_is_source_contract_verification 'Re-verify Good Citizen now a
   exit 1
 }
 
+if ! programming_prompt_primary_action_is_implementation 'Implement the next source-backed slice and run validation checks.'; then
+  printf '%s\n' "primary implementation action should be detected even when prompt mentions validation checks" >&2
+  exit 1
+fi
+
+if programming_prompt_primary_action_is_implementation 'Verify that the scaffold satisfies SPEC.md; if anything is missing, fix it.'; then
+  printf '%s\n' "verify-first prompts should remain verification audits even when they include fallback fix language" >&2
+  exit 1
+fi
+
 programming_source_contract_native_mobile_scaffold_ready "$workspace" || {
   printf '%s\n' "existing generated native-mobile scaffold should be detected as ready for verification" >&2
   exit 1
@@ -256,6 +266,17 @@ governed_work_mark_phase "$regular_record" "verify"
 printf '%s\n' '1' > "$regular_record/counters/commands-ok"
 [ "$(governed_work_done_gate_reason "$regular_record" "VERIFY" "DONE")" = "design phase has not been recorded" ] || {
   printf '%s\n' "ordinary programming runs should still require staged design/implement/verify markers" >&2
+  exit 1
+}
+
+implementation_audit_record="$tmpdir/governed-implementation-audit"
+mkdir -p "$implementation_audit_record/counters" "$implementation_audit_record/markers"
+printf '%s\n' 'programming' > "$implementation_audit_record/run-mode.txt"
+printf '%s\n' 'Implement the next source-backed slice and run validation checks.' > "$implementation_audit_record/request.txt"
+governed_work_mark_phase "$implementation_audit_record" "verify"
+printf '%s\n' '3' > "$implementation_audit_record/counters/commands-ok"
+[ "$(governed_work_done_gate_reason "$implementation_audit_record" "VERIFY" "DONE")" = "design phase has not been recorded" ] || {
+  printf '%s\n' "implementation-first prompts must not be accepted as verification-only audits" >&2
   exit 1
 }
 

@@ -525,6 +525,15 @@ programming_prompt_is_source_contract_verification() {
   return 1
 }
 
+programming_prompt_primary_action_is_implementation() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//')
+  if printf '%s' "$prompt_lower" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|repair|fix)[^a-z]'; then
+    return 0
+  fi
+  return 1
+}
+
 programming_source_contract_native_mobile_scaffold_ready() {
   workspace_path=$1
   [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ] || return 1

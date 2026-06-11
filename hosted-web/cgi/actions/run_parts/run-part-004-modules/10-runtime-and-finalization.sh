@@ -877,10 +877,11 @@ EOF
             source_contract_native_mobile_verify_ready=0
             if [ "$active_run_mode" = "programming" ] && \
                [ -s "$contract_file" ] && \
-               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
-               programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
-               programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+         ! programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
               source_contract_native_mobile_verify_ready=1
               if [ "$state_mode" != "VERIFY" ]; then
                 state_mode="VERIFY"

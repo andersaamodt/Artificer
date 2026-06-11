@@ -218,6 +218,10 @@ governed_work_request_is_verification_audit() {
   record_dir=$1
   request_text=$(cat "$record_dir/request.txt" 2>/dev/null || true)
   request_text=$(printf '%s' "$request_text" | tr '[:upper:]' '[:lower:]')
+  request_primary=$(printf '%s' "$request_text" | sed 's/^[[:space:]]*//')
+  if printf '%s' "$request_primary" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|repair|fix)[^a-z]'; then
+    return 1
+  fi
   printf '%s' "$request_text" | grep -Eq '(^|[^a-z])(re-verify|verify|confirm|check|validate|audit)([^a-z]|$)|satisf(y|ies)|clean committed worktree|command-backed verification'
 }
 
