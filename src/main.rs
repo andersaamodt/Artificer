@@ -32,6 +32,22 @@ impl Error for CoreError {}
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+#[derive(Clone, Debug)]
+struct Capability {
+    id: &'static str,
+    name: &'static str,
+    status: String,
+    scope: &'static str,
+    governed: bool,
+    kind: &'static str,
+    implementation: &'static str,
+    promotion_candidate: bool,
+    promotion_priority: u8,
+    promotion_target: &'static str,
+    health: String,
+    description: &'static str,
+}
+
 fn main() {
     if let Err(error) = run(env::args().collect()) {
         println!(
@@ -80,25 +96,258 @@ fn status() -> Result<()> {
 }
 
 fn capabilities() -> Result<()> {
-    println!(
-        "{{\"success\":true,\"capabilities\":[\
-{{\"id\":\"persistent_memory\",\"name\":\"Persistent memory\",\"status\":\"available\",\"scope\":\"user,workspace,conversation,agent\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Durable local memory records with proposal, commit, search, list, and forget operations.\"}},\
-{{\"id\":\"background_agents\",\"name\":\"Background agents\",\"status\":\"available\",\"scope\":\"resident-workers\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Resident worker state and tick processing for durable follow-up work.\"}},\
-{{\"id\":\"image_generation\",\"name\":\"Image generation\",\"status\":\"configured-or-adapter-required\",\"scope\":\"artifact-store\",\"governed\":true,\"kind\":\"core-adapter\",\"implementation\":\"compiled-core-adapter\",\"promotion_candidate\":false,\"description\":\"Explicit local/provider image generation adapter with artifact storage.\"}},\
-{{\"id\":\"macos_control\",\"name\":\"Desktop control\",\"status\":\"structured-control-ready\",\"scope\":\"native-desktop-control\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Audited structured desktop actions instead of freeform shell or script control.\"}},\
-{{\"id\":\"desktop_state\",\"name\":\"Desktop state\",\"status\":\"available\",\"scope\":\"fast-snapshot\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Fast local desktop/runtime snapshot for native UI and reasoning context.\"}},\
-{{\"id\":\"governed_work_kernel\",\"name\":\"Governed Work Kernel\",\"status\":\"external-kernel-required\",\"scope\":\"reasoning-transform-records\",\"governed\":true,\"kind\":\"external-kernel\",\"implementation\":\"external-executable\",\"promotion_candidate\":false,\"description\":\"External governed transform kernel used as a first-class local reasoning module without vendoring its implementation.\"}},\
-{{\"id\":\"governed_transforms\",\"name\":\"Governed transforms\",\"status\":\"available\",\"scope\":\"general-reasoning\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime-plus-external-kernel\",\"promotion_candidate\":true,\"description\":\"Typed reasoning transforms, durable records, acceptance gates, and humane finalization for ordinary reasoning.\"}},\
-{{\"id\":\"programming_workflow\",\"name\":\"Programming workflow\",\"status\":\"available\",\"scope\":\"plan-implement-verify\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Programming task routing, structured plans, command mediation, patch application, verification, and final summaries.\"}},\
-{{\"id\":\"semantic_code_context\",\"name\":\"Semantic code context\",\"status\":\"available-when-probe-present\",\"scope\":\"workspace-code-understanding\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime-adapter\",\"promotion_candidate\":true,\"description\":\"Codebase context, diagnostics, symbols, and focused evidence for programming runs.\"}},\
-{{\"id\":\"self_improvement\",\"name\":\"Self improvement\",\"status\":\"available\",\"scope\":\"mode-runtime,benchmarks,plugins\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Capability benchmarks, improvement proposals, controller variants, failure taxonomy, and plugin lifecycle.\"}},\
-{{\"id\":\"capability_benchmark\",\"name\":\"Capability benchmark evidence\",\"status\":\"available\",\"scope\":\"runtime-guidance\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Measured capability scorecards and external comparisons that guide effort, routing, and improvement priorities.\"}},\
-{{\"id\":\"model_routing\",\"name\":\"Model routing\",\"status\":\"available\",\"scope\":\"local-model-selection\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Evidence-aware local model and effort routing without hidden remote model selection.\"}},\
-{{\"id\":\"conversation_quality\",\"name\":\"Conversation quality\",\"status\":\"available\",\"scope\":\"humane-output\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Trace hiding, creative transform repair, concise finalization, and user-facing output polish.\"}},\
-{{\"id\":\"dictation\",\"name\":\"Dictation\",\"status\":\"available-when-voice-recognition-installed\",\"scope\":\"native-input\",\"governed\":false,\"kind\":\"native-adapter\",\"implementation\":\"native-host-plus-shared-local-backend\",\"promotion_candidate\":false,\"description\":\"Local dictation input retained separately from removed spoken command automation.\"}}\
-]}}"
-    );
+    let capabilities = capability_registry();
+    let capabilities_json = capabilities
+        .iter()
+        .map(capability_json)
+        .collect::<Vec<_>>()
+        .join(",");
+    println!("{{\"success\":true,\"capabilities\":[{capabilities_json}]}}");
     Ok(())
+}
+
+fn capability_registry() -> Vec<Capability> {
+    let hosted_runtime_ready = repo_file_exists("hosted-web/cgi/artificer-api");
+    let control_plane_ready = repo_file_exists("hosted-web/cgi/lib/runtime/40j-control-plane.sh");
+    let code_context_ready =
+        repo_file_exists("hosted-web/cgi/actions/control_plane_code_context.sh")
+            && repo_file_exists("hosted-web/cgi/lib/runtime/intelligence_core/40e6-lsp-context.sh");
+    let self_improve_ready = repo_file_exists("hosted-web/cgi/lib/10-self-improve.sh");
+    let governed_kernel_ready = governed_kernel_available();
+    let dictation_ready = voice_recognition_root().is_dir();
+
+    vec![
+        Capability {
+            id: "persistent_memory",
+            name: "Persistent memory",
+            status: "available".to_string(),
+            scope: "user,workspace,conversation,agent",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: "ready".to_string(),
+            description: "Durable local memory records with proposal, commit, search, list, and forget operations.",
+        },
+        Capability {
+            id: "background_agents",
+            name: "Background agents",
+            status: "available".to_string(),
+            scope: "resident-workers",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: "ready".to_string(),
+            description: "Resident worker state and tick processing for durable follow-up work.",
+        },
+        Capability {
+            id: "image_generation",
+            name: "Image generation",
+            status: image_generation_status(),
+            scope: "artifact-store",
+            governed: true,
+            kind: "core-adapter",
+            implementation: "compiled-core-adapter",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: image_generation_health(),
+            description: "Explicit local/provider image generation adapter with artifact storage.",
+        },
+        Capability {
+            id: "macos_control",
+            name: "Desktop control",
+            status: "structured-control-ready".to_string(),
+            scope: "native-desktop-control",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: "ready".to_string(),
+            description: "Audited structured desktop actions instead of freeform shell or script control.",
+        },
+        Capability {
+            id: "desktop_state",
+            name: "Desktop state",
+            status: "available".to_string(),
+            scope: "fast-snapshot",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: "ready".to_string(),
+            description: "Fast local desktop/runtime snapshot for native UI and reasoning context.",
+        },
+        Capability {
+            id: "governed_work_kernel",
+            name: "Governed Work Kernel",
+            status: if governed_kernel_ready {
+                "available".to_string()
+            } else {
+                "external-kernel-required".to_string()
+            },
+            scope: "reasoning-transform-records",
+            governed: true,
+            kind: "external-kernel",
+            implementation: "external-executable",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: if governed_kernel_ready { "ready" } else { "missing" }.to_string(),
+            description: "External governed transform kernel used as a first-class local reasoning module without vendoring its implementation.",
+        },
+        Capability {
+            id: "governed_transforms",
+            name: "Governed transforms",
+            status: if hosted_runtime_ready && governed_kernel_ready {
+                "available".to_string()
+            } else {
+                "degraded".to_string()
+            },
+            scope: "general-reasoning",
+            governed: true,
+            kind: "semantic",
+            implementation: "hosted-runtime-plus-external-kernel",
+            promotion_candidate: true,
+            promotion_priority: 4,
+            promotion_target: "compile transform record projection and acceptance-gate status after semantic code context, programming workflow, and benchmark summaries",
+            health: readiness_health(hosted_runtime_ready && governed_kernel_ready),
+            description: "Typed reasoning transforms, durable records, acceptance gates, and humane finalization for ordinary reasoning.",
+        },
+        Capability {
+            id: "programming_workflow",
+            name: "Programming workflow",
+            status: readiness_status(hosted_runtime_ready),
+            scope: "plan-implement-verify",
+            governed: true,
+            kind: "semantic",
+            implementation: "hosted-runtime",
+            promotion_candidate: true,
+            promotion_priority: 2,
+            promotion_target: "compile workflow state normalization, phase transitions, and finalization records",
+            health: readiness_health(hosted_runtime_ready),
+            description: "Programming task routing, structured plans, command mediation, patch application, verification, and final summaries.",
+        },
+        Capability {
+            id: "semantic_code_context",
+            name: "Semantic code context",
+            status: if code_context_ready {
+                "available".to_string()
+            } else {
+                "adapter-missing".to_string()
+            },
+            scope: "workspace-code-understanding",
+            governed: true,
+            kind: "semantic",
+            implementation: "hosted-runtime-adapter",
+            promotion_candidate: true,
+            promotion_priority: 1,
+            promotion_target: "compile code-context request/response schema, cache index metadata, and diagnostic projection first",
+            health: readiness_health(code_context_ready),
+            description: "Codebase context, diagnostics, symbols, and focused evidence for programming runs.",
+        },
+        Capability {
+            id: "self_improvement",
+            name: "Self improvement",
+            status: readiness_status(self_improve_ready),
+            scope: "mode-runtime,benchmarks,plugins",
+            governed: true,
+            kind: "runtime",
+            implementation: "hosted-runtime",
+            promotion_candidate: true,
+            promotion_priority: 5,
+            promotion_target: "compile selected state projections after benchmark summaries are stable",
+            health: readiness_health(self_improve_ready),
+            description: "Capability benchmarks, improvement proposals, controller variants, failure taxonomy, and plugin lifecycle.",
+        },
+        Capability {
+            id: "capability_benchmark",
+            name: "Capability benchmark evidence",
+            status: readiness_status(self_improve_ready),
+            scope: "runtime-guidance",
+            governed: true,
+            kind: "runtime",
+            implementation: "hosted-runtime",
+            promotion_candidate: true,
+            promotion_priority: 3,
+            promotion_target: "compile benchmark summary/cache parsing and guidance profile generation",
+            health: readiness_health(self_improve_ready),
+            description: "Measured capability scorecards and external comparisons that guide effort, routing, and improvement priorities.",
+        },
+        Capability {
+            id: "model_routing",
+            name: "Model routing",
+            status: readiness_status(hosted_runtime_ready),
+            scope: "local-model-selection",
+            governed: true,
+            kind: "runtime",
+            implementation: "hosted-runtime",
+            promotion_candidate: true,
+            promotion_priority: 6,
+            promotion_target: "compile local inventory normalization only after routing policy settles",
+            health: readiness_health(hosted_runtime_ready),
+            description: "Evidence-aware local model and effort routing without hidden remote model selection.",
+        },
+        Capability {
+            id: "conversation_quality",
+            name: "Conversation quality",
+            status: readiness_status(control_plane_ready),
+            scope: "humane-output",
+            governed: true,
+            kind: "semantic",
+            implementation: "hosted-runtime",
+            promotion_candidate: true,
+            promotion_priority: 7,
+            promotion_target: "keep mostly semantic; compile only trace classification and output-shape validators if they keep growing",
+            health: readiness_health(control_plane_ready),
+            description: "Trace hiding, creative transform repair, concise finalization, and user-facing output polish.",
+        },
+        Capability {
+            id: "dictation",
+            name: "Dictation",
+            status: if dictation_ready {
+                "available".to_string()
+            } else {
+                "voice-recognition-install-required".to_string()
+            },
+            scope: "native-input",
+            governed: false,
+            kind: "native-adapter",
+            implementation: "native-host-plus-shared-local-backend",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: if dictation_ready { "ready" } else { "missing-local-backend" }.to_string(),
+            description: "Local dictation input retained separately from removed spoken command automation.",
+        },
+    ]
+}
+
+fn capability_json(capability: &Capability) -> String {
+    format!(
+        "{{\"id\":{},\"name\":{},\"status\":{},\"scope\":{},\"governed\":{},\"kind\":{},\"implementation\":{},\"promotion_candidate\":{},\"promotion_priority\":{},\"promotion_target\":{},\"health\":{},\"description\":{}}}",
+        json_string(capability.id),
+        json_string(capability.name),
+        json_string(&capability.status),
+        json_string(capability.scope),
+        json_bool(capability.governed),
+        json_string(capability.kind),
+        json_string(capability.implementation),
+        json_bool(capability.promotion_candidate),
+        capability.promotion_priority,
+        json_string(capability.promotion_target),
+        json_string(&capability.health),
+        json_string(capability.description)
+    )
 }
 
 fn desktop_snapshot() -> Result<()> {
@@ -1305,6 +1554,118 @@ fn json_bool_field(line: &str, key: &str) -> bool {
         return false;
     };
     line[start..].trim_start().starts_with("true")
+}
+
+fn json_bool(value: bool) -> &'static str {
+    if value {
+        "true"
+    } else {
+        "false"
+    }
+}
+
+fn readiness_status(ready: bool) -> String {
+    if ready {
+        "available"
+    } else {
+        "runtime-missing"
+    }
+    .to_string()
+}
+
+fn readiness_health(ready: bool) -> String {
+    if ready { "ready" } else { "missing" }.to_string()
+}
+
+fn repo_file_exists(relative_path: &str) -> bool {
+    repo_root_candidates()
+        .into_iter()
+        .any(|root| root.join(relative_path).is_file())
+}
+
+fn repo_root_candidates() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(root) = env::var("ARTIFICER_CORE_ROOT") {
+        if !root.trim().is_empty() {
+            roots.push(PathBuf::from(root));
+        }
+    }
+    if let Ok(root) = env::var("ARTIFICER_REPO_ROOT") {
+        if !root.trim().is_empty() {
+            roots.push(PathBuf::from(root));
+        }
+    }
+    if let Ok(cwd) = env::current_dir() {
+        roots.push(cwd);
+    }
+    if let Ok(exe) = env::current_exe() {
+        let mut current = exe.as_path();
+        while let Some(parent) = current.parent() {
+            roots.push(parent.to_path_buf());
+            current = parent;
+        }
+    }
+    roots
+}
+
+fn command_exists(command_name: &str) -> bool {
+    if command_name.contains(std::path::MAIN_SEPARATOR) {
+        return Path::new(command_name).is_file();
+    }
+    let Some(paths) = env::var_os("PATH") else {
+        return false;
+    };
+    env::split_paths(&paths).any(|path| path.join(command_name).is_file())
+}
+
+fn governed_kernel_available() -> bool {
+    if command_exists("governed-work-kernel") {
+        return true;
+    }
+    let home = home_dir();
+    home.join(".cargo/bin/governed-work-kernel").is_file()
+        || home.join(".local/bin/governed-work-kernel").is_file()
+}
+
+fn image_generation_status() -> String {
+    if env::var("ARTIFICER_IMAGE_GENERATION_FAKE").ok().as_deref() == Some("1") {
+        return "available-fake-provider".to_string();
+    }
+    if configured_image_command().is_some() {
+        "available".to_string()
+    } else {
+        "configured-or-adapter-required".to_string()
+    }
+}
+
+fn image_generation_health() -> String {
+    if env::var("ARTIFICER_IMAGE_GENERATION_FAKE").ok().as_deref() == Some("1") {
+        return "ready".to_string();
+    }
+    if configured_image_command().is_some() {
+        "ready".to_string()
+    } else {
+        "provider-required".to_string()
+    }
+}
+
+fn voice_recognition_root() -> PathBuf {
+    if let Ok(root) = env::var("VOICE_RECOGNITION_ROOT_DIR") {
+        if !root.trim().is_empty() {
+            return PathBuf::from(root);
+        }
+    }
+    if let Ok(root) = env::var("WIZARDRY_VOICE_RECOGNITION_DIR") {
+        if !root.trim().is_empty() {
+            return PathBuf::from(root);
+        }
+    }
+    let state_home = env::var("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(|| Some(home_dir().join(".local/state")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    state_home.join("wizardry/voice-recognition")
 }
 
 fn json_string(value: &str) -> String {

@@ -4715,8 +4715,8 @@ private struct SettingsView: View {
         model.preferencesTab = "general"
       }
     }
-    .task {
-      await model.loadPreferences()
+    .task(id: model.preferencesTab) {
+      await model.loadPreferencesForSelectedTab()
     }
   }
 
@@ -5183,9 +5183,6 @@ private struct ApprovalRulesPreferencesTab: View {
         }
       }
     }
-    .task {
-      await model.loadCommandRulesForCurrentSelection()
-    }
   }
 }
 
@@ -5516,8 +5513,32 @@ private struct RuntimePreferencesTab: View {
             .foregroundStyle(.secondary)
         }
         if !model.coreCapabilityRows.isEmpty {
-          VStack(alignment: .leading, spacing: 6) {
-            ForEach(model.coreCapabilityRows) { capability in
+          HStack(spacing: 6) {
+            Text("View")
+              .font(.subheadline)
+            ForEach(model.coreCapabilityFilterOptions, id: \.id) { option in
+              Button {
+                model.coreCapabilityFilter = option.id
+              } label: {
+                Text(option.title)
+                  .font(.subheadline)
+                  .padding(.horizontal, 10)
+                  .padding(.vertical, 5)
+                  .background(model.coreCapabilityFilter == option.id ? Color.accentColor : Color(nsColor: .controlBackgroundColor))
+                  .foregroundStyle(model.coreCapabilityFilter == option.id ? .white : .primary)
+                  .clipShape(RoundedRectangle(cornerRadius: 6))
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Capability view \(option.title)")
+            }
+          }
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(model.coreCapabilityGroups) { group in
+              VStack(alignment: .leading, spacing: 6) {
+                Text(group.title)
+                  .font(.caption.weight(.semibold))
+                  .foregroundStyle(.secondary)
+                ForEach(group.capabilities) { capability in
               VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                   Label(capability.name, systemImage: capability.governed ? "checkmark.seal" : "circle")
@@ -5525,7 +5546,7 @@ private struct RuntimePreferencesTab: View {
                   Text(capability.status)
                     .foregroundStyle(.secondary)
                   if capability.promotionCandidate {
-                    Text("candidate")
+                    Text("candidate \(capability.promotionPriority)")
                       .foregroundStyle(.tertiary)
                   }
                 }
@@ -5539,6 +5560,9 @@ private struct RuntimePreferencesTab: View {
                   if !capability.scope.isEmpty {
                     Text(capability.scope)
                   }
+                  if !capability.health.isEmpty {
+                    Text(capability.health)
+                  }
                 }
                 .foregroundStyle(.tertiary)
                 if !capability.description.isEmpty {
@@ -5546,8 +5570,15 @@ private struct RuntimePreferencesTab: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                if !capability.promotionTarget.isEmpty {
+                  Text(capability.promotionTarget)
+                    .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
               }
               .font(.caption)
+                }
+              }
             }
           }
         }
@@ -5737,12 +5768,6 @@ private struct RuntimePreferencesTab: View {
             .foregroundStyle(.secondary)
         }
       }
-    }
-    .task {
-      await model.refreshDoctor()
-      await model.loadCoreCapabilities()
-      await model.loadCoreFeatureState()
-      await model.loadModeRuntime()
     }
   }
 }
@@ -6080,9 +6105,6 @@ private struct RemotePreferencesTab: View {
         .disabled(!model.remoteAllowExecute)
       }
     }
-    .task {
-      await model.loadRemoteStatus()
-    }
   }
 }
 
@@ -6219,6 +6241,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var compiledCoreBin = ""
   @Published var compiledCoreReady = false
   @Published var coreCapabilityRows: [CoreCapability] = []
+  @Published var coreCapabilityFilter = "all"
   @Published var coreCapabilityMessage = ""
   @Published var coreMemoryState: CoreMemoryState?
   @Published var coreMemories: [CoreMemoryRecord] = []
@@ -6395,6 +6418,15 @@ private final class ArtificerModel: ObservableObject {
   let commandExecModes = ["ask-some", "all", "none"]
   let permissionModes = ["workspace-write", "read-only"]
   let dictationShortcutOptions = ["none", "space", "right-option", "left-option", "right-command", "left-command", "mouse-back", "mouse-forward", "mouse-wheel-click"]
+  let coreCapabilityFilterOptions: [CoreCapabilityFilterOption] = [
+    CoreCapabilityFilterOption(id: "all", title: "All"),
+    CoreCapabilityFilterOption(id: "compiled", title: "Compiled"),
+    CoreCapabilityFilterOption(id: "hosted", title: "Hosted"),
+    CoreCapabilityFilterOption(id: "semantic", title: "Semantic"),
+    CoreCapabilityFilterOption(id: "external", title: "External"),
+    CoreCapabilityFilterOption(id: "native", title: "Native"),
+    CoreCapabilityFilterOption(id: "candidates", title: "Candidates")
+  ]
 
   var effortPreset: String {
     if effortPresets.contains(reasoningEffort) {
@@ -7798,6 +7830,57 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  var filteredCoreCapabilities: [CoreCapability] {
+    coreCapabilityRows.filter { capability in
+      switch coreCapabilityFilter {
+      case "compiled":
+        return capability.implementation.contains("compiled")
+      case "hosted":
+        return capability.implementation.contains("hosted")
+      case "semantic":
+        return capability.kind == "semantic"
+      case "external":
+        return capability.kind.contains("external") || capability.implementation.contains("external")
+      case "native":
+        return capability.kind.contains("native") || capability.implementation.contains("native")
+      case "candidates":
+        return capability.promotionCandidate
+      default:
+        return true
+      }
+    }
+  }
+
+  var coreCapabilityGroups: [CoreCapabilityGroup] {
+    let visible = filteredCoreCapabilities
+    let order = ["core", "core-adapter", "semantic", "runtime", "external-kernel", "native-adapter"]
+    var groups: [CoreCapabilityGroup] = []
+    for kind in order {
+      let rows = visible.filter { $0.kind == kind }
+      if !rows.isEmpty {
+        groups.append(CoreCapabilityGroup(id: kind, title: coreCapabilityGroupTitle(kind), capabilities: rows))
+      }
+    }
+    let known = Set(order)
+    let remaining = visible.filter { !known.contains($0.kind) }
+    if !remaining.isEmpty {
+      groups.append(CoreCapabilityGroup(id: "other", title: "Other", capabilities: remaining))
+    }
+    return groups
+  }
+
+  private func coreCapabilityGroupTitle(_ kind: String) -> String {
+    switch kind {
+    case "core": return "Compiled Core"
+    case "core-adapter": return "Compiled Adapters"
+    case "semantic": return "Semantic Faculties"
+    case "runtime": return "Hosted Runtime"
+    case "external-kernel": return "External Kernels"
+    case "native-adapter": return "Native Adapters"
+    default: return kind.replacingOccurrences(of: "-", with: " ").capitalized
+    }
+  }
+
   var canSendPrompt: Bool {
     composerHasTarget && !isSubmittingPrompt && !isDictating && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty)
   }
@@ -7920,19 +8003,37 @@ private final class ArtificerModel: ObservableObject {
   func loadPreferences() async {
     await loadHealth()
     await refreshDoctor()
-    await loadCoreCapabilities()
-    await loadCoreFeatureState()
-    await loadModelData()
-    await loadLlmRuntimeSettings()
-    await loadDaemonStatus()
     await loadDesktopPrefs()
-    await loadRemoteStatus()
-    await loadDictationStatus()
-    await loadDictationPreferences()
-    await loadSelfImproveSettings()
-    await loadModeRuntime()
-    await loadGitRuntimeSettings()
-    await loadGitStatusAndBranches()
+    await loadPreferencesForSelectedTab()
+  }
+
+  func loadPreferencesForSelectedTab() async {
+    await loadHealth()
+    await refreshDoctor()
+    await loadDesktopPrefs()
+    switch preferencesTab {
+    case "automations":
+      await loadDaemonStatus()
+      await loadAutomations()
+    case "approvals":
+      await loadCommandRulesForCurrentSelection()
+    case "self-improve":
+      await loadSelfImproveSettings()
+      await loadModeRuntime()
+    case "runtime":
+      await loadCoreCapabilities()
+      await loadCoreFeatureState()
+    case "remote":
+      await loadRemoteStatus()
+    case "git":
+      await loadGitRuntimeSettings()
+      await loadGitStatusAndBranches()
+    default:
+      await loadModelData()
+      await loadLlmRuntimeSettings()
+      await loadDictationStatus()
+      await loadDictationPreferences()
+    }
   }
 
   func refreshDoctor() async {
@@ -10133,6 +10234,17 @@ private struct CoreCapabilitiesResponse: Decodable {
   let capabilities: [CoreCapability]
 }
 
+private struct CoreCapabilityFilterOption: Identifiable, Hashable {
+  let id: String
+  let title: String
+}
+
+private struct CoreCapabilityGroup: Identifiable, Hashable {
+  let id: String
+  let title: String
+  let capabilities: [CoreCapability]
+}
+
 private struct CoreCapability: Identifiable, Decodable, Hashable {
   let id: String
   let name: String
@@ -10142,11 +10254,16 @@ private struct CoreCapability: Identifiable, Decodable, Hashable {
   let kind: String
   let implementation: String
   let promotionCandidate: Bool
+  let promotionPriority: Int
+  let promotionTarget: String
+  let health: String
   let description: String
 
   enum CodingKeys: String, CodingKey {
-    case id, name, status, scope, governed, kind, implementation, description
+    case id, name, status, scope, governed, kind, implementation, health, description
     case promotionCandidate = "promotion_candidate"
+    case promotionPriority = "promotion_priority"
+    case promotionTarget = "promotion_target"
   }
 
   init(from decoder: Decoder) throws {
@@ -10159,6 +10276,9 @@ private struct CoreCapability: Identifiable, Decodable, Hashable {
     kind = (try? container.decode(String.self, forKey: .kind)) ?? ""
     implementation = (try? container.decode(String.self, forKey: .implementation)) ?? ""
     promotionCandidate = container.decodeFlexibleBool(forKey: .promotionCandidate)
+    promotionPriority = (try? container.decode(Int.self, forKey: .promotionPriority)) ?? 0
+    promotionTarget = (try? container.decode(String.self, forKey: .promotionTarget)) ?? ""
+    health = (try? container.decode(String.self, forKey: .health)) ?? ""
     description = (try? container.decode(String.self, forKey: .description)) ?? ""
   }
 }

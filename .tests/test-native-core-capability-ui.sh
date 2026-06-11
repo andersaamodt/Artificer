@@ -30,8 +30,36 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native runtime preferences should decode capability promotion candidates: $file" >&2
     exit 1
   }
+  grep -q 'promotionPriority' "$file" || {
+    printf '%s\n' "Native runtime preferences should decode capability promotion priority: $file" >&2
+    exit 1
+  }
+  grep -q 'promotionTarget' "$file" || {
+    printf '%s\n' "Native runtime preferences should decode capability promotion target: $file" >&2
+    exit 1
+  }
   grep -q 'implementation' "$file" || {
     printf '%s\n' "Native runtime preferences should show capability implementation type: $file" >&2
+    exit 1
+  }
+  grep -q 'coreCapabilityFilterOptions' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose capability registry filters: $file" >&2
+    exit 1
+  }
+  grep -q 'accessibilityLabel("Capability view' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose named capability filter buttons: $file" >&2
+    exit 1
+  }
+  grep -q 'Semantic Faculties' "$file" || {
+    printf '%s\n' "Native runtime preferences should group semantic capabilities separately: $file" >&2
+    exit 1
+  }
+  grep -q 'Hosted Runtime' "$file" || {
+    printf '%s\n' "Native runtime preferences should group hosted runtime capabilities separately: $file" >&2
+    exit 1
+  }
+  grep -q 'health' "$file" || {
+    printf '%s\n' "Native runtime preferences should surface per-capability health: $file" >&2
     exit 1
   }
   grep -q 'runBackend("image-generate"' "$file" || {
