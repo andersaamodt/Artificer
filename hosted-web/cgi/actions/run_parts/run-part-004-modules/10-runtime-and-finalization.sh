@@ -1026,6 +1026,19 @@ EOF
 
       controller_retry_used=0
       controller_format_retry_used=0
+      if [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+        state_mode="VERIFY"
+        state_set "$state_file" "mode" "VERIFY"
+        state_set "$state_file" "blocking" "none"
+        use_seeded_programming_narrow_slice_controller=0
+        stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
+      fi
       if [ "$use_seeded_programming_controller" -eq 1 ]; then
         stream_emit_line "$stream_output_file" "Step $iteration: starting immediate workspace discovery."
         iteration_output=$(seed_programming_quick_controller_output "$augmented_user_prompt" "$plan_text")
@@ -1068,20 +1081,6 @@ EOF
         stream_emit_line "$stream_output_file" "Step $iteration: deriving a source-backed implementation contract."
         iteration_output=$(seed_programming_spec_contract_design_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
-      fi
-      if [ "$use_seeded_programming_controller" -ne 1 ] && \
-         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
-         [ "$state_mode" = "IMPLEMENT" ] && \
-         [ -s "$contract_file" ] && \
-         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
-         programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
-         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
-        state_mode="VERIFY"
-        state_set "$state_file" "mode" "VERIFY"
-        state_set "$state_file" "blocking" "none"
-        stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
