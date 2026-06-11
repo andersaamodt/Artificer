@@ -81,6 +81,16 @@ if ! programming_prompt_primary_action_is_implementation 'Implement the next sou
   exit 1
 fi
 
+programming_prompt_requests_native_mobile_source_expansion 'Deepen the native mobile source of truth with events, procedures, simulations, mitigations, deadlines, source inspection, and purge controls.' || {
+  printf '%s\n' "source-model expansion prompt should be detected" >&2
+  exit 1
+}
+
+if programming_prompt_requests_native_mobile_source_expansion 'Upgrade the native mobile renderer so generated Android and iOS projects are buildable platform skeletons.'; then
+  printf '%s\n' "buildable platform prompts should not be hijacked by source-model expansion fallback" >&2
+  exit 1
+fi
+
 if programming_prompt_primary_action_is_implementation 'Verify that the scaffold satisfies SPEC.md; if anything is missing, fix it.'; then
   printf '%s\n' "verify-first prompts should remain verification audits even when they include fallback fix language" >&2
   exit 1

@@ -585,6 +585,16 @@ programming_prompt_requests_native_mobile_contract() {
   return 1
 }
 
+programming_prompt_requests_native_mobile_source_expansion() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  if printf '%s' "$prompt_lower" | grep -Eq 'event|procedure|escalation|simulation|scenario|mitigation|deadline|recurring|source inspection|purge|privacy purge|source model|source of truth'; then
+    return 0
+  fi
+  return 1
+}
+
 programming_prompt_is_source_contract_verification() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')

@@ -1107,7 +1107,7 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         programming_prompt_requests_native_mobile_source_expansion "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
         stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile source expansion."
@@ -2951,7 +2951,7 @@ EOF
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
                    { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
-                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+                   programming_prompt_requests_native_mobile_source_expansion "$augmented_user_prompt" && \
                    programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
                    programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
                   expansion_changed_paths_file=$(mktemp)
