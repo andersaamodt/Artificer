@@ -49,7 +49,15 @@ governed_kernel_call() {
     return 1
   }
 
-  ( "$governed_kernel_call_bin" "$@" > "$governed_kernel_call_out" 2>"$governed_kernel_call_err" ) &
+  governed_kernel_call_use_sh=0
+  if [ -f "$governed_kernel_call_bin" ] && sed -n '1p' "$governed_kernel_call_bin" 2>/dev/null | grep -Eq '^#!.*(/| )sh([[:space:]]|$)'; then
+    governed_kernel_call_use_sh=1
+  fi
+  if [ "$governed_kernel_call_use_sh" -eq 1 ]; then
+    ( sh "$governed_kernel_call_bin" "$@" > "$governed_kernel_call_out" 2>"$governed_kernel_call_err" ) &
+  else
+    ( "$governed_kernel_call_bin" "$@" > "$governed_kernel_call_out" 2>"$governed_kernel_call_err" ) &
+  fi
   governed_kernel_call_pid=$!
   governed_kernel_call_timeout_marker=$(mktemp "${TMPDIR:-/tmp}/artificer-governed-kernel-timeout.XXXXXX") || {
     kill -TERM "$governed_kernel_call_pid" 2>/dev/null || true

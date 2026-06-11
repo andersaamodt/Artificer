@@ -2946,9 +2946,10 @@ EOF
                   fi
                 fi
 
-                source_contract_scaffold_applied=0
-                source_contract_expansion_applied=0
-                source_contract_platform_renderer_applied=0
+	                source_contract_scaffold_applied=0
+	                source_contract_expansion_applied=0
+	                source_contract_platform_renderer_applied=0
+	                source_contract_product_data_applied=0
                 if [ "$allow_workspace_writes" -eq 1 ] && \
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -3583,9 +3584,10 @@ EOF
 	             printf '%s\n' "$patch_report" | grep -q 'model transport error text rejected' && \
 	             programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt"; then
 	            product_data_changed_paths_file=$(mktemp)
-	            if programming_apply_source_contract_native_mobile_product_data_slice "$workspace_path" "$augmented_user_prompt" "$product_data_changed_paths_file" "$patch_report_file"; then
-	              patch_success=1
-	              programming_record_changed_paths "$changed_paths_file" "$product_data_changed_paths_file"
+		            if programming_apply_source_contract_native_mobile_product_data_slice "$workspace_path" "$augmented_user_prompt" "$product_data_changed_paths_file" "$patch_report_file"; then
+		              patch_success=1
+		              source_contract_product_data_applied=1
+		              programming_record_changed_paths "$changed_paths_file" "$product_data_changed_paths_file"
 	              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
 	                "Applied source-contract native-mobile product data transform" \
 	                "Model patch was rejected because transport error text contaminated a source-data validation file" \
@@ -3652,7 +3654,11 @@ $patch_report"
             fi
             followup_transition_reason="first slice landed; widening to adjacent verified slice"
             followup_stream_line="Step $iteration: widening to one adjacent verified slice after the first landed cleanly."
-            if [ "$programming_quick_post_verification_safe_followup_slice_run" -eq 1 ] && [ "$landed_changed_count" -ge 4 ] && [ "$landed_has_docs" -eq 1 ] && [ "$landed_has_verify" -eq 1 ] && [ "$landed_has_post_safe" -eq 0 ]; then
+	            if [ "$source_contract_product_data_applied" -eq 1 ]; then
+	              programming_followup_slice_completed_count=$programming_followup_slice_limit
+	              followup_transition_reason="governed product data transform landed; continuing to verification"
+	              followup_stream_line="Step $iteration: source-backed product data transform landed; continuing to verification."
+	            elif [ "$programming_quick_post_verification_safe_followup_slice_run" -eq 1 ] && [ "$landed_changed_count" -ge 4 ] && [ "$landed_has_docs" -eq 1 ] && [ "$landed_has_verify" -eq 1 ] && [ "$landed_has_post_safe" -eq 0 ]; then
               followup_transition_reason="verification-safe slice landed; widening to one final release-note-safe follow-up slice"
               followup_stream_line="Step $iteration: widening to one final release-note-safe follow-up slice after the verification-safe slice landed cleanly."
               followup_candidate=$(programming_quick_narrow_slice_post_verification_followup_path "$plan_file" "$contract_file" "$session_log_file" "$workspace_path" "$changed_paths_file")

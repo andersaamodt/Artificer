@@ -538,6 +538,11 @@ grep -q 'Applied source-contract native-mobile product data transform' "$loop_fi
   exit 1
 }
 
+grep -q 'governed product data transform landed; continuing to verification' "$loop_file" || {
+  printf '%s\n' "controller loop should verify product data transforms instead of widening to unrelated follow-up patches" >&2
+  exit 1
+}
+
 platform_verify_output=$(seed_programming_spec_contract_verify_output 'Upgrade generated Android and iOS projects.' 'Goal:
 - Upgrade platform skeletons' "$workspace")
 printf '%s\n' "$platform_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile platform skeletons' || {
