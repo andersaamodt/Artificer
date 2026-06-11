@@ -3298,6 +3298,21 @@ allowed_command() {
   fourth_word=$(printf '%s\n' "$cmd" | awk '{print $4}')
   word_count=$(printf '%s\n' "$cmd" | awk '{print NF}')
 
+  tail_args_simple=1
+  if [ "$word_count" -gt 2 ]; then
+    if ! printf '%s\n' "$cmd" | awk '
+      {
+        for (i = 3; i <= NF; i += 1) {
+          if ($i !~ /^[A-Za-z0-9._,:+\/=@-]+$/) {
+            exit 1
+          }
+        }
+      }
+    '; then
+      tail_args_simple=0
+    fi
+  fi
+
   case "$first_word" in
     ./*)
       if [ "$word_count" -eq 1 ]; then
@@ -3412,7 +3427,7 @@ allowed_command() {
       if [ "$second_word" = "-n" ] && [ "$word_count" -eq 3 ] && is_safe_relative_path "$third_word"; then
         return 0
       fi
-      if [ "$word_count" -eq 2 ] && is_safe_relative_path "$second_word"; then
+      if [ "$word_count" -ge 2 ] && is_safe_relative_path "$second_word" && [ "$tail_args_simple" = "1" ]; then
         return 0
       fi
       return 1
@@ -3443,6 +3458,15 @@ allowed_command() {
       ;;
     python|python3)
       if [ "$second_word" = "-m" ] && [ "$third_word" = "py_compile" ] && [ "$word_count" -eq 4 ] && is_safe_relative_path "$fourth_word"; then
+        return 0
+      fi
+      if [ "$word_count" -ge 2 ] && is_safe_relative_path "$second_word" && [ "$tail_args_simple" = "1" ]; then
+        return 0
+      fi
+      return 1
+      ;;
+    node|ruby|perl|php)
+      if [ "$word_count" -ge 2 ] && is_safe_relative_path "$second_word" && [ "$tail_args_simple" = "1" ]; then
         return 0
       fi
       return 1

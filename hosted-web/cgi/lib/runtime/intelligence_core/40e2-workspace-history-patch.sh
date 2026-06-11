@@ -1399,6 +1399,88 @@ run_shell_command_with_timeout() {
   return $?
 }
 
+script_exec_interpreter_for_file() {
+  script_file=$1
+  [ -f "$script_file" ] || return 1
+
+  first_line=$(sed -n '1p' "$script_file" 2>/dev/null || true)
+  case "$first_line" in
+    '#!'*)
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+
+  shebang_text=$(printf '%s\n' "${first_line#\#!}" | sed 's/^[[:space:]]*//')
+  interpreter_word=$(printf '%s\n' "$shebang_text" | awk '{print $1}')
+  second_word=$(printf '%s\n' "$shebang_text" | awk '{print $2}')
+
+  case "$interpreter_word" in
+    /usr/bin/env|env)
+      interpreter_word=$second_word
+      ;;
+    */*)
+      interpreter_word=${interpreter_word##*/}
+      ;;
+  esac
+
+  case "$interpreter_word" in
+    sh|bash|python|python3|node|ruby|perl|php)
+      printf '%s' "$interpreter_word"
+      return 0
+      ;;
+  esac
+
+  return 1
+}
+
+normalize_local_script_execution_command() {
+  workspace_root=$1
+  raw_command=$2
+
+  command_trimmed=$(trim "$raw_command")
+  if [ -z "$command_trimmed" ]; then
+    printf '%s' "$raw_command"
+    return 0
+  fi
+
+  first_word=$(printf '%s\n' "$command_trimmed" | awk '{print $1}')
+  case "$first_word" in
+    ./*)
+      ;;
+    *)
+      printf '%s' "$raw_command"
+      return 0
+      ;;
+  esac
+
+  rel_path=$(trim "${first_word#./}")
+  if ! is_safe_relative_path "$rel_path"; then
+    printf '%s' "$raw_command"
+    return 0
+  fi
+  if [ ! -f "$workspace_root/$rel_path" ]; then
+    printf '%s' "$raw_command"
+    return 0
+  fi
+
+  interpreter_word=$(script_exec_interpreter_for_file "$workspace_root/$rel_path" || true)
+  if [ -z "$interpreter_word" ]; then
+    printf '%s' "$raw_command"
+    return 0
+  fi
+
+  command_suffix=${command_trimmed#"$first_word"}
+  rewritten_command="$interpreter_word $first_word$command_suffix"
+  if allowed_command "$rewritten_command"; then
+    printf '%s' "$rewritten_command"
+    return 0
+  fi
+
+  printf '%s' "$raw_command"
+}
+
 command_output_indicates_failure() {
   command_text=$1
   output_file=$2
@@ -1718,6 +1800,7 @@ execute_mediated_command() {
     command_timeout_sec=90
   fi
   original_tool_command=$tool_command
+  tool_command=$(normalize_local_script_execution_command "$workspace_path" "$tool_command")
   tool_command=$(autocorrect_readonly_find_command_path "$workspace_path" "$tool_command")
   tool_command=$(autocorrect_readonly_file_command_path "$workspace_path" "$tool_command")
   tool_command=$(autocorrect_readonly_search_command_path "$workspace_path" "$tool_command")
