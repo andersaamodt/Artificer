@@ -45,7 +45,7 @@ if [ "$request_method" = "POST" ]; then
   fi
 fi
 
-data_root=${ARTIFICER_DATA_ROOT:-$(get-site-data-dir "artificer")}
+data_root=${ARTIFICER_DATA_ROOT:-$(run_path_command_compat get-site-data-dir "artificer")}
 workspaces_dir="$data_root/workspaces"
 git_settings_dir="$data_root/git"
 selected_ssh_pub_file="$git_settings_dir/selected_ssh_pub"

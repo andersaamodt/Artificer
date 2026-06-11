@@ -54,6 +54,7 @@ case "\${1-}" in
     printf '%s\n' "$kernel_source"
     ;;
   license)
+    printf '%s\n' 'Upstream kernel is dual-licensed under:'
     printf '%s\n' 'AGPL-3.0-or-later'
     ;;
   check|test)
@@ -96,6 +97,7 @@ health_json=$(run_client health)
 [ "$(json_query "$health_json" 'data.get("runtime", {}).get("runtime_client_exists")')" = "1" ] || fail "control-plane health should expose runtime client availability"
 [ "$(json_query "$health_json" 'data.get("runtime", {}).get("governed_work", {}).get("installed")')" = "true" ] || fail "control-plane health should expose governed kernel availability"
 [ "$(json_query "$health_json" 'data.get("runtime", {}).get("governed_work", {}).get("license")')" = "AGPL-3.0-or-later" ] || fail "control-plane health should expose governed kernel license"
+printf '%s' "$health_json" | grep 'Upstream kernel' >/dev/null && fail "control-plane health should not expose governed kernel license prose"
 
 project_json=$(run_client project add --path "$repo_root" --name "Artificer Repo")
 [ "$(json_query "$project_json" 'data.get("success")')" = "true" ] || fail "project add failed"

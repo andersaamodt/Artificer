@@ -46,11 +46,29 @@ governed_kernel_source_dir() {
 governed_kernel_license_value() {
   kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
   [ -n "$kernel_bin" ] || return 0
-  license_value=$("$kernel_bin" license 2>/dev/null | sed -n '1p' || true)
+
+  license_value=$("$kernel_bin" status 2>/dev/null | awk -F= '/^license=/ { print $2; exit }' || true)
   license_value=$(governed_work_trim "$license_value")
   if [ -n "$license_value" ]; then
     printf '%s\n' "$license_value"
+    return 0
   fi
+
+  license_value=$("$kernel_bin" license 2>/dev/null | awk '
+    /AGPL-3.0-or-later/ { print "AGPL-3.0-or-later"; found=1; exit }
+    /Apache-2.0/ { print "Apache-2.0"; found=1; exit }
+    /MIT/ { print "MIT"; found=1; exit }
+    /BSD-3-Clause/ { print "BSD-3-Clause"; found=1; exit }
+    /BSD-2-Clause/ { print "BSD-2-Clause"; found=1; exit }
+    END { if (found != 1) print "" }
+  ' || true)
+  license_value=$(governed_work_trim "$license_value")
+  if [ -n "$license_value" ]; then
+    printf '%s\n' "$license_value"
+    return 0
+  fi
+
+  printf '%s\n' "separate-license"
 }
 
 governed_work_record_root() {
