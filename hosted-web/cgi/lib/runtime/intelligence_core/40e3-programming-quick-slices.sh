@@ -568,6 +568,10 @@ Additional Claim Map Entry: coverage contract -> anchor: docs/spec-coverage.md p
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after fixture, coverage, and validation writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for source-backed product-data readiness with representative cases, overlap modeling, compliance/risk orthogonality, source challenge state, legibility/confidence metrics, deadlines, procedures, mitigations, privacy modes, purge controls, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance, production legal advice, or store release until sourced jurisdiction catalogs, platform builds, privacy review, domain review, and device QA complete.
+Decision: Selected path is source-backed product-data readiness only, not legal reliance or production release.
+Priority Order: Repeatable source-contract validation, generated-artifact reproducibility, and legal-safety caveats take precedence over broader feature claims.
+Fallback Path: If any product-depth fixture, coverage, validation, render, or tracked-status evidence fails, return to the last passing source-backed slice and repair before expanding scope.
+Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing required product-depth case, or unsupported legal/source claim invalidates this completion claim.
 Required Evidence to Proceed: Keep data/domain-fixture.json, docs/spec-coverage.md, scripts/validate.sh, scripts/render-mobile.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
 Residual Risk: Product-depth examples are offline placeholder fixtures, not live legal source data; real jurisdiction completeness, source authority freshness, encryption hardening, store packaging, and platform runtime behavior remain open.
 Evidence Caveats: Confidence is limited to source-backed fixture, coverage, generated artifact, validation, and tracked-status readiness because the command anchors do not prove legal completeness, source freshness, device behavior, compiler success, or store packaging.
@@ -591,6 +595,10 @@ Additional Claim Map Entry: iOS sectioned UI -> anchor: generated/mobile/ios/Hos
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after renderer writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for source-backed UI-section projection readiness over generated Android and iOS artifacts.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for store release until real Android/iOS builds, signing, device/simulator smoke tests, privacy review, and source-data review complete.
+Decision: Selected path is source-backed UI-section projection readiness only, not store-ready platform release.
+Priority Order: Source-model fidelity, repeatable renderer output, validation coverage, and platform-safety caveats take precedence over broader app-completeness claims.
+Fallback Path: If generated sections, render, validation, or tracked-status evidence fails, return to the last passing source-backed UI slice and repair before expanding scope.
+Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing source-backed section, or unsupported platform-readiness claim invalidates this completion claim.
 Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS UI sections, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
 Residual Risk: Platform files are generated scaffold artifacts, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
 Evidence Caveats: Confidence is limited to generated project-shape and UI-section readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
@@ -614,6 +622,10 @@ Additional Claim Map Entry: iOS skeleton -> anchor: generated/mobile/ios/project
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after renderer writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for source-backed platform-skeleton readiness with generated Android Gradle files, Android manifest/resources/activity source, iOS XcodeGen project, SwiftUI host files, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for store release until real Android/iOS builds, signing, device/simulator smoke tests, privacy review, and source-data review complete.
+Decision: Selected path is source-backed platform-skeleton readiness only, not compiled or store-ready mobile release.
+Priority Order: Generated project-shape correctness, validation coverage, reproducibility, and platform-safety caveats take precedence over broader app-completeness claims.
+Fallback Path: If generated platform files, render, validation, or tracked-status evidence fails, return to the last passing source-backed skeleton slice and repair before expanding scope.
+Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing platform skeleton file, or unsupported build/readiness claim invalidates this completion claim.
 Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS platform skeletons, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
 Residual Risk: Platform files are generated skeletons, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
 Evidence Caveats: Confidence is limited to generated project-shape readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
@@ -637,6 +649,10 @@ Additional Claim Map Entry: generated platform projections -> anchor: sh scripts
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after source-contract writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for expanded source-model readiness with first-class events, procedures/escalation paths, simulation scenarios, mitigation options, deadline types, source inspection, privacy purge controls, generated Android/iOS artifacts, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
+Decision: Selected path is expanded source-model readiness only, not legal reliance or production release.
+Priority Order: Source-model completeness, generated-artifact reproducibility, validation coverage, and legal-safety caveats take precedence over broader product claims.
+Fallback Path: If expanded model terms, render, validation, generated artifacts, or tracked-status evidence fails, return to the last passing source-backed model slice and repair before expanding scope.
+Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing expanded source-model concept, or unsupported legal/product-completeness claim invalidates this completion claim.
 Required Evidence to Proceed: Keep app-blueprint/mobile.ir.yaml, data/domain-fixture.json, docs/spec-coverage.md, sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
 Residual Risk: The project remains a generated v1 skeleton with placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
 Evidence Caveats: Confidence is limited to scaffold-plus-expanded-model readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
@@ -660,6 +676,10 @@ Additional Claim Map Entry: spec coverage -> anchor: docs/spec-coverage.md and s
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
+Decision: Selected path is source-backed scaffold readiness only, not legal reliance or production release.
+Priority Order: Scaffold reproducibility, validation coverage, generated-artifact presence, and legal/platform caveats take precedence over broader product-completeness claims.
+Fallback Path: If render, validation, generated artifacts, source-contract coverage, or tracked-status evidence fails, return to the last passing scaffold slice and repair before expanding scope.
+Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing generated artifact, or unsupported legal/platform-readiness claim invalidates this completion claim.
 Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
 Residual Risk: The scaffold uses placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
 Evidence Caveats: Confidence is limited to scaffold readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
