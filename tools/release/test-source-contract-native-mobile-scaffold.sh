@@ -452,6 +452,11 @@ grep -q 'verifying governed native-mobile source expansion' "$loop_file" || {
   exit 1
 }
 
+grep -q 'verifying governed native-mobile platform skeletons' "$loop_file" || {
+  printf '%s\n' "controller loop should name platform native-mobile verification in stream output" >&2
+  exit 1
+}
+
 grep -q 'existing governed native-mobile scaffold detected; routing verification request to VERIFY' "$loop_file" || {
   printf '%s\n' "controller loop should route verify-only existing native-mobile scaffolds to VERIFY" >&2
   exit 1
