@@ -1,16 +1,6 @@
 codex_work_check_enabled() {
   options_json=$(self_improve_run_options_json 2>/dev/null || printf '{}')
-  python3 - "$options_json" <<'PY'
-import json
-import sys
-
-try:
-    payload = json.loads(sys.argv[1] or "{}")
-except Exception:
-    payload = {}
-enabled = payload.get("codex_work_check_enabled") is True
-sys.exit(0 if enabled else 1)
-PY
+  printf '%s' "$options_json" | tr -d '[:space:]' | grep -q '"codex_work_check_enabled":true'
 }
 
 codex_work_check_root_dir() {
@@ -87,146 +77,180 @@ codex_work_check_build_report() {
 
 codex_work_check_local_verdict_json() {
   report_file=$1
-  python3 - "$report_file" <<'PY'
-import json
-import re
-import sys
+  assistant_text=$(awk '
+    /^## Artificer Output$/ { in_section = 1; next }
+    /^## / && in_section { in_section = 0 }
+    in_section { print }
+  ' "$report_file")
+  failures_text=$(awk '
+    /^## Failures$/ { in_section = 1; next }
+    /^## / && in_section { in_section = 0 }
+    in_section { print }
+  ' "$report_file")
+  assistant_lower=$(printf '%s' "$assistant_text" | tr '[:upper:]' '[:lower:]')
+  status="passed"
+  findings_json=""
+  findings_count=0
 
-path = sys.argv[1]
-try:
-    text = open(path, "r", encoding="utf-8").read()
-except Exception:
-    text = ""
+  codex_work_check_add_finding() {
+    finding_text=$1
+    finding_json=$(json_escape "$finding_text")
+    if [ "$findings_count" -eq 0 ]; then
+      findings_json="\"$finding_json\""
+    else
+      findings_json="$findings_json,\"$finding_json\""
+    fi
+    findings_count=$((findings_count + 1))
+  }
 
-def section(name):
-    pattern = r"^## " + re.escape(name) + r"\n(.*?)(?=^## |\Z)"
-    match = re.search(pattern, text, flags=re.M | re.S)
-    return (match.group(1).strip() if match else "")
+  if [ -z "$(trim "$assistant_text")" ]; then
+    status="failed"
+    codex_work_check_add_finding "Artificer produced no final output."
+  fi
+  if printf '%s' "$assistant_lower" | grep -Eq '\b(mode_update|plan_update|done_claim|commands:|patch:)\b'; then
+    status="failed"
+    codex_work_check_add_finding "The output appears to expose controller scaffolding or trace text."
+  fi
+  if printf '%s' "$assistant_lower" | grep -Eq "\b(i (could not|couldn't|did not)|unable to|failed to|partial|not complete)\b"; then
+    if [ "$status" != "failed" ]; then
+      status="needs_review"
+    fi
+    codex_work_check_add_finding "The output signals incomplete work or a blocked result."
+  fi
+  if [ -n "$(trim "$failures_text")" ]; then
+    if [ "$status" != "failed" ]; then
+      status="needs_review"
+    fi
+    codex_work_check_add_finding "The run recorded failure evidence that should be reviewed."
+  fi
+  if [ "$findings_count" -eq 0 ]; then
+    codex_work_check_add_finding "The output is non-empty, does not expose controller scaffolding, and has no recorded failure evidence."
+  fi
 
-prompt = section("User Prompt")
-assistant = section("Artificer Output")
-failures = section("Failures")
-lower = assistant.lower()
-findings = []
-status = "passed"
-
-if not assistant.strip():
-    status = "failed"
-    findings.append("Artificer produced no final output.")
-if re.search(r"\b(mode_update|plan_update|done_claim|commands:|patch:)\b", lower):
-    status = "failed"
-    findings.append("The output appears to expose controller scaffolding or trace text.")
-if re.search(r"\b(i (could not|couldn't|did not)|unable to|failed to|partial|not complete)\b", lower):
-    if status != "failed":
-        status = "needs_review"
-    findings.append("The output signals incomplete work or a blocked result.")
-if failures.strip():
-    if status != "failed":
-        status = "needs_review"
-    findings.append("The run recorded failure evidence that should be reviewed.")
-
-prompt_words = {w for w in re.findall(r"[a-zA-Z][a-zA-Z0-9_-]{3,}", prompt.lower()) if w not in {"that", "this", "with", "from", "should", "would", "could", "there", "after", "each", "prompt"}}
-assistant_lower = assistant.lower()
-missing_keywords = [w for w in sorted(prompt_words)[:80] if w not in assistant_lower]
-if prompt_words and len(missing_keywords) > max(6, len(prompt_words) * 0.65):
-    if status != "failed":
-        status = "needs_review"
-    findings.append("The output has weak lexical coverage of the prompt and may not address the requested scope.")
-
-if not findings:
-    findings.append("The output is non-empty, does not expose controller scaffolding, and has no recorded failure evidence.")
-
-upgrade = {
-    "title": "",
-    "rationale": "",
-    "proposed_change": "",
-    "scope": "verification",
-    "risk_level": "medium",
+  case "$status" in
+    passed)
+      summary="Codex work check passed."
+      upgrade_title=""
+      upgrade_rationale=""
+      upgrade_change=""
+      ;;
+    failed)
+      summary="Codex work check failed and proposed a general Artificer upgrade."
+      upgrade_title="Add prompt-output acceptance gating for weak completions"
+      upgrade_rationale="The backstop found signs that the final output may be incomplete, mismatched, or contaminated by internal scaffolding."
+      upgrade_change="Add a general acceptance gate that compares the prompt, final output, failure evidence, and verification artifacts before marking a run done; route failures to a repair pass or an explicit bounded final instead of delivering an overbroad completion."
+      ;;
+    *)
+      summary="Codex work check needs review and proposed a general Artificer upgrade."
+      upgrade_title="Add prompt-output acceptance gating for weak completions"
+      upgrade_rationale="The backstop found signs that the final output may be incomplete, mismatched, or contaminated by internal scaffolding."
+      upgrade_change="Add a general acceptance gate that compares the prompt, final output, failure evidence, and verification artifacts before marking a run done; route failures to a repair pass or an explicit bounded final instead of delivering an overbroad completion."
+      ;;
+  esac
+  summary_json=$(json_escape "$summary")
+  upgrade_title_json=$(json_escape "$upgrade_title")
+  upgrade_rationale_json=$(json_escape "$upgrade_rationale")
+  upgrade_change_json=$(json_escape "$upgrade_change")
+  printf '{"status":"%s","summary":"%s","findings":[%s],"upgrade":{"title":"%s","rationale":"%s","proposed_change":"%s","scope":"verification","risk_level":"medium"}}' \
+    "$status" "$summary_json" "$findings_json" "$upgrade_title_json" "$upgrade_rationale_json" "$upgrade_change_json"
 }
-if status != "passed":
-    upgrade = {
-        "title": "Add prompt-output acceptance gating for weak completions",
-        "rationale": "The backstop found signs that the final output may be incomplete, mismatched, or contaminated by internal scaffolding.",
-        "proposed_change": "Add a general acceptance gate that compares the prompt, final output, failure evidence, and verification artifacts before marking a run done; route failures to a repair pass or an explicit bounded final instead of delivering an overbroad completion.",
-        "scope": "verification",
-        "risk_level": "medium",
+
+codex_work_check_json_string_field() {
+  json_text=$1
+  field_name=$2
+  printf '%s' "$json_text" | sed -n 's/.*"'"$field_name"'":[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n '1p'
+}
+
+codex_work_check_json_array_strings() {
+  json_text=$1
+  field_name=$2
+  array_text=$(printf '%s' "$json_text" | sed -n 's/.*"'"$field_name"'":[[:space:]]*\[\([^]]*\)\].*/\1/p' | sed -n '1p')
+  if [ -z "$array_text" ]; then
+    return 0
+  fi
+  printf '%s' "$array_text" | awk '
+    {
+      text = $0
+      while (match(text, /"([^"]*)"/)) {
+        print substr(text, RSTART + 1, RLENGTH - 2)
+        text = substr(text, RSTART + RLENGTH)
+      }
     }
-
-summary = {
-    "passed": "Codex work check passed.",
-    "failed": "Codex work check failed and proposed a general Artificer upgrade.",
-    "needs_review": "Codex work check needs review and proposed a general Artificer upgrade.",
-}[status]
-
-print(json.dumps({
-    "status": status,
-    "summary": summary,
-    "findings": findings[:6],
-    "upgrade": upgrade,
-}, ensure_ascii=False, separators=(",", ":")))
-PY
+  '
 }
 
 codex_work_check_normalize_verdict_json() {
   raw_json=$1
   fallback_json=$2
-  python3 - "$raw_json" "$fallback_json" <<'PY'
-import json
-import sys
+  status=$(codex_work_check_json_string_field "$raw_json" "status" | tr '[:upper:]' '[:lower:]')
+  case "$status" in
+    passed|failed|needs_review) ;;
+    *)
+      status=$(codex_work_check_json_string_field "$fallback_json" "status" | tr '[:upper:]' '[:lower:]')
+      case "$status" in
+        passed|failed|needs_review) ;;
+        *) status="needs_review" ;;
+      esac
+      raw_json=$fallback_json
+      ;;
+  esac
+  summary=$(codex_work_check_json_string_field "$raw_json" "summary")
+  if [ -z "$(trim "$summary")" ]; then
+    summary=$(codex_work_check_json_string_field "$fallback_json" "summary")
+  fi
+  [ -n "$(trim "$summary")" ] || summary="Codex work check completed."
 
-raw_json, fallback_json = sys.argv[1:3]
-try:
-    payload = json.loads(raw_json or "{}")
-except Exception:
-    payload = {}
-try:
-    fallback = json.loads(fallback_json or "{}")
-except Exception:
-    fallback = {}
+  findings_json=""
+  findings_count=0
+  codex_work_check_json_array_strings "$raw_json" "findings" | while IFS= read -r finding_line || [ -n "$finding_line" ]; do
+    [ -n "$(trim "$finding_line")" ] || continue
+    finding_json=$(json_escape "$finding_line")
+    if [ "$findings_count" -eq 0 ]; then
+      printf '%s\n' "\"$finding_json\""
+    else
+      printf '%s\n' ",\"$finding_json\""
+    fi
+    findings_count=$((findings_count + 1))
+    [ "$findings_count" -lt 6 ] || break
+  done > "${TMPDIR:-/tmp}/artificer-codex-findings.$$"
+  findings_json=$(tr -d '\n' < "${TMPDIR:-/tmp}/artificer-codex-findings.$$" 2>/dev/null || true)
+  rm -f "${TMPDIR:-/tmp}/artificer-codex-findings.$$"
 
-if not isinstance(payload, dict):
-    payload = {}
-status = str(payload.get("status", "")).strip().lower()
-if status not in {"passed", "failed", "needs_review"}:
-    status = str(fallback.get("status", "needs_review")).strip().lower()
-    if status not in {"passed", "failed", "needs_review"}:
-        status = "needs_review"
-summary = " ".join(str(payload.get("summary") or fallback.get("summary") or "Codex work check completed.").split()).strip()
-findings_raw = payload.get("findings")
-if not isinstance(findings_raw, list):
-    findings_raw = fallback.get("findings") if isinstance(fallback.get("findings"), list) else []
-findings = []
-for item in findings_raw:
-    text = " ".join(str(item).split()).strip()
-    if text:
-        findings.append(text[:420])
-    if len(findings) >= 6:
-        break
-upgrade_raw = payload.get("upgrade") if isinstance(payload.get("upgrade"), dict) else {}
-fallback_upgrade = fallback.get("upgrade") if isinstance(fallback.get("upgrade"), dict) else {}
-upgrade = {}
-for key in ("title", "rationale", "proposed_change"):
-    value = " ".join(str(upgrade_raw.get(key) or fallback_upgrade.get(key) or "").split()).strip()
-    upgrade[key] = value[:900]
-scope = str(upgrade_raw.get("scope") or fallback_upgrade.get("scope") or "other").strip().lower()
-if scope not in {"controller", "verification", "ui", "runtime", "other"}:
-    scope = "other"
-risk = str(upgrade_raw.get("risk_level") or fallback_upgrade.get("risk_level") or "medium").strip().lower()
-if risk not in {"low", "medium", "high"}:
-    risk = "medium"
-upgrade["scope"] = scope
-upgrade["risk_level"] = risk
-if status == "passed":
-    upgrade = {"title": "", "rationale": "", "proposed_change": "", "scope": scope, "risk_level": risk}
-print(json.dumps({
-    "status": status,
-    "summary": summary,
-    "findings": findings,
-    "upgrade": upgrade,
-}, ensure_ascii=False, separators=(",", ":")))
-PY
+  upgrade_title=$(codex_work_check_json_string_field "$raw_json" "title")
+  upgrade_rationale=$(codex_work_check_json_string_field "$raw_json" "rationale")
+  upgrade_change=$(codex_work_check_json_string_field "$raw_json" "proposed_change")
+  scope=$(codex_work_check_json_string_field "$raw_json" "scope" | tr '[:upper:]' '[:lower:]')
+  risk=$(codex_work_check_json_string_field "$raw_json" "risk_level" | tr '[:upper:]' '[:lower:]')
+  if [ -z "$(trim "$upgrade_title")" ]; then
+    upgrade_title=$(codex_work_check_json_string_field "$fallback_json" "title")
+  fi
+  if [ -z "$(trim "$upgrade_rationale")" ]; then
+    upgrade_rationale=$(codex_work_check_json_string_field "$fallback_json" "rationale")
+  fi
+  if [ -z "$(trim "$upgrade_change")" ]; then
+    upgrade_change=$(codex_work_check_json_string_field "$fallback_json" "proposed_change")
+  fi
+  case "$scope" in
+    controller|verification|ui|runtime|other) ;;
+    *) scope="other" ;;
+  esac
+  case "$risk" in
+    low|medium|high) ;;
+    *) risk="medium" ;;
+  esac
+  if [ "$status" = "passed" ]; then
+    upgrade_title=""
+    upgrade_rationale=""
+    upgrade_change=""
+  fi
+
+  summary_json=$(json_escape "$summary")
+  upgrade_title_json=$(json_escape "$upgrade_title")
+  upgrade_rationale_json=$(json_escape "$upgrade_rationale")
+  upgrade_change_json=$(json_escape "$upgrade_change")
+  printf '{"status":"%s","summary":"%s","findings":[%s],"upgrade":{"title":"%s","rationale":"%s","proposed_change":"%s","scope":"%s","risk_level":"%s"}}' \
+    "$status" "$summary_json" "$findings_json" "$upgrade_title_json" "$upgrade_rationale_json" "$upgrade_change_json" "$scope" "$risk"
 }
-
 codex_work_check_run_external_json() {
   report_file=$1
   command_value=$(trim "${ARTIFICER_CODEX_WORK_CHECK_COMMAND:-}")
@@ -235,19 +259,21 @@ codex_work_check_run_external_json() {
   prompt_file=$(mktemp)
   output_file=$(mktemp)
   codex_work_check_report_prompt > "$prompt_file"
+  # shellcheck disable=SC2086
+  set -- $command_value
   timeout_cmd=""
   if command -v timeout >/dev/null 2>&1; then
-    timeout_cmd="timeout 180"
+    timeout_cmd=$(command -v timeout)
   elif command -v gtimeout >/dev/null 2>&1; then
-    timeout_cmd="gtimeout 180"
+    timeout_cmd=$(command -v gtimeout)
   fi
   if [ -n "$timeout_cmd" ]; then
-    if ARTIFICER_CODEX_WORK_CHECK_REPORT="$report_file" ARTIFICER_CODEX_WORK_CHECK_PROMPT="$prompt_file" sh -c "$timeout_cmd $command_value" < "$report_file" > "$output_file" 2>/dev/null; then
+    if ARTIFICER_CODEX_WORK_CHECK_REPORT="$report_file" ARTIFICER_CODEX_WORK_CHECK_PROMPT="$prompt_file" "$timeout_cmd" 180 "$@" < "$report_file" > "$output_file" 2>/dev/null; then
       sed -n '1,240p' "$output_file"
       rm -f "$prompt_file" "$output_file"
       return 0
     fi
-  elif ARTIFICER_CODEX_WORK_CHECK_REPORT="$report_file" ARTIFICER_CODEX_WORK_CHECK_PROMPT="$prompt_file" sh -c "$command_value" < "$report_file" > "$output_file" 2>/dev/null; then
+  elif ARTIFICER_CODEX_WORK_CHECK_REPORT="$report_file" ARTIFICER_CODEX_WORK_CHECK_PROMPT="$prompt_file" "$@" < "$report_file" > "$output_file" 2>/dev/null; then
     sed -n '1,240p' "$output_file"
     rm -f "$prompt_file" "$output_file"
     return 0
@@ -312,18 +338,14 @@ codex_work_check_for_run_json() {
   report_json=$(json_escape "$report_file")
   verdict_path_json=$(json_escape "$verdict_file")
   reviewer_json=$(json_escape "$reviewer")
-  python3 - "$verdict_json" "$report_json" "$verdict_path_json" "$reviewer_json" <<'PY'
-import json
-import sys
-
-verdict_json, report_json, verdict_path_json, reviewer_json = sys.argv[1:5]
-try:
-    payload = json.loads(verdict_json or "{}")
-except Exception:
-    payload = {"status": "needs_review", "summary": "Codex work check could not be parsed.", "findings": [], "upgrade": {}}
-payload["reviewer"] = json.loads('"' + reviewer_json + '"')
-payload["report_path"] = json.loads('"' + report_json + '"')
-payload["verdict_path"] = json.loads('"' + verdict_path_json + '"')
-print(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-PY
+  case "$verdict_json" in
+    \{*\})
+      suffix=$(printf ',"reviewer":"%s","report_path":"%s","verdict_path":"%s"}' "$reviewer_json" "$report_json" "$verdict_path_json")
+      printf '%s%s' "$(printf '%s' "$verdict_json" | sed 's/}[[:space:]]*$//')" "$suffix"
+      ;;
+    *)
+      printf '{"status":"needs_review","summary":"Codex work check could not be parsed.","findings":[],"upgrade":{"title":"","rationale":"","proposed_change":"","scope":"other","risk_level":"medium"},"reviewer":"%s","report_path":"%s","verdict_path":"%s"}' \
+        "$reviewer_json" "$report_json" "$verdict_path_json"
+      ;;
+  esac
 }

@@ -3,7 +3,6 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
-self_improve_lib="$repo_root/hosted-web/cgi/lib/10-self-improve.sh"
 codex_lib="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e7-codex-work-checks.sh"
 event_lib="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e1-model-routing-events.sh"
 run_part_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
@@ -19,29 +18,14 @@ fail() {
   exit 1
 }
 
-json_query() {
-  payload=$1
-  query=$2
-  JSON_PAYLOAD=$payload JSON_QUERY=$query python3 - <<'PY'
-import json
-import os
-
-payload = json.loads(os.environ.get("JSON_PAYLOAD", ""))
-query = os.environ.get("JSON_QUERY", "")
-value = eval(query, {"__builtins__": {"bool": bool, "len": len}}, {"data": payload})
-if isinstance(value, bool):
-    print("true" if value else "false")
-elif isinstance(value, (dict, list)):
-    print(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
-elif value is None:
-    print("")
-else:
-    print(str(value))
-PY
-}
-
 trim() {
   printf '%s' "$1" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+}
+
+json_field() {
+  payload=$1
+  field=$2
+  printf '%s' "$payload" | sed -n 's/.*"'"$field"'":[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n '1p'
 }
 
 json_escape() {
@@ -72,21 +56,16 @@ trap cleanup EXIT INT HUP TERM
 llm_settings_dir="$tmp_root/llm-settings"
 mode_runtime_root="$tmp_root/mode-runtime"
 self_improve_run_options_file="$llm_settings_dir/self-improve-run-options.json"
-self_improve_model_file="$llm_settings_dir/self-improve-model"
-self_improve_plugins_dir="$llm_settings_dir/self-improve-plugins"
-self_improve_last_run_file="$llm_settings_dir/self-improve-last-run.json"
-mkdir -p "$llm_settings_dir" "$self_improve_plugins_dir" "$mode_runtime_root"
+mkdir -p "$llm_settings_dir" "$mode_runtime_root"
 
-ARTIFICER_SCRIPT_DIR="$repo_root/hosted-web/cgi" \
-llm_settings_dir="$llm_settings_dir" \
-self_improve_run_options_file="$self_improve_run_options_file" \
-self_improve_model_file="$self_improve_model_file" \
-self_improve_plugins_dir="$self_improve_plugins_dir" \
-self_improve_last_run_file="$self_improve_last_run_file" \
-. "$self_improve_lib"
+printf '%s\n' '{"codex_work_check_enabled":true,"sources":{"papers":false,"web":false,"runtime":true,"repo":true,"platform":false}}' > "$self_improve_run_options_file"
+
+self_improve_run_options_json() {
+  cat "$self_improve_run_options_file"
+}
+
 . "$codex_lib"
 
-set_self_improve_run_options_json '{"codex_work_check_enabled":true,"sources":{"papers":false,"web":false,"runtime":true,"repo":true,"platform":false}}' >/dev/null
 codex_work_check_enabled || fail "codex work check option should enable per-run checks"
 
 local_json=$(codex_work_check_for_run_json \
@@ -104,11 +83,12 @@ local_json=$(codex_work_check_for_run_json \
   "" \
   "")
 
-local_status=$(json_query "$local_json" 'data.get("status")')
+local_status=$(json_field "$local_json" "status")
 [ "$local_status" = "failed" ] || fail "local fallback should fail controller-scaffold output"
-[ "$(json_query "$local_json" 'bool(data.get("report_path"))')" = "true" ] || fail "codex check should return report path"
-[ -f "$(json_query "$local_json" 'data.get("report_path")')" ] || fail "codex check report should be written"
-[ "$(json_query "$local_json" 'bool((data.get("upgrade") or {}).get("proposed_change"))')" = "true" ] || fail "failed codex check should include general upgrade proposal"
+local_report_path=$(json_field "$local_json" "report_path")
+[ -n "$local_report_path" ] || fail "codex check should return report path"
+[ -f "$local_report_path" ] || fail "codex check report should be written"
+printf '%s' "$local_json" | grep -q '"proposed_change":"Add a general acceptance gate' || fail "failed codex check should include general upgrade proposal"
 
 stub="$tmp_root/codex-stub.sh"
 cat > "$stub" <<'EOF_STUB'
@@ -136,8 +116,8 @@ external_json=$(codex_work_check_for_run_json \
   "" \
   "")
 
-[ "$(json_query "$external_json" 'data.get("reviewer")')" = "codex" ] || fail "external command should be marked as Codex reviewer"
-[ "$(json_query "$external_json" 'data.get("status")')" = "passed" ] || fail "external Codex verdict should be preserved"
+[ "$(json_field "$external_json" "reviewer")" = "codex" ] || fail "external command should be marked as Codex reviewer"
+[ "$(json_field "$external_json" "status")" = "passed" ] || fail "external Codex verdict should be preserved"
 
 grep -Fq '"codex_work_check":%s' "$event_lib" || fail "run event JSON should include codex_work_check"
 grep -Fq 'codex_work_check_for_run_json' "$run_part_file" || fail "run finalizer should invoke codex work check"

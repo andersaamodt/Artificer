@@ -4926,7 +4926,8 @@ EOF
           "$git_diff" 2>/dev/null || printf 'null')
         case "$codex_work_check_json" in
           \{*\})
-            codex_work_check_status=$(printf '%s' "$codex_work_check_json" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or "needs_review"))' 2>/dev/null || printf 'needs_review')
+            codex_work_check_status=$(printf '%s' "$codex_work_check_json" | sed -n 's/.*"status":[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n '1p')
+            [ -n "$codex_work_check_status" ] || codex_work_check_status="needs_review"
             stream_emit_line "$stream_output_file" "Codex work check: $codex_work_check_status."
             ;;
           *)
