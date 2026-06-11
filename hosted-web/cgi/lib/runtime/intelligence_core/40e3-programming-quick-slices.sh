@@ -534,6 +534,43 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_app_depth_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.72
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile app-depth contract upgrade
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
@@ -541,8 +578,12 @@ seed_programming_spec_contract_verify_output() {
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
   native_mobile_ui_sections=0
   native_mobile_product_data=0
+  native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+    native_mobile_app_depth=1
+  fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
     native_mobile_product_data=1
   fi
@@ -556,7 +597,33 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_product_data" -eq 1 ]; then
+  if [ "$native_mobile_app_depth" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed native-mobile app-depth contract, validation coverage, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified a source-backed native mobile app-depth slice toward the full app spec; this is not a claim of store-ready or legally complete product completion.'
+      printf '%s\n' 'Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: app-depth source contract -> anchor: data/app-depth-contract.json plus sh scripts/validate.sh (ok) -> verification method: validate local storage, workflow actions, source challenge/dismissal, report export, privacy purge, active-matter, and runtime-state contracts -> invalidation trigger: app-depth contract disappears or validation stops checking it.'
+      printf '%s\n' 'Additional Claim Map Entry: full-spec gating -> anchor: docs/spec-coverage.md plus sh scripts/validate.sh (ok) -> verification method: verify coverage distinguishes source-backed app-depth progress from unresolved store/legal/device completeness -> invalidation trigger: coverage reverts to scaffold-depth completion language or claims full product readiness without build, privacy, source, and device evidence.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after app-depth contract and coverage writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for source-backed app-depth readiness with local-state, workflow-action, report/export, source-lifecycle, privacy-purge, active-matter, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing source-backed app implementation; No-Go for claiming the whole app is production-ready until real platform builds, runtime persistence, privacy/security review, sourced domain data, device QA, and release packaging pass.'
+      printf '%s\n' 'Decision: Selected path is app-depth source-contract progress, not a false full-app completion claim.'
+      printf '%s\n' 'Priority Order: Full-spec honesty, source-backed contracts, repeatable validation, generated reproducibility, and explicit residual risks take precedence over broad completion language.'
+      printf '%s\n' 'Fallback Path: If app-depth contract, validation, render, coverage, or tracked-status evidence fails, return to the last passing source-backed slice and repair before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing render, failing validation, dirty tracked status, missing app-depth contract, scaffold-depth-only coverage, or unsupported store/legal/device claim invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep data/app-depth-contract.json, docs/spec-coverage.md, scripts/validate.sh, generated artifacts, and clean tracked git status passing before adding deeper runtime/storage/build slices.'
+      printf '%s\n' 'Residual Risk: This app-depth slice is still a source-backed generated implementation layer; real platform compilers, simulator/device behavior, encrypted persistence, source data freshness, and release packaging remain open unless separately proven.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to source-contract, validation, generated-artifact, and tracked-status readiness because the command anchors do not prove compiled mobile runtime behavior, legal/domain completeness, or store release readiness.'
+      printf '%s\n' 'Recovery and Self-Correction: If broad full-spec prompts pressure the run toward overclaiming, keep the final bounded to the deepest verified slice and route the next run to the next missing runtime, storage, build, or domain-data layer.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if docs/spec-coverage.md again claims scaffold-depth is complete app readiness.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to command-verified app-depth contract, coverage, generated artifacts, validation, and tracked-status evidence; it explicitly rejects full product readiness without platform/runtime/domain proof.'
+      printf '%s\n' 'Revised From: Revised away from treating scaffold, UI, platform skeleton, or product-data readiness as full app completion; app-depth source contracts now control the next completion boundary.'
+      printf '%s\n' 'Risks: This is not legal advice and not a store-ready mobile release.'
+      printf '%s\n' 'Next Improvement: Implement the next missing runtime slice: persisted local state, simulator/device build checks, encrypted storage, or sourced jurisdiction catalogs, depending on the project spec and available toolchains.'
+)
+  elif [ "$native_mobile_product_data" -eq 1 ]; then
     verify_checkpoint="- verifying source-backed product data, representative cases, validation contract, and clean tracked worktree"
     verify_final=$(cat <<'EOF'
 Outcome: Verified the source-backed native mobile product-data and validation slice.
@@ -783,6 +850,20 @@ programming_prompt_requests_native_mobile_product_data_slice() {
   return 0
 }
 
+programming_prompt_requests_native_mobile_full_app_depth() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  if programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || \
+     programming_prompt_requests_native_mobile_ui_sections "$prompt_text" || \
+     programming_prompt_requests_native_mobile_platform_renderer "$prompt_text" || \
+     programming_prompt_requests_native_mobile_source_expansion "$prompt_text"; then
+    return 1
+  fi
+  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|fully to-spec|100%|to spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce' || return 1
+  return 0
+}
+
 programming_prompt_requests_native_mobile_or_product_data_contract() {
   prompt_text=$1
   programming_prompt_requests_native_mobile_contract "$prompt_text" && return 0
@@ -802,7 +883,7 @@ programming_prompt_is_source_contract_verification() {
 programming_prompt_primary_action_is_implementation() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//')
-  if printf '%s' "$prompt_lower" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|repair|fix)[^a-z]'; then
+  if printf '%s' "$prompt_lower" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|continue|repair|fix)[^a-z]'; then
     return 0
   fi
   return 1
@@ -891,6 +972,31 @@ programming_source_contract_native_mobile_product_data_ready() {
   done
   grep -q 'homeless.pet' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
   grep -qi 'orthogonal compliance/risk' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_app_depth_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/data/app-depth-contract.json" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  for required_app_depth_term in \
+    'localStateStore' \
+    'workflowActions' \
+    'sourceLifecycle' \
+    'reportExports' \
+    'privacyPurgeExecution' \
+    'activeMatterState' \
+    'runtimeFeedback' \
+    'fullSpecCompletionGate'
+  do
+    grep -q "$required_app_depth_term" "$workspace_path/data/app-depth-contract.json" 2>/dev/null || return 1
+  done
+  grep -q 'app-depth source contract' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  grep -qi 'app-depth source-backed implementation' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  if grep -qi 'scaffold-depth and offline-first' "$workspace_path/docs/spec-coverage.md" 2>/dev/null; then
+    return 1
+  fi
   return 0
 }
 
@@ -2512,6 +2618,151 @@ EOF
   {
     printf 'Applied source-backed native-mobile product data and validation transform.\n'
     printf 'Updated fixture, coverage, and validation checks for representative product-depth cases.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_app_depth_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+
+  app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
+
+  mkdir -p "$workspace_path/data" "$workspace_path/docs" "$workspace_path/scripts"
+
+  cat > "$workspace_path/data/app-depth-contract.json" <<EOF
+{
+  "app": "$app_name",
+  "contractKind": "source-backed-native-mobile-app-depth/v1",
+  "fullSpecCompletionGate": {
+    "claim": "A broad full-app request may only be called complete after source, runtime, platform, privacy, and release evidence are all present.",
+    "rejects": ["scaffold-only completion", "renderer-only completion", "fixture-only completion", "unverified legal/domain claims", "unverified store readiness"]
+  },
+  "localStateStore": {
+    "offlineFirst": true,
+    "objects": ["declarations", "entities", "relationships", "obligations", "events", "activeMatters", "sourceDecisions", "privacyOperations"],
+    "requiredRuntimeEvidence": ["create", "read", "update", "delete", "export", "purge"]
+  },
+  "workflowActions": [
+    {"id": "declare-life-object", "screen": "discovery", "result": "updates entities and relationships"},
+    {"id": "inspect-obligation", "screen": "obligations", "result": "shows source, risk, burden, confidence, procedure, and deadline"},
+    {"id": "simulate-change", "screen": "simulation", "result": "previews added, removed, and changed obligations"},
+    {"id": "record-event", "screen": "events", "result": "adds a timestamped event and affected obligation links"},
+    {"id": "resolve-active-matter", "screen": "atlas", "result": "updates active matter state without deleting history"}
+  ],
+  "sourceLifecycle": {
+    "states": ["uninspected", "accepted", "challenged", "dismissed", "needs-local-confirmation", "superseded"],
+    "actions": ["inspect", "challenge", "dismiss", "restore", "mark uncertain"],
+    "requiresHumanLegibility": true
+  },
+  "reportExports": {
+    "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas", "source confidence"],
+    "actions": ["preview", "share", "print", "export local copy"],
+    "privacyRule": "exports are user-initiated and disclose what will leave the device"
+  },
+  "privacyPurgeExecution": {
+    "modes": ["observatory", "vault", "ephemeral", "amnesiac"],
+    "actions": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
+    "requiresConfirmation": true
+  },
+  "activeMatterState": {
+    "states": ["open", "waiting", "deadline pending", "mitigated", "resolved", "archived"],
+    "fields": ["nextDeadline", "risk", "burden", "confidence", "sourceState", "procedureStep"]
+  },
+  "runtimeFeedback": {
+    "emptyStates": ["no mapped obligations", "no active matters", "no source selected"],
+    "progressStates": ["saving locally", "rendering report", "purging selected data"],
+    "errorStates": ["validation failed", "source unavailable", "export cancelled"]
+  }
+}
+EOF
+
+  coverage_tmp="$workspace_path/docs/spec-coverage.md.tmp"
+  sed 's/The current implementation is scaffold-depth and offline-first\. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers\./The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers./' \
+    "$workspace_path/docs/spec-coverage.md" > "$coverage_tmp" && mv "$coverage_tmp" "$workspace_path/docs/spec-coverage.md"
+  if ! grep -q '## App-Depth Source Contract' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## App-Depth Source Contract
+
+The checked-in app-depth source contract prevents broad full-app requests from being satisfied by scaffold or renderer evidence alone. It defines the source-backed runtime surface that still needs implementation evidence before anyone can claim full app completion.
+
+| App-depth area | Implemented in | Verification |
+| --- | --- | --- |
+| Full-spec completion gate | `data/app-depth-contract.json` `fullSpecCompletionGate` | `scripts/validate.sh` rejects scaffold-depth-only completion language |
+| Local state store contract | `data/app-depth-contract.json` `localStateStore` | `scripts/validate.sh` checks persisted object and CRUD/export/purge terms |
+| Workflow action contract | `data/app-depth-contract.json` `workflowActions` | `scripts/validate.sh` checks declaration, inspection, simulation, event, and active-matter actions |
+| Source lifecycle | `data/app-depth-contract.json` `sourceLifecycle` | `scripts/validate.sh` checks challenge, dismiss, restore, and uncertainty states |
+| Report share/print/export | `data/app-depth-contract.json` `reportExports` | `scripts/validate.sh` checks share, print, and export terms |
+| Privacy purge execution | `data/app-depth-contract.json` `privacyPurgeExecution` | `scripts/validate.sh` checks purge, erase, rebuild, and confirmation terms |
+| Active matter state | `data/app-depth-contract.json` `activeMatterState` | `scripts/validate.sh` checks state, deadline, risk, burden, confidence, and procedure fields |
+| Runtime feedback states | `data/app-depth-contract.json` `runtimeFeedback` | `scripts/validate.sh` checks empty, progress, and error states |
+EOF
+  fi
+
+  if ! grep -q 'app-depth source contract' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/app-depth-contract.json
+require_grep 'localStateStore' data/app-depth-contract.json 'app-depth source contract local state'
+require_grep 'workflowActions' data/app-depth-contract.json 'app-depth source contract workflows'
+require_grep 'sourceLifecycle' data/app-depth-contract.json 'app-depth source contract lifecycle'
+require_grep 'reportExports' data/app-depth-contract.json 'app-depth source contract reports'
+require_grep 'privacyPurgeExecution' data/app-depth-contract.json 'app-depth source contract purge execution'
+require_grep 'activeMatterState' data/app-depth-contract.json 'app-depth source contract active matters'
+require_grep 'runtimeFeedback' data/app-depth-contract.json 'app-depth source contract feedback states'
+require_grep 'fullSpecCompletionGate' data/app-depth-contract.json 'app-depth source contract completion gate'
+require_grep 'share' data/app-depth-contract.json 'report share action'
+require_grep 'print' data/app-depth-contract.json 'report print action'
+require_grep 'dismiss' data/app-depth-contract.json 'source dismiss action'
+require_grep 'export before deletion' data/app-depth-contract.json 'privacy export before deletion action'
+require_grep 'app-depth source-backed implementation' docs/spec-coverage.md 'app-depth coverage language'
+if grep -qi 'scaffold-depth and offline-first' docs/spec-coverage.md; then
+  printf '%s\n' 'coverage must not describe full-spec work as scaffold-depth only' >&2
+  exit 1
+fi
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/app-depth-contract.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/app-depth-contract.json docs/spec-coverage.md scripts/validate.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged app-depth changes"
+    elif (cd "$workspace_path" && git commit -m "Add source-backed native mobile app-depth contract" >/dev/null 2>&1); then
+      commit_status="committed source-backed native mobile app-depth contract"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied source-backed native-mobile app-depth contract transform.\n'
+    printf 'Added full-spec gating, runtime-state, workflow-action, report/export, source-lifecycle, active-matter, and privacy-purge contracts.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'

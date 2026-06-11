@@ -83,6 +83,11 @@ if ! programming_prompt_primary_action_is_implementation 'Implement the next sou
   exit 1
 fi
 
+if ! programming_prompt_primary_action_is_implementation 'Continue building the native mobile app toward full spec compliance.'; then
+  printf '%s\n' "continue-building prompts should be treated as implementation-first prompts" >&2
+  exit 1
+fi
+
 prompt_requires_code_implementation 'Implement a product-depth Good Citizen data and validation slice without editing SPEC.md. Make the checked-in source model and fixture substantially more to-spec, update docs/spec-coverage.md and scripts/validate.sh, run render and validation, and commit the result.' || {
   printf '%s\n' "source model, fixture, validation, and commit prompts should force programming execution" >&2
   exit 1
@@ -127,6 +132,16 @@ programming_prompt_requests_native_mobile_product_data_slice 'Implement a produc
   printf '%s\n' "explicit product data/validation prompt should be detected for source-data transform" >&2
   exit 1
 }
+
+programming_prompt_requests_native_mobile_full_app_depth 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' || {
+  printf '%s\n' "broad full-app native-mobile prompt should be detected for app-depth gating" >&2
+  exit 1
+}
+
+if programming_prompt_requests_native_mobile_full_app_depth 'Implement a product-depth Good Citizen data and validation slice with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, and purge controls.'; then
+  printf '%s\n' "product-depth slice prompt should not be hijacked by full-app app-depth gating" >&2
+  exit 1
+fi
 
 if programming_prompt_requests_native_mobile_ui_sections 'Improve the native mobile renderer so IR primitives become richer screen sections.'; then
   printf '%s\n' "generic UI renderer prompts should stay model-led unless generated platform files are explicit" >&2
@@ -565,8 +580,104 @@ final_has_high_risk_fail_closed_contract "$product_verify_final" 3 || {
   exit 1
 }
 
+if programming_source_contract_native_mobile_app_depth_ready "$workspace"; then
+  printf '%s\n' "product-data readiness alone should not satisfy app-depth readiness" >&2
+  exit 1
+fi
+
+app_depth_changed_paths="$tmpdir/app-depth-changed-paths.txt"
+app_depth_report="$tmpdir/app-depth-report.txt"
+programming_apply_source_contract_native_mobile_app_depth_slice \
+  "$workspace" \
+  "Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md, making honest source-backed progress without claiming unverified store readiness." \
+  "$app_depth_changed_paths" \
+  "$app_depth_report" || {
+    printf '%s\n' "native mobile app-depth transform failed" >&2
+    sed -n '1,260p' "$app_depth_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+programming_source_contract_native_mobile_app_depth_ready "$workspace" || {
+  printf '%s\n' "app-depth readiness should detect source-backed app-depth contract" >&2
+  exit 1
+}
+
+for required_app_depth_path in \
+  data/app-depth-contract.json \
+  docs/spec-coverage.md \
+  scripts/validate.sh
+do
+  grep -q "^$required_app_depth_path$" "$app_depth_changed_paths" || {
+    printf '%s\n' "app-depth transform did not report changed path: $required_app_depth_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "app-depth generated project did not validate" >&2
+  exit 1
+}
+
+grep -q 'committed source-backed native mobile app-depth contract' "$app_depth_report" || {
+  printf '%s\n' "app-depth transform report missing commit status" >&2
+  sed -n '1,260p' "$app_depth_report" >&2
+  exit 1
+}
+
+if grep -qi 'scaffold-depth and offline-first' "$workspace/docs/spec-coverage.md"; then
+  printf '%s\n' "app-depth transform should remove scaffold-depth completion language from coverage" >&2
+  exit 1
+fi
+
+app_depth_verify_output=$(seed_programming_spec_contract_verify_output 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' 'Goal:
+- Complete Good Citizen to spec' "$workspace")
+app_depth_verify_final=$(printf '%s\n' "$app_depth_verify_output" | awk '
+  BEGIN { in_final = 0 }
+  /^FINAL:[[:space:]]*$/ { in_final = 1; next }
+  in_final == 1 { print }
+')
+printf '%s\n' "$app_depth_verify_output" | grep -q 'Outcome: Verified a source-backed native mobile app-depth slice toward the full app spec' || {
+  printf '%s\n' "full-app VERIFY seed should describe app-depth verification, not scaffold/product-data completion" >&2
+  exit 1
+}
+
+printf '%s\n' "$app_depth_verify_output" | grep -q 'not a claim of store-ready or legally complete product completion' || {
+  printf '%s\n' "full-app VERIFY seed should explicitly avoid false full-product readiness claims" >&2
+  exit 1
+}
+
+final_has_runtime_command_evidence_contract "$app_depth_verify_final" 1 || {
+  printf '%s\n' "app-depth VERIFY seed should satisfy runtime command evidence contract" >&2
+  exit 1
+}
+
+final_has_claim_evidence_completeness_contract "$app_depth_verify_final" || {
+  printf '%s\n' "app-depth VERIFY seed should satisfy claim-evidence completeness contract" >&2
+  exit 1
+}
+
+final_has_high_risk_fail_closed_contract "$app_depth_verify_final" 3 || {
+  printf '%s\n' "app-depth VERIFY seed should satisfy high-risk fail-closed contract" >&2
+  exit 1
+}
+
 grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
   printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_app_depth_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed app-depth source-contract implementation before model calls for broad full-app prompts" >&2
+  exit 1
+}
+
+grep -q 'programming_apply_source_contract_native_mobile_app_depth_slice "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should call native-mobile app-depth fallback for broad full-app prompts" >&2
+  exit 1
+}
+
+grep -q 'verifying governed native-mobile app-depth contract' "$loop_file" || {
+  printf '%s\n' "controller loop should name app-depth native-mobile verification in stream output" >&2
   exit 1
 }
 
@@ -672,6 +783,36 @@ grep -q 'source_contract_verify_final_output_ok=1' "$loop_file" || {
   printf '%s\n' "controller loop should preserve governed source-contract verification finals through final-output normalization" >&2
   exit 1
 }
+
+grep -q 'programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "controller loop should preserve governed app-depth finals for broad full-app prompts through final-output normalization" >&2
+  exit 1
+}
+
+grep -q 'Preserved governed source-contract verification final' "$loop_file" || {
+  printf '%s\n' "finalizer should preserve deterministic governed source-contract finals before model synthesis" >&2
+  exit 1
+}
+
+grep -q 'source_contract_preserved_final_ok=1' "$loop_file" || {
+  printf '%s\n' "finalizer should classify verified governed finals before replacing generic summaries" >&2
+  exit 1
+}
+
+grep -q 'source_contract_verify_preserved_final=' "$loop_file" || {
+  printf '%s\n' "controller loop should carry verified governed finals forward past later final-section mutation" >&2
+  exit 1
+}
+
+grep -q '\[ "$active_run_mode" = "programming" \]' "$loop_file" || {
+  printf '%s\n' "source-contract finalization should respect queue-locked active programming mode" >&2
+  exit 1
+}
+
+if sed -n '/source_contract_preserved_final=$(trim "$final_section")/,/Preserved governed source-contract verification final/p' "$loop_file" | grep -q '\[ -z "$(trim "$assistant_output")" \]'; then
+  printf '%s\n' "finalizer should not preserve governed finals only when assistant_output is empty" >&2
+  exit 1
+fi
 
 scaffold_line=$(grep -n 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
 expansion_line=$(grep -n 'programming_apply_source_contract_native_mobile_expansion "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)

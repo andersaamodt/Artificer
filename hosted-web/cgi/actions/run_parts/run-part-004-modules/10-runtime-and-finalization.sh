@@ -1110,6 +1110,20 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path" && \
+         ! programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile app-depth contract."
+        iteration_output=$(seed_programming_spec_contract_app_depth_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_source_expansion "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
@@ -1141,7 +1155,9 @@ EOF
          [ -s "$contract_file" ] && \
 	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
 	         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
-	        if programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
+	        if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile app-depth contract."
+	        elif programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
 	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile product data."
 	        elif programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
 	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile UI sections."
@@ -1598,6 +1614,7 @@ EOF
                final_has_claim_evidence_completeness_contract "$final_trimmed" && \
                final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
               source_contract_verify_seed_final_ok=1
+              source_contract_verify_preserved_final=$final_trimmed
             fi
             if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
               if [ "$adversarial_reasoning_required" -eq 1 ]; then
@@ -1764,6 +1781,7 @@ EOF
                final_has_claim_evidence_completeness_contract "$source_contract_verify_seed_final" && \
                final_has_high_risk_fail_closed_contract "$source_contract_verify_seed_final" "$run_command_success_total"; then
               source_contract_verify_seed_final_ok=1
+              source_contract_verify_preserved_final=$source_contract_verify_seed_final
             fi
             if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
               final_trimmed=$(trim "$final_section")
@@ -2499,6 +2517,7 @@ EOF
                              final_has_claim_evidence_completeness_contract "$source_contract_verify_final_candidate" && \
                              final_has_high_risk_fail_closed_contract "$source_contract_verify_final_candidate" "$run_command_success_total"; then
                           source_contract_verify_completion_allowed=1
+                          source_contract_verify_preserved_final=$source_contract_verify_final_candidate
                           done_claim="yes"
                           verify_success_signal=1
                         fi
@@ -2976,6 +2995,7 @@ EOF
 	                source_contract_expansion_applied=0
 	                source_contract_platform_renderer_applied=0
 	                source_contract_product_data_applied=0
+	                source_contract_app_depth_applied=0
                 if [ "$allow_workspace_writes" -eq 1 ] && \
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -2993,6 +3013,29 @@ EOF
                       "Proceed with deterministic governed scaffold and verify generated artifacts"
                   fi
                   rm -f "$scaffold_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_scaffold_ready "$workspace_path" && \
+                   ! programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+                  app_depth_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_app_depth_slice "$workspace_path" "$augmented_user_prompt" "$app_depth_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    source_contract_app_depth_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$app_depth_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile app-depth contract" \
+                      "Model did not produce a usable project-depth patch for a broad source-backed native-mobile app contract" \
+                      "Proceed with deterministic governed app-depth contract and verify full-spec gating"
+                  fi
+                  rm -f "$app_depth_changed_paths_file"
                 fi
 
                 if [ "$allow_workspace_writes" -eq 1 ] && \
@@ -4246,6 +4289,29 @@ EOF
       assistant_output="I need command approval to continue. Approve the requested command and run again."
     fi
 
+    source_contract_preserved_final=$(trim "${source_contract_verify_preserved_final-}")
+    if [ -z "$source_contract_preserved_final" ]; then
+      source_contract_preserved_final=$(trim "$final_section")
+    fi
+    source_contract_preserved_final_ok=0
+    if [ "$final_state_mode" = "DONE" ] && \
+       [ "$active_run_mode" = "programming" ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"; } && \
+       [ -n "$source_contract_preserved_final" ] && \
+       [ "$source_contract_preserved_final" != "NONE" ] && \
+       final_has_runtime_command_evidence_contract "$source_contract_preserved_final" "$runtime_claim_map_required" && \
+       final_has_claim_evidence_completeness_contract "$source_contract_preserved_final" && \
+       final_has_high_risk_fail_closed_contract "$source_contract_preserved_final" "$run_command_success_total"; then
+      source_contract_preserved_final_ok=1
+    fi
+    if [ "$source_contract_preserved_final_ok" -eq 1 ]; then
+      assistant_output=$source_contract_preserved_final
+      stream_emit_line "$stream_output_file" "Preserved governed source-contract verification final."
+    fi
+
     if [ -z "$(trim "$assistant_output")" ] && [ "$final_state_mode" = "DONE" ]; then
       synthesis_requirements_text=$(cat <<'EOF'
 Write a concise final response:
@@ -4405,11 +4471,11 @@ EOF
 
     source_contract_verify_final_output_ok=0
     if [ "$final_state_mode" = "DONE" ] && \
-       [ "$run_mode" = "programming" ] && \
+       [ "$active_run_mode" = "programming" ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-       programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"; } && \
        final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
        final_has_claim_evidence_completeness_contract "$assistant_output" && \
        final_has_high_risk_fail_closed_contract "$assistant_output" "$run_command_success_total"; then

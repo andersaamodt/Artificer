@@ -283,7 +283,7 @@ final_has_runtime_command_evidence_contract() {
 
 claim_evidence_map_entry_count() {
   final_text=$1
-  if [ -z "$(trim "$final_text")" ]; then
+  if [ -z "$final_text" ]; then
     printf '%s' "0"
     return 0
   fi
@@ -305,7 +305,7 @@ claim_evidence_map_entry_count() {
         next
       }
 
-      if (stripped ~ /^[-*]?[[:space:]]*additional claim map entry:/) {
+      if (stripped ~ /^additional claim map entry:/ || stripped ~ /^[-*][[:space:]]+additional claim map entry:/ || stripped ~ /^[0-9]+[.)][[:space:]]+additional claim map entry:/) {
         if (line ~ /->/) entries++
         next
       }
@@ -1505,4 +1505,3 @@ normalize_source_quality_contradiction_contract() {
 
   printf '%s' "$final_text"
 }
-
