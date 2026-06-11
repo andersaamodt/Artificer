@@ -1049,6 +1049,16 @@ EOF
           use_seeded_programming_narrow_slice_controller=0
         fi
       fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "INVESTIGATE" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null; then
+        stream_emit_line "$stream_output_file" "Step $iteration: inspecting spec contract and workspace layout."
+        iteration_output=$(seed_programming_spec_contract_investigate_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ]; then
         if [ -n "$stream_output_file" ]; then
           ARTIFICER_STREAM_FILE="$stream_output_file"

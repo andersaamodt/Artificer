@@ -288,6 +288,44 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_investigate_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=inspect spec contract sources and project layout before design
+confidence=0.48
+
+COMMANDS:
+- sed -n '1,220p' SPEC.md
+- find . -maxdepth 3 -type f
+- git status --short
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- seeded spec-backed investigation from the source contract before design
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 programming_quick_narrow_slice_focus_commands() {
   plan_file=$1
   contract_file=$2
