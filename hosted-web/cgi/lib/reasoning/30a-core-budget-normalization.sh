@@ -1,11 +1,32 @@
+query_param_from_data() {
+  query_param_key=$1
+  query_param_data=$2
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$query_param_key" "$query_param_data" <<'PY'
+import sys
+import urllib.parse
+
+key = sys.argv[1]
+data = sys.argv[2]
+for name, value in urllib.parse.parse_qsl(data, keep_blank_values=True):
+    if name == key:
+        print(value, end="")
+        break
+PY
+    return 0
+  fi
+
+  printf '%s' "$query_param_data" | tr '&' '\n' | awk -F= -v key="$query_param_key" '$1 == key { print substr($0, length($1) + 2); exit }'
+}
+
 param() {
   key=$1
   value=""
   if [ -n "$post_data" ]; then
-    value=$(get-query-param "$key" "$post_data")
+    value=$(query_param_from_data "$key" "$post_data")
   fi
   if [ -z "$value" ] && [ -n "$query_data" ]; then
-    value=$(get-query-param "$key" "$query_data")
+    value=$(query_param_from_data "$key" "$query_data")
   fi
   printf '%s' "$value"
 }

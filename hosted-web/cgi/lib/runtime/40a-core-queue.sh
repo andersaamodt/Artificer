@@ -2282,9 +2282,6 @@ queue_finalize_for_run_item() {
   running_file="$queue_dir/running.txt"
   running_id=$(read_file_line "$queue_dir/running.id" "")
 
-  if [ ! -f "$running_file" ]; then
-    return 0
-  fi
   if [ -n "$running_id" ] && [ "$running_id" != "$item_id" ]; then
     return 0
   fi
