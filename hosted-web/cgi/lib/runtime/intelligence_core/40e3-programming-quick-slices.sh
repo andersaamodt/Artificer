@@ -419,6 +419,43 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_implement_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.68
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile scaffold implementation
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 programming_prompt_requests_native_mobile_contract() {
   prompt_text=$1
   if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then

@@ -14,6 +14,10 @@ trim() {
 
 . "$quick_file"
 
+programming_task_snippet_for_prompt() {
+  printf '%s\n' "Build Good Citizen native mobile"
+}
+
 cat > "$tmpdir/SPEC.md" <<'SPEC'
 - Good Citizen is an obligation atlas.
 - Good Citizen should have a jurisdictional map.
@@ -72,6 +76,18 @@ grep -q 'Applied source-backed native-mobile scaffold' "$report" || {
 
 grep -q 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
   printf '%s\n' "IMPLEMENT loop should call native-mobile scaffold fallback" >&2
+  exit 1
+}
+
+seed_output=$(seed_programming_spec_contract_implement_output 'Build Good Citizen as a native mobile app for Android and iOS.' 'Goal:
+- Build Good Citizen')
+printf '%s\n' "$seed_output" | grep -q 'queued governed source-backed native-mobile scaffold implementation' || {
+  printf '%s\n' "IMPLEMENT seed should queue governed native-mobile scaffold" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_implement_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed IMPLEMENT before model calls for source-backed native-mobile contracts" >&2
   exit 1
 }
 
