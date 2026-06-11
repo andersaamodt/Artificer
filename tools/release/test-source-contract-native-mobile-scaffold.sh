@@ -3,6 +3,7 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
 quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
+history_patch_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e2-workspace-history-patch.sh"
 contract_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f3-final-contract-normalizers.sh"
 state_ui_file="$repo_root/hosted-web/cgi/lib/runtime/40g-state-ui.sh"
 loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
@@ -17,6 +18,7 @@ trim() {
 }
 
 . "$quick_file"
+. "$history_patch_file"
 . "$contract_file"
 . "$state_ui_file"
 
@@ -74,6 +76,16 @@ programming_prompt_is_source_contract_verification 'Re-verify Good Citizen now a
 
 programming_source_contract_native_mobile_scaffold_ready "$workspace" || {
   printf '%s\n' "existing generated native-mobile scaffold should be detected as ready for verification" >&2
+  exit 1
+}
+
+[ "$(autocorrect_readonly_file_command_path "$workspace" "git status --short")" = "git status --short" ] || {
+  printf '%s\n' "git status options should not be rewritten as a missing path" >&2
+  exit 1
+}
+
+[ "$(autocorrect_readonly_file_command_path "$workspace" "ls -la")" = "ls -la" ] || {
+  printf '%s\n' "ls options should not be rewritten as a missing path" >&2
   exit 1
 }
 
@@ -209,6 +221,11 @@ grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "
 
 grep -q 'existing governed native-mobile scaffold detected; routing verification request to VERIFY' "$loop_file" || {
   printf '%s\n' "controller loop should route verify-only existing native-mobile scaffolds to VERIFY" >&2
+  exit 1
+}
+
+grep -q 'source_contract_native_mobile_verify_ready=1' "$loop_file" || {
+  printf '%s\n' "controller loop should recognize ready native-mobile source-contract verification before quick-slice routing" >&2
   exit 1
 }
 

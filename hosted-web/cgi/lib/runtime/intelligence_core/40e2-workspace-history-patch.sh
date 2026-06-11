@@ -963,7 +963,7 @@ recover_new_files_patch_candidate() {
   ' > "$recover_index"
 
   if [ -s "$recover_index" ]; then
-    while IFS='	' read -r out_path out_tmp; do
+    while IFS='  ' read -r out_path out_tmp; do
       out_path=$(trim "$out_path")
       out_tmp=$(trim "$out_tmp")
       [ -n "$out_path" ] || continue
@@ -1501,12 +1501,18 @@ autocorrect_readonly_file_command_path() {
       ;;
   esac
 
-  last_token=$(printf '%s\n' "$command_trimmed" | awk '{print $NF}')
-  last_token=$(trim "$last_token")
-  if ! is_safe_relative_path "$last_token"; then
-    printf '%s' "$raw_command"
-    return 0
-  fi
+        last_token=$(printf '%s\n' "$command_trimmed" | awk '{print $NF}')
+        last_token=$(trim "$last_token")
+        case "$last_token" in
+          -*)
+            printf '%s' "$raw_command"
+            return 0
+            ;;
+        esac
+        if ! is_safe_relative_path "$last_token"; then
+          printf '%s' "$raw_command"
+          return 0
+        fi
   if [ -e "$workspace_root/$last_token" ]; then
     printf '%s' "$raw_command"
     return 0

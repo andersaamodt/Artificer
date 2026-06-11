@@ -872,17 +872,36 @@ EOF
       command_slot_guidance=$(cat "$command_slot_guidance_file")
       rm -f "$command_slot_guidance_file"
 
-      use_seeded_programming_controller=0
-      use_seeded_programming_narrow_slice_controller=0
-      if { [ "$programming_quick_bounded_run" -eq 1 ] || [ "$programming_quick_narrow_slice_run" -eq 1 ]; } && [ "$iteration" -eq 1 ] && [ "$run_command_success_total" -eq 0 ] && [ "$state_mode" = "INVESTIGATE" ]; then
-        use_seeded_programming_controller=1
-      elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -eq 2 ] && [ "$run_command_success_total" -gt 0 ] && [ "$state_mode" = "DESIGN" ]; then
-        use_seeded_programming_narrow_slice_controller=1
+            use_seeded_programming_controller=0
+            use_seeded_programming_narrow_slice_controller=0
+            source_contract_native_mobile_verify_ready=0
+            if [ "$active_run_mode" = "programming" ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+               programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+               programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+              source_contract_native_mobile_verify_ready=1
+              if [ "$state_mode" != "VERIFY" ]; then
+                state_mode="VERIFY"
+                state_set "$state_file" "mode" "VERIFY"
+                state_set "$state_file" "blocking" "none"
+                stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
+              fi
+            fi
+            if { [ "$programming_quick_bounded_run" -eq 1 ] || [ "$programming_quick_narrow_slice_run" -eq 1 ]; } && [ "$iteration" -eq 1 ] && [ "$run_command_success_total" -eq 0 ] && [ "$state_mode" = "INVESTIGATE" ]; then
+              use_seeded_programming_controller=1
+            elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -eq 2 ] && [ "$run_command_success_total" -gt 0 ] && [ "$state_mode" = "DESIGN" ]; then
+              use_seeded_programming_narrow_slice_controller=1
       elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -ge 3 ] && [ "$state_mode" = "IMPLEMENT" ]; then
         use_seeded_programming_narrow_slice_controller=1
-      elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -ge 4 ] && [ "$state_mode" = "VERIFY" ]; then
-        use_seeded_programming_narrow_slice_controller=1
-      fi
+            elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -ge 4 ] && [ "$state_mode" = "VERIFY" ]; then
+              use_seeded_programming_narrow_slice_controller=1
+            fi
+            if [ "$source_contract_native_mobile_verify_ready" -eq 1 ] && [ "$state_mode" = "VERIFY" ]; then
+              use_seeded_programming_controller=0
+              use_seeded_programming_narrow_slice_controller=0
+            fi
 
       controller_prompt=$(cat <<EOF
 $controller_role_line
@@ -1026,20 +1045,7 @@ EOF
 
       controller_retry_used=0
       controller_format_retry_used=0
-      if [ "$active_run_mode" = "programming" ] && \
-         [ "$state_mode" = "IMPLEMENT" ] && \
-         [ -s "$contract_file" ] && \
-         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
-         programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
-         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
-        state_mode="VERIFY"
-        state_set "$state_file" "mode" "VERIFY"
-        state_set "$state_file" "blocking" "none"
-        use_seeded_programming_narrow_slice_controller=0
-        stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
-      fi
-      if [ "$use_seeded_programming_controller" -eq 1 ]; then
+            if [ "$use_seeded_programming_controller" -eq 1 ]; then
         stream_emit_line "$stream_output_file" "Step $iteration: starting immediate workspace discovery."
         iteration_output=$(seed_programming_quick_controller_output "$augmented_user_prompt" "$plan_text")
       elif [ "$use_seeded_programming_narrow_slice_controller" -eq 1 ]; then
@@ -1528,18 +1534,32 @@ EOF
           runtime_claim_map_required=1
         fi
       fi
-      if [ "$verification_contract_required" -eq 1 ] || [ "$source_quality_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
-        claim_evidence_contract_required=1
-      fi
-      if [ "$runtime_claim_map_required" -eq 1 ]; then
-        claim_evidence_contract_required=1
-      fi
-      final_trimmed=$(trim "$final_section")
-      if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ]; then
-        if [ "$adversarial_reasoning_required" -eq 1 ]; then
-          final_section=$(normalize_adversarial_final_contract "$final_trimmed" "$augmented_user_prompt")
-          final_trimmed=$(trim "$final_section")
-        fi
+            if [ "$verification_contract_required" -eq 1 ] || [ "$source_quality_contract_required" -eq 1 ] || prompt_prefers_reasoning_completion "$classification_prompt"; then
+              claim_evidence_contract_required=1
+            fi
+            if [ "$runtime_claim_map_required" -eq 1 ]; then
+              claim_evidence_contract_required=1
+            fi
+            final_trimmed=$(trim "$final_section")
+            source_contract_verify_seed_final_ok=0
+            if [ "$active_run_mode" = "programming" ] && \
+               [ "$state_mode" = "VERIFY" ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+               programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+               [ -n "$final_trimmed" ] && \
+               [ "$final_trimmed" != "NONE" ] && \
+               final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required" && \
+               final_has_claim_evidence_completeness_contract "$final_trimmed" && \
+               final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
+              source_contract_verify_seed_final_ok=1
+            fi
+            if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              if [ "$adversarial_reasoning_required" -eq 1 ]; then
+                final_section=$(normalize_adversarial_final_contract "$final_trimmed" "$augmented_user_prompt")
+                final_trimmed=$(trim "$final_section")
+              fi
         if [ "$cross_domain_reasoning_required" -eq 1 ]; then
           final_section=$(normalize_cross_domain_final_contract "$final_trimmed" "$augmented_user_prompt")
           final_trimmed=$(trim "$final_section")
@@ -1661,10 +1681,10 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration decision-completeness gate blocked completion; requesting fuller decision structure."
         fi
       fi
-      if [ "$verification_contract_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_verification_contract "$final_trimmed"; then
-          append_failure_entry "$failures_file" "iteration-$iteration:verification-contract" \
+            if [ "$verification_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_verification_contract "$final_trimmed"; then
+                append_failure_entry "$failures_file" "iteration-$iteration:verification-contract" \
             "Final section lacked verification-depth signals" \
             "Prompt required verification quality but FINAL missed one or more of verification evidence/disconfirming evidence/risk register signals" \
             "Require a revised FINAL with explicit verification evidence and invalidation criteria before completion"
@@ -1674,9 +1694,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration verification-quality gate blocked completion; requesting explicit verification evidence."
         fi
       fi
-      if [ "$source_quality_contract_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_source_quality_contradiction_contract "$final_trimmed"; then
+            if [ "$source_quality_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_source_quality_contradiction_contract "$final_trimmed"; then
           append_failure_entry "$failures_file" "iteration-$iteration:source-quality-contradiction-contract" \
             "Final section lacked source-quality ranking or contradiction-resolution signals" \
             "Reasoning completion required source-confidence tiers plus explicit contradiction handling, but FINAL was missing one or more required signals" \
@@ -1687,22 +1707,23 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration source-quality gate blocked completion; requesting confidence-tiered source ranking with contradiction resolution."
         fi
       fi
-	      source_contract_verify_seed_final_ok=0
-	      source_contract_verify_seed_final=$(trim "$final_section")
-	      if [ "$active_run_mode" = "programming" ] && \
-	         [ "$state_mode" = "VERIFY" ] && \
-	         [ -s "$contract_file" ] && \
-	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-	         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
-	         [ -n "$source_contract_verify_seed_final" ] && \
-	         [ "$source_contract_verify_seed_final" != "NONE" ] && \
-	         final_has_runtime_command_evidence_contract "$source_contract_verify_seed_final" "$runtime_claim_map_required" && \
-	         final_has_high_risk_fail_closed_contract "$source_contract_verify_seed_final" "$run_command_success_total"; then
-	        source_contract_verify_seed_final_ok=1
-	      fi
-	      if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
-	        final_trimmed=$(trim "$final_section")
-	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required"; then
+            source_contract_verify_seed_final=$(trim "$final_section")
+            if [ "$source_contract_verify_seed_final_ok" -ne 1 ] && \
+               [ "$active_run_mode" = "programming" ] && \
+               [ "$state_mode" = "VERIFY" ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+               [ -n "$source_contract_verify_seed_final" ] && \
+               [ "$source_contract_verify_seed_final" != "NONE" ] && \
+               final_has_runtime_command_evidence_contract "$source_contract_verify_seed_final" "$runtime_claim_map_required" && \
+               final_has_claim_evidence_completeness_contract "$source_contract_verify_seed_final" && \
+               final_has_high_risk_fail_closed_contract "$source_contract_verify_seed_final" "$run_command_success_total"; then
+              source_contract_verify_seed_final_ok=1
+            fi
+            if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required"; then
           append_failure_entry "$failures_file" "iteration-$iteration:runtime-command-evidence-contract" \
             "Final section lacked runtime command-backed evidence anchors" \
             "Run had successful command traces but FINAL missed command-anchored verification evidence or required claim map" \
@@ -1713,9 +1734,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration runtime-evidence gate blocked completion; requesting command-backed evidence anchors."
         fi
       fi
-	      if [ "$claim_evidence_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
-	        final_trimmed=$(trim "$final_section")
-	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_claim_evidence_completeness_contract "$final_trimmed"; then
+            if [ "$claim_evidence_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_claim_evidence_completeness_contract "$final_trimmed"; then
           append_failure_entry "$failures_file" "iteration-$iteration:claim-evidence-completeness-contract" \
             "Final section lacked claim-to-evidence map completeness signals" \
             "Reasoning completion required at least two claim-map entries with verification and invalidation links plus caveats, but FINAL remained under-specified" \
@@ -1726,9 +1747,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration claim-evidence gate blocked completion; requesting multi-claim evidence mapping."
         fi
       fi
-      if [ "$scenario_depth_contract_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_scenario_specific_depth "$final_trimmed" "$augmented_user_prompt"; then
+            if [ "$scenario_depth_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_scenario_specific_depth "$final_trimmed" "$augmented_user_prompt"; then
           append_failure_entry "$failures_file" "iteration-$iteration:scenario-depth-contract" \
             "Final section lacked scenario-specific depth anchors" \
             "Reasoning completion required scenario-anchored detail with conditional trigger logic, but FINAL remained generic or untethered to concrete prompt anchors" \
@@ -1739,8 +1760,8 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration scenario-depth gate blocked completion; requesting prompt-anchored if/when trigger specificity."
         fi
       fi
-      if [ "$time_window_contract_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
+            if [ "$time_window_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
         if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_time_window_validation_contract "$final_trimmed"; then
           append_failure_entry "$failures_file" "iteration-$iteration:time-window-validation-contract" \
             "Final section lacked time-windowed validation signals" \
@@ -1752,9 +1773,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration owner-window gate blocked completion; requesting validation owner and review window."
         fi
       fi
-	      if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
-	        final_trimmed=$(trim "$final_section")
-	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
+            if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              final_trimmed=$(trim "$final_section")
+              if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
           append_failure_entry "$failures_file" "iteration-$iteration:high-risk-fail-closed-contract" \
             "Final section lacked fail-closed high-risk verification contract" \
             "High-risk prompt required explicit verification-status/go-no-go/evidence-to-proceed/residual-risk structure with cautious posture" \
@@ -2399,28 +2420,29 @@ EOF
                   state_set "$state_file" "blocking" "design contract incomplete"
                 fi
                 ;;
-	              VERIFY)
-	                source_contract_verify_completion_allowed=0
-	                if [ "$active_run_mode" = "programming" ] && \
-	                   [ -s "$contract_file" ] && \
-	                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-	                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-	                  source_contract_verify_final_candidate=$(trim "$final_section")
-	                  if [ -n "$source_contract_verify_final_candidate" ] && \
-	                     [ "$source_contract_verify_final_candidate" != "NONE" ] && \
-	                     final_has_runtime_command_evidence_contract "$source_contract_verify_final_candidate" "$runtime_claim_map_required" && \
-	                     final_has_high_risk_fail_closed_contract "$source_contract_verify_final_candidate" "$run_command_success_total"; then
-	                    source_contract_verify_completion_allowed=1
-	                    done_claim="yes"
-	                    verify_success_signal=1
-	                  fi
-	                fi
-	                verify_completion_allowed=1
-	                if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_completion_allowed" -ne 1 ]; then
-	                  verify_final_candidate=$(trim "$final_section")
-	                  if [ -z "$verify_final_candidate" ] || [ "$verify_final_candidate" = "NONE" ] || ! final_has_high_risk_fail_closed_contract "$verify_final_candidate" "$run_command_success_total"; then
-	                    verify_completion_allowed=0
-	                  fi
+                    VERIFY)
+                      source_contract_verify_completion_allowed=0
+                      if [ "$active_run_mode" = "programming" ] && \
+                         [ -s "$contract_file" ] && \
+                         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+                        source_contract_verify_final_candidate=$(trim "$final_section")
+                          if [ -n "$source_contract_verify_final_candidate" ] && \
+                             [ "$source_contract_verify_final_candidate" != "NONE" ] && \
+                             final_has_runtime_command_evidence_contract "$source_contract_verify_final_candidate" "$runtime_claim_map_required" && \
+                             final_has_claim_evidence_completeness_contract "$source_contract_verify_final_candidate" && \
+                             final_has_high_risk_fail_closed_contract "$source_contract_verify_final_candidate" "$run_command_success_total"; then
+                          source_contract_verify_completion_allowed=1
+                          done_claim="yes"
+                          verify_success_signal=1
+                        fi
+                      fi
+                      verify_completion_allowed=1
+                      if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_completion_allowed" -ne 1 ]; then
+                        verify_final_candidate=$(trim "$final_section")
+                        if [ -z "$verify_final_candidate" ] || [ "$verify_final_candidate" = "NONE" ] || ! final_has_high_risk_fail_closed_contract "$verify_final_candidate" "$run_command_success_total"; then
+                          verify_completion_allowed=0
+                        fi
                 fi
                 if [ "$verify_completion_allowed" -eq 1 ] && [ "$commands_ok" -eq 1 ] && { [ "$done_claim" = "yes" ] || [ "$verify_success_signal" -eq 1 ]; }; then
                   next_mode="DONE"
@@ -2880,31 +2902,31 @@ EOF
                     "Proceed with the smallest deterministic follow-up slice for the target file"
                 fi
               fi
-	              rm -f "$focused_files_output"
-	            fi
-	          fi
+                    rm -f "$focused_files_output"
+                  fi
+                fi
 
-	          source_contract_scaffold_applied=0
-	          if [ "$allow_workspace_writes" -eq 1 ] && \
-	             [ -s "$contract_file" ] && \
-	             grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-	             { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
-	             programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-	            scaffold_changed_paths_file=$(mktemp)
-	            if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
-	              patch_success=1
-	              source_contract_scaffold_applied=1
-	              programming_record_changed_paths "$changed_paths_file" "$scaffold_changed_paths_file"
-	              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
-	                "Applied source-contract native-mobile scaffold" \
-	                "Model did not produce a usable multi-file project patch for a source-backed native-mobile contract" \
-	                "Proceed with deterministic governed scaffold and verify generated artifacts"
-	            fi
-	            rm -f "$scaffold_changed_paths_file"
-	          fi
+                source_contract_scaffold_applied=0
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+                  scaffold_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$scaffold_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile scaffold" \
+                      "Model did not produce a usable multi-file project patch for a source-backed native-mobile contract" \
+                      "Proceed with deterministic governed scaffold and verify generated artifacts"
+                  fi
+                  rm -f "$scaffold_changed_paths_file"
+                fi
 
-	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
-	            implement_retry_prompt=$(cat <<EOF
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                  implement_retry_prompt=$(cat <<EOF
 You are in IMPLEMENT mode.
 Return ONLY a unified diff patch in a diff code fence, touching at most 5 files.
 No prose.
@@ -2959,8 +2981,8 @@ $implement_models
 EOF
           fi
 
-	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
-	            implement_retry_prompt_2=$(cat <<EOF
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                  implement_retry_prompt_2=$(cat <<EOF
 Return ONLY this format:
 BEGIN_PATCH
 <valid unified diff touching at most 5 files>
@@ -3007,7 +3029,7 @@ $implement_models
 EOF
           fi
 
-	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             implement_files_prompt=$(cat <<EOF
 Return ONLY file blocks in this format (up to 5 files):
 FILE: relative/path.ext
@@ -3100,7 +3122,7 @@ EOF
 
             synthesized_patch=""
             if [ -s "$file_blocks_index" ]; then
-              while IFS='	' read -r out_path out_tmp; do
+              while IFS='  ' read -r out_path out_tmp; do
                 out_path=$(trim "$out_path")
                 out_tmp=$(trim "$out_tmp")
                 [ -n "$out_path" ] || continue
@@ -3137,7 +3159,7 @@ ${file_diff}"
             fi
           fi
 
-	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             focused_patch_prompt=$(cat <<EOF
 You are a coding assistant generating final implementation output.
 Return ONLY a valid unified diff touching at most 5 files.
@@ -3181,7 +3203,7 @@ $implement_models
 EOF
           fi
 
-	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             bootstrap_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
             bootstrap_patch=$(trim "$bootstrap_patch")
             if [ -n "$bootstrap_patch" ]; then
@@ -3214,8 +3236,8 @@ EOF
             fi
           fi
 
-	          if [ "$source_contract_scaffold_applied" -eq 1 ]; then
-	            :
+                if [ "$source_contract_scaffold_applied" -eq 1 ]; then
+                  :
           elif [ "$allow_workspace_writes" -ne 1 ]; then
             printf '%s\n' "Patch blocked by read-only permissions. Switch to Workspace write or Default to apply edits." > "$patch_report_file"
             append_failure_entry "$failures_file" "implement-iteration-$iteration" \
