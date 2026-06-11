@@ -1059,6 +1059,16 @@ EOF
         iteration_output=$(seed_programming_spec_contract_investigate_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
       fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "DESIGN" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null; then
+        stream_emit_line "$stream_output_file" "Step $iteration: deriving a source-backed implementation contract."
+        iteration_output=$(seed_programming_spec_contract_design_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ]; then
         if [ -n "$stream_output_file" ]; then
           ARTIFICER_STREAM_FILE="$stream_output_file"
@@ -2186,11 +2196,21 @@ $recovery_output"
               DESIGN)
                 contract_trimmed=$(trim "$contract_text")
                 if [ -n "$contract_trimmed" ] && [ "$contract_trimmed" != "NONE" ]; then
-                  {
-                    printf '# Contract\n\n'
-                    printf 'Inputs:\nOutputs:\nSide Effects:\nDependencies:\nExit Codes:\nInvariants:\n\n'
-                    printf '%s\n' "$contract_trimmed"
-                  } > "$contract_file"
+                  if [ -s "$contract_file" ] && grep -q '^# Source Contract' "$contract_file" 2>/dev/null; then
+                    contract_stage_file=$(mktemp)
+                    {
+                      sed -n '1,260p' "$contract_file"
+                      printf '\n## Design Contract\n\n'
+                      printf '%s\n' "$contract_trimmed"
+                    } > "$contract_stage_file"
+                    mv "$contract_stage_file" "$contract_file"
+                  else
+                    {
+                      printf '# Contract\n\n'
+                      printf 'Inputs:\nOutputs:\nSide Effects:\nDependencies:\nExit Codes:\nInvariants:\n\n'
+                      printf '%s\n' "$contract_trimmed"
+                    } > "$contract_file"
+                  fi
                 elif [ "$commands_ok" -eq 1 ] && [ ! -s "$contract_file" ]; then
                   {
                     printf '# Contract\n\n'

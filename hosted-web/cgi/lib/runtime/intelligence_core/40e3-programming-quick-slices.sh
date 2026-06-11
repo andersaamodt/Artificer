@@ -326,6 +326,99 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_design_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  native_mobile_contract=0
+  if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then
+    native_mobile_contract=1
+  fi
+
+  if [ "$native_mobile_contract" -eq 1 ]; then
+    contract_outputs=$(cat <<'EOF'
+- app-blueprint/mobile.ir.yaml as the source of truth for shared mobile structure.
+- docs/spec-coverage.md mapping major source requirements to IR sections, generated artifacts, fixtures, and tests.
+- scripts/validate.sh and scripts/render-mobile.sh as POSIX-compatible validation/render entry points.
+- generated/mobile/android and generated/mobile/ios native artifacts produced from the shared source.
+- domain fixtures/model files for source-required entities, relationships, roles, obligations, jurisdictions, statuses, risk/burden/confidence/legibility, procedures, events, simulation, reports, privacy modes, source inspection, and deadlines.
+EOF
+)
+    contract_checks=$(cat <<'EOF'
+- Validation fails when the source IR, coverage checklist, generated Android artifact, generated iOS artifact, or major source-contract concept list is missing.
+- Rendering is reproducible from source files, and generated artifacts are either checked in intentionally or documented as generated outputs.
+- The first screen is a usable app workflow, not a landing page or TODO placeholder.
+EOF
+)
+  else
+    contract_outputs=$(cat <<'EOF'
+- source-of-truth project schema or implementation manifest appropriate to the requested project class.
+- coverage checklist mapping source requirements to files, tests, and generated artifacts.
+- implementation files, fixtures, validation scripts, docs, and reproducible generated outputs where the source contract requires them.
+EOF
+)
+    contract_checks=$(cat <<'EOF'
+- Validation fails when the source-of-truth contract, required implementation artifacts, coverage checklist, or major source requirements are missing.
+- Generated outputs are reproducible from checked-in source files.
+EOF
+)
+  fi
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.62
+
+COMMANDS:
+- sed -n '1,260p' SPEC.md
+- find /Users/andersaamodt/git/wizardry-apps/templates/forge/native-mobile/reference-app -maxdepth 3 -type f
+- git status --short
+
+CONTRACT:
+Inputs:
+- The user request and discovered source specification files are binding.
+- Existing project/tooling conventions must be reused where available.
+Outputs:
+$contract_outputs
+Side Effects:
+- Workspace files may be created or modified.
+- Generated artifacts may be committed only when reproducible from checked-in source.
+Dependencies:
+- POSIX sh, local filesystem, local model/governed runtime, and project-local scripts.
+- wizardry-apps native-mobile reference materials when the project class is native mobile.
+Exit Codes:
+- Validation scripts return 0 only when required contract coverage and generated artifacts are present.
+- Rendering scripts return non-zero on invalid source IR or missing platform output.
+Invariants:
+- Do not replace source-backed work with generic planning or TODO-only documentation.
+- Keep a coverage checklist as the practical projection of the source contract.
+- Keep user-visible output concise; internal traces and reasoning records stay in logs/inspection surfaces.
+- Preserve privacy/offline/security constraints from the source contract as first-class requirements.
+Verification:
+$contract_checks
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- established a source-backed implementation contract and coverage obligations before patching
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 programming_quick_narrow_slice_focus_commands() {
   plan_file=$1
   contract_file=$2
