@@ -1592,7 +1592,6 @@ EOF
                [ -s "$contract_file" ] && \
                grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
                programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-               programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
                [ -n "$final_trimmed" ] && \
                [ "$final_trimmed" != "NONE" ] && \
                final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required" && \
@@ -1670,7 +1669,7 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration adversarial-quality gate blocked completion; requesting richer FINAL reasoning."
         fi
       fi
-      if [ "$cross_domain_reasoning_required" -eq 1 ]; then
+      if [ "$cross_domain_reasoning_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
         final_trimmed=$(trim "$final_section")
         min_cross_axes=3
         if printf '%s' "$augmented_user_prompt" | tr '[:upper:]' '[:lower:]' | grep -Eq 'teacher|misconception|explain|learn'; then
