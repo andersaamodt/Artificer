@@ -1075,6 +1075,20 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+        state_mode="VERIFY"
+        state_set "$state_file" "mode" "VERIFY"
+        state_set "$state_file" "blocking" "none"
+        stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
         stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile scaffold."
         iteration_output=$(seed_programming_spec_contract_implement_output "$augmented_user_prompt" "$plan_text")
@@ -3279,11 +3293,16 @@ EOF
               touched_count=0
               invalid_path=""
               assay_invalid_path=""
+              protected_contract_path=""
               while IFS= read -r rel_path; do
                 [ -n "$rel_path" ] || continue
                 touched_count=$((touched_count + 1))
                 if ! is_safe_relative_path "$rel_path"; then
                   invalid_path=$rel_path
+                  break
+                fi
+                if [ -s "$contract_file" ] && grep -q '^# Source Contract' "$contract_file" 2>/dev/null && programming_path_is_protected_source_contract "$rel_path" "$augmented_user_prompt"; then
+                  protected_contract_path=$rel_path
                   break
                 fi
                 if [ "$assay_run_profile" -eq 1 ] && [ -n "$assay_edit_root" ]; then
@@ -3303,6 +3322,12 @@ EOF
                 append_failure_entry "$failures_file" "implement-iteration-$iteration" \
                   "Unsafe target path: $invalid_path" "Path traversal or invalid characters" \
                   "Restrict patch to safe relative workspace paths"
+              elif [ -n "$protected_contract_path" ]; then
+                printf 'Protected source-contract path in patch: %s\n' "$protected_contract_path" > "$patch_report_file"
+                append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                  "Patch tried to edit protected source-contract path: $protected_contract_path" \
+                  "The source contract is binding evidence for this task, not an implementation target" \
+                  "Do not edit SPEC.md unless the user explicitly asks to change the spec"
               elif [ -n "$assay_invalid_path" ]; then
                 printf 'Assay patch out-of-scope path: %s (allowed prefix: %s/)\n' "$assay_invalid_path" "$assay_edit_root" > "$patch_report_file"
                 append_failure_entry "$failures_file" "implement-iteration-$iteration" \

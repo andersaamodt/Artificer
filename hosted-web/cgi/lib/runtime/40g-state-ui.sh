@@ -571,6 +571,27 @@ patch_already_present_in_scratch() {
   reverse_patch_dry_run_with_strip_level "$scratch_dir" "$patch_file" "$output_file" "1"
 }
 
+file_content_is_model_transport_error() {
+  content_text=$1
+  content_trimmed=$(printf '%s' "$content_text" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  content_lower=$(printf '%s' "$content_trimmed" | tr '[:upper:]' '[:lower:]')
+
+  case "$content_lower" in
+    "timed out while waiting for ollama /api/generate"|\
+    "model timed out"*|\
+    "curl: (28)"*|\
+    "empty response from model"*|\
+    "controller returned empty output"*)
+      return 0
+      ;;
+  esac
+
+  if printf '%s\n' "$content_lower" | grep -Eq '^(timed out while waiting for ollama /api/generate|curl: \([0-9]+\)|model timed out|empty response from model)([[:space:]]|$)'; then
+    return 0
+  fi
+  return 1
+}
+
 run_gate_checks() {
   scratch_dir=$1
   files_list_file=$2
@@ -618,6 +639,11 @@ run_gate_checks() {
     esac
 
     normalized_candidate=$(tr -d '\r' < "$candidate" 2>/dev/null || cat "$candidate")
+    if file_content_is_model_transport_error "$normalized_candidate"; then
+      printf -- '- %s: model transport error text rejected\n' "$rel" >> "$report_file"
+      pass=0
+      continue
+    fi
     if printf '%s' "$normalized_candidate" | grep -Eq '^line 1[[:space:]]*line 2[[:space:]]*$'; then
       printf -- '- %s: placeholder content rejected\n' "$rel" >> "$report_file"
       pass=0

@@ -516,6 +516,51 @@ programming_prompt_requests_native_mobile_contract() {
   return 1
 }
 
+programming_prompt_is_source_contract_verification() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$prompt_lower" | grep -Eq '(^|[^a-z])(re-verify|verify|confirm|check|validate)([^a-z]|$)|satisf(y|ies)|clean committed worktree|command-backed verification'; then
+    return 0
+  fi
+  return 1
+}
+
+programming_source_contract_native_mobile_scaffold_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ] || return 1
+  [ -f "$workspace_path/scripts/render-mobile.sh" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" ] || return 1
+  return 0
+}
+
+programming_prompt_allows_source_contract_edit() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$prompt_lower" | grep -Eq '(edit|update|modify|change|rewrite|amend)[^.\n]*(spec[.]md|source contract)|(spec[.]md|source contract)[^.\n]*(edit|update|modify|change|rewrite|amend)'; then
+    return 0
+  fi
+  return 1
+}
+
+programming_path_is_protected_source_contract() {
+  rel_path=$(programming_normalize_relative_path "${1-}")
+  prompt_text=${2-}
+  [ -n "$rel_path" ] || return 1
+  lower_path=$(printf '%s' "$rel_path" | tr '[:upper:]' '[:lower:]')
+  case "$lower_path" in
+    spec.md|*/spec.md)
+      if programming_prompt_allows_source_contract_edit "$prompt_text"; then
+        return 1
+      fi
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 programming_spec_app_name() {
   workspace_path=$1
   prompt_text=$2

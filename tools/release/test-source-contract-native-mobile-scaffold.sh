@@ -4,6 +4,7 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
 quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
 contract_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f3-final-contract-normalizers.sh"
+state_ui_file="$repo_root/hosted-web/cgi/lib/runtime/40g-state-ui.sh"
 loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
 
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-mobile-scaffold.XXXXXX")
@@ -17,6 +18,7 @@ trim() {
 
 . "$quick_file"
 . "$contract_file"
+. "$state_ui_file"
 
 programming_task_snippet_for_prompt() {
   printf '%s\n' "Build Good Citizen native mobile"
@@ -62,6 +64,40 @@ done
 
 (cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
   printf '%s\n' "generated scaffold did not validate" >&2
+  exit 1
+}
+
+programming_prompt_is_source_contract_verification 'Re-verify Good Citizen now and confirm SPEC.md is satisfied.' || {
+  printf '%s\n' "verify-style source contract prompt should be detected" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_scaffold_ready "$workspace" || {
+  printf '%s\n' "existing generated native-mobile scaffold should be detected as ready for verification" >&2
+  exit 1
+}
+
+programming_path_is_protected_source_contract 'SPEC.md' 'Verify that the project satisfies SPEC.md.' || {
+  printf '%s\n' "SPEC.md should be protected for verify-only source contract tasks" >&2
+  exit 1
+}
+
+if programming_path_is_protected_source_contract 'SPEC.md' 'Update SPEC.md to add the new explicit requirement.'; then
+  printf '%s\n' "SPEC.md should be editable when the user explicitly asks to edit the spec" >&2
+  exit 1
+fi
+
+transport_scratch="$tmpdir/transport-scratch"
+mkdir -p "$transport_scratch/app-blueprint"
+printf '%s\n' 'timed out while waiting for ollama /api/generate' > "$transport_scratch/app-blueprint/mobile.ir.yaml"
+printf '%s\n' 'app-blueprint/mobile.ir.yaml' > "$tmpdir/transport-paths.txt"
+if run_gate_checks "$transport_scratch" "$tmpdir/transport-paths.txt" "$tmpdir/transport-gate.txt" 'Build native mobile app' "$workspace"; then
+  printf '%s\n' "gate should reject model timeout text promoted into a file" >&2
+  exit 1
+fi
+grep -q 'model transport error text rejected' "$tmpdir/transport-gate.txt" || {
+  printf '%s\n' "gate rejection should name model transport error text" >&2
+  cat "$tmpdir/transport-gate.txt" >&2
   exit 1
 }
 
@@ -168,6 +204,16 @@ final_has_high_risk_fail_closed_contract "$verify_final" 3 || {
 
 grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
   printf '%s\n' "controller loop should seed VERIFY before model calls for source-backed native-mobile contracts" >&2
+  exit 1
+}
+
+grep -q 'existing governed native-mobile scaffold detected; routing verification request to VERIFY' "$loop_file" || {
+  printf '%s\n' "controller loop should route verify-only existing native-mobile scaffolds to VERIFY" >&2
+  exit 1
+}
+
+grep -q 'programming_path_is_protected_source_contract "$rel_path" "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "controller loop should protect binding source contract files from patch promotion" >&2
   exit 1
 }
 
