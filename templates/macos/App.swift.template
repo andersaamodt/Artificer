@@ -5821,6 +5821,36 @@ private struct RuntimePreferencesTab: View {
           .lineLimit(1)
           .truncationMode(.middle)
           .textSelection(.enabled)
+        SettingsInfoRow(title: "Compiled core", value: model.compiledCoreReady ? "Ready" : "Missing")
+        if !model.compiledCoreBin.isEmpty {
+          SettingsInfoRow(title: "Binary", value: model.compiledCoreBin)
+        }
+        HStack(spacing: 8) {
+          Button("Refresh Capabilities") {
+            Task { await model.loadCoreCapabilities() }
+          }
+        }
+        .buttonStyle(.bordered)
+        if !model.coreCapabilityMessage.isEmpty {
+          Text(model.coreCapabilityMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        if !model.coreCapabilityRows.isEmpty {
+          VStack(alignment: .leading, spacing: 6) {
+            ForEach(model.coreCapabilityRows) { capability in
+              HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Label(capability.id.replacingOccurrences(of: "_", with: " "), systemImage: capability.governed ? "checkmark.seal" : "circle")
+                Spacer(minLength: 12)
+                Text(capability.status)
+                  .foregroundStyle(.secondary)
+                Text(capability.scope)
+                  .foregroundStyle(.tertiary)
+              }
+              .font(.caption)
+            }
+          }
+        }
       }
       PreferencesSection("Storage") {
         if let daemon = model.daemonStatus {
@@ -5855,6 +5885,8 @@ private struct RuntimePreferencesTab: View {
       }
     }
     .task {
+      await model.refreshDoctor()
+      await model.loadCoreCapabilities()
       await model.loadModeRuntime()
     }
   }
@@ -6621,6 +6653,10 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreRootDraft = ""
   @Published var resolvedCoreRoot = ""
   @Published var coreReady = false
+  @Published var compiledCoreBin = ""
+  @Published var compiledCoreReady = false
+  @Published var coreCapabilityRows: [CoreCapability] = []
+  @Published var coreCapabilityMessage = ""
   @Published var isWorkspaceDropTargeted = false
   @Published var isComposerDropTargeted = false
   @Published var pendingAttachments: [PendingAttachment] = []
@@ -8334,6 +8370,8 @@ private final class ArtificerModel: ObservableObject {
 
   func loadPreferences() async {
     await loadHealth()
+    await refreshDoctor()
+    await loadCoreCapabilities()
     await loadModelData()
     await loadLlmRuntimeSettings()
     await loadDaemonStatus()
@@ -8352,10 +8390,22 @@ private final class ArtificerModel: ObservableObject {
     guard let doctor = decode(DoctorResponse.self, from: result) else { return }
     coreReady = doctor.coreReady
     resolvedCoreRoot = doctor.coreRoot
+    compiledCoreBin = doctor.compiledCoreBin
+    compiledCoreReady = doctor.compiledCoreReady
     if coreRootDraft.isEmpty {
       coreRootDraft = doctor.coreRoot
     }
-    statusMessage = doctor.coreReady ? "Core runtime resolved." : "Core runtime missing."
+    statusMessage = doctor.compiledCoreReady ? "Compiled core resolved." : (doctor.coreReady ? "Core runtime resolved." : "Core runtime missing.")
+  }
+
+  func loadCoreCapabilities() async {
+    let result = await runBackend("core-capabilities", trackBusy: false)
+    guard let response = decode(CoreCapabilitiesResponse.self, from: result) else {
+      coreCapabilityMessage = "Compiled core capabilities unavailable."
+      return
+    }
+    coreCapabilityRows = response.capabilities
+    coreCapabilityMessage = response.capabilities.isEmpty ? "No compiled capabilities reported." : "\(response.capabilities.count) compiled capabilities ready."
   }
 
   func loadHealth() async {
@@ -11271,11 +11321,48 @@ private struct DoctorResponse: Decodable {
   let success: Bool
   let coreRoot: String
   let coreReady: Bool
+  let compiledCoreBin: String
+  let compiledCoreReady: Bool
 
   enum CodingKeys: String, CodingKey {
     case success
     case coreRoot = "core_root"
     case coreReady = "core_ready"
+    case compiledCoreBin = "compiled_core_bin"
+    case compiledCoreReady = "compiled_core_ready"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    coreRoot = (try? container.decode(String.self, forKey: .coreRoot)) ?? ""
+    coreReady = container.decodeFlexibleBool(forKey: .coreReady)
+    compiledCoreBin = (try? container.decode(String.self, forKey: .compiledCoreBin)) ?? ""
+    compiledCoreReady = container.decodeFlexibleBool(forKey: .compiledCoreReady)
+  }
+}
+
+private struct CoreCapabilitiesResponse: Decodable {
+  let success: Bool
+  let capabilities: [CoreCapability]
+}
+
+private struct CoreCapability: Identifiable, Decodable, Hashable {
+  let id: String
+  let status: String
+  let scope: String
+  let governed: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case id, status, scope, governed
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    status = (try? container.decode(String.self, forKey: .status)) ?? ""
+    scope = (try? container.decode(String.self, forKey: .scope)) ?? ""
+    governed = container.decodeFlexibleBool(forKey: .governed)
   }
 }
 

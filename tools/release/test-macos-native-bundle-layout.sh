@@ -22,6 +22,7 @@ sh "$repo_root/tools/release/build-macos-app.sh" "$tmp_dir" >/dev/null
 app_bundle="$tmp_dir/Artificer.app"
 bundle_exec="$app_bundle/Contents/MacOS/Artificer"
 runtime_script="$app_bundle/Contents/Resources/artificer-app/scripts/artificer-native-backend.sh"
+core_binary="$app_bundle/Contents/Resources/artificer-app/bin/artificer-core"
 resource_bundle="$app_bundle/artificer-native_App.bundle"
 
 [ -x "$bundle_exec" ] || {
@@ -39,9 +40,14 @@ file "$bundle_exec" | grep 'Mach-O' >/dev/null 2>&1 || {
   exit 1
 }
 
+[ -x "$core_binary" ] || {
+  printf '%s\n' "missing bundled compiled Artificer core: $core_binary" >&2
+  exit 1
+}
+
 [ -f "$resource_bundle/app-icon.png" ] || {
   printf '%s\n' "missing Swift resource bundle app icon: $resource_bundle/app-icon.png" >&2
   exit 1
 }
 
-printf '%s\n' "ok macOS native bundle layout: native executable, resource bundle, and staged runtime are present"
+printf '%s\n' "ok macOS native bundle layout: native executable, compiled core, resource bundle, and staged runtime are present"

@@ -1,0 +1,28 @@
+# Artificer AI Docs
+
+## Theurgy Native Runtime Migration
+
+- Artificer is a wizardry-native cross-platform desktop app. Keep `app-blueprint/app.ir.yaml` as the shared native app source for macOS and Linux.
+- The desktop app's hot runtime belongs in the compiled `artificer-core` Rust binary, not in expanding shell backends.
+- Keep Swift/AppKit and Linux native host code as generated platform adapters. Do not replace the wizardry-native generation path with a one-platform app framework.
+- Keep wizardry around Artificer for installation, inspection, repair, release, and compatibility spells.
+- Shell backend actions may remain as compatibility wrappers, but new stateful or latency-sensitive behavior should enter through typed `artificer-core` commands.
+- Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
+- The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.
+
+## Core Runtime Capability Rules
+
+- New capabilities must have typed command surfaces, JSON output, and file-first state under XDG-compatible config/state roots.
+- Do not add feature-specific shell branches when a typed Rust action can own the state model.
+- Capability output shown to users must be concise and humane. Logs, audit records, and internal reasoning traces belong behind explicit inspection surfaces.
+- Persistent memory, background agents, image generation, desktop control, command execution, and governed transforms should all be represented as governed capabilities rather than unrelated special cases.
+- External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
+- Platform control must expose status and permission readiness before write/control actions.
+
+## Verification
+
+- Run `cargo fmt --check` and `cargo check` after Rust runtime changes.
+- Run `tools/release/test-theurgy-core-runtime.sh` after changing the compiled core or native backend bridge.
+- Run `tools/release/test-release-bundle-compiled-core.sh` after release staging changes.
+- Run `tools/release/test-macos-native-bundle-layout.sh` on macOS after bundle layout changes.
+- Run `scripts/render-native-desktop.sh` after changing `app-blueprint/app.ir.yaml` or native templates.

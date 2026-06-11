@@ -1,0 +1,18 @@
+name = "artificer"
+kind = "desktop"
+track = "native-desktop"
+runtime = "rust"
+source_root = "src"
+truth = "file-first"
+native_ir = "app-blueprint/app.ir.yaml"
+desktop_targets = ["macos", "linux"]
+license = "OWL-3.1"
+
+[core]
+binary = "artificer-core"
+role = "resident-control-plane"
+state = "xdg-file-first"
+
+[wizardry]
+role = "install-repair-inspect-release"
+compatibility_backend = "scripts/artificer-native-backend.sh"

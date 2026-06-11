@@ -13,6 +13,7 @@ hosted-web/static/artificer-app.js
 
 /.build/
 /.swiftpm/
+/target/
 /dist/
 /dist-test/
 /_tmp/

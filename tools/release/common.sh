@@ -26,6 +26,8 @@ artificer_stage_runtime() {
   mkdir -p "$dest"
 
   for entry in \
+    Cargo.toml \
+    Cargo.lock \
     VERSION \
     LICENSE \
     README.md \
@@ -38,6 +40,8 @@ artificer_stage_runtime() {
     docs \
     hosted-web \
     scripts \
+    src \
+    theurgy.project.toml \
     tools/release; do
     [ -e "$root/$entry" ] || continue
     parent=$(dirname "$entry")
@@ -54,8 +58,29 @@ artificer_stage_runtime() {
          "$dest/packaging" \
          "$dest/.github"
   rm -f "$dest/hosted-web/static/artificer-app.js"
+  if core_binary=$(artificer_build_core_binary "$root" 2>/dev/null); then
+    mkdir -p "$dest/bin"
+    cp "$core_binary" "$dest/bin/artificer-core"
+    chmod +x "$dest/bin/artificer-core"
+  fi
   chmod +x "$dest/artificer" "$dest/run-artificer" "$dest/install" "$dest/uninstall"
   find "$dest/scripts" "$dest/tools/release" -type f -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
+}
+
+artificer_build_core_binary() {
+  root=${1-}
+  [ -n "$root" ] || return 1
+  [ -f "$root/Cargo.toml" ] || return 1
+  if ! command -v cargo >/dev/null 2>&1; then
+    return 1
+  fi
+  (
+    cd "$root"
+    cargo build --release --bin artificer-core >/dev/null
+  )
+  binary="$root/target/release/artificer-core"
+  [ -x "$binary" ] || return 1
+  printf '%s\n' "$binary"
 }
 
 wizardry_invoke_path_for_dir() {

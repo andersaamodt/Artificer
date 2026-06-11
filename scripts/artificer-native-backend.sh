@@ -20,6 +20,24 @@ Actions:
   remote-install-tor
   remote-set KEY VALUE
   health
+  core-status
+  core-capabilities
+  desktop-snapshot
+  memory-state
+  memory-search QUERY
+  memory-propose TEXT [SCOPE] [SOURCE]
+  memory-commit TEXT [SCOPE] [SOURCE]
+  memory-forget MEMORY_ID
+  memory-audit
+  image-generation-status
+  image-generate PROMPT [SIZE]
+  image-list
+  macos-control-status
+  macos-control-snapshot
+  background-agents-state
+  background-agent-upsert RESIDENT_ID [MANDATE] [ENABLED]
+  background-agents-tick
+  background-agents-audit
   projects
   projects-state
   project-add PATH NAME [COMMAND_EXEC_MODE]
@@ -478,6 +496,51 @@ resolve_core_root() {
 
 core_root=$(resolve_core_root 2>/dev/null || true)
 
+resolve_artificer_core_binary() {
+  if [ -n "${ARTIFICER_CORE_BIN-}" ]; then
+    reject_line_breaks "$ARTIFICER_CORE_BIN" "Artificer core binary"
+    [ -x "$ARTIFICER_CORE_BIN" ] && {
+      printf '%s\n' "$ARTIFICER_CORE_BIN"
+      return 0
+    }
+  fi
+  for candidate in \
+    "$project_dir/bin/artificer-core" \
+    "$project_dir/target/release/artificer-core" \
+    "$project_dir/target/debug/artificer-core"; do
+    [ -n "$candidate" ] || continue
+    [ -x "$candidate" ] || continue
+    printf '%s\n' "$candidate"
+    return 0
+  done
+  if [ -n "$core_root" ]; then
+    for candidate in \
+      "$core_root/bin/artificer-core" \
+      "$core_root/target/release/artificer-core" \
+      "$core_root/target/debug/artificer-core"; do
+      [ -x "$candidate" ] || continue
+      printf '%s\n' "$candidate"
+      return 0
+    done
+  fi
+  return 1
+}
+
+artificer_core_bin=$(resolve_artificer_core_binary 2>/dev/null || true)
+
+run_artificer_core() {
+  if [ -n "$artificer_core_bin" ] && [ -x "$artificer_core_bin" ]; then
+    "$artificer_core_bin" "$@"
+    return $?
+  fi
+  if [ -f "$project_dir/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+    (cd "$project_dir" && cargo run --quiet -- "$@")
+    return $?
+  fi
+  json_error "Compiled Artificer core was not found. Build artificer-core or install a release bundle that includes bin/artificer-core."
+  exit 1
+}
+
 require_core_root() {
   [ -n "$core_root" ] || {
     json_error "Artificer core runtime was not found. Set the core root in Preferences."
@@ -697,6 +760,7 @@ open_url() {
 case "$action" in
   doctor)
     core_json=$(json_escape "$core_root")
+    compiled_core_json=$(json_escape "$artificer_core_bin")
     project_json=$(json_escape "$project_dir")
     prefs_json=$(json_escape "$(prefs_file)")
     jq_status=false
@@ -707,8 +771,77 @@ case "$action" in
     command -v ollama >/dev/null 2>&1 && ollama_status=true
     core_ready=false
     [ -n "$core_root" ] && core_ready=true
-    printf '{"success":true,"project_dir":%s,"core_root":%s,"prefs_file":%s,"core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
-      "$project_json" "$core_json" "$prefs_json" "$core_ready" "$jq_status" "$python_status" "$ollama_status"
+    compiled_core_ready=false
+    [ -n "$artificer_core_bin" ] && compiled_core_ready=true
+    printf '{"success":true,"project_dir":%s,"core_root":%s,"compiled_core_bin":%s,"prefs_file":%s,"core_ready":%s,"compiled_core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
+      "$project_json" "$core_json" "$compiled_core_json" "$prefs_json" "$core_ready" "$compiled_core_ready" "$jq_status" "$python_status" "$ollama_status"
+    ;;
+  core-status)
+    run_artificer_core status
+    ;;
+  core-capabilities)
+    run_artificer_core capabilities
+    ;;
+  desktop-snapshot)
+    run_artificer_core desktop-snapshot
+    ;;
+  memory-state)
+    run_artificer_core memory state
+    ;;
+  memory-search)
+    query=${1-}
+    run_artificer_core memory search --query "$query"
+    ;;
+  memory-propose)
+    text=${1-}
+    scope=${2:-workspace}
+    source=${3:-operator}
+    run_artificer_core memory propose --text "$text" --scope "$scope" --source "$source"
+    ;;
+  memory-commit)
+    text=${1-}
+    scope=${2:-workspace}
+    source=${3:-operator}
+    run_artificer_core memory commit --text "$text" --scope "$scope" --source "$source"
+    ;;
+  memory-forget)
+    memory_id=${1-}
+    run_artificer_core memory forget --id "$memory_id"
+    ;;
+  memory-audit)
+    run_artificer_core memory audit
+    ;;
+  image-generation-status)
+    run_artificer_core image status
+    ;;
+  image-generate)
+    prompt=${1-}
+    size=${2:-1024x1024}
+    run_artificer_core image generate --prompt "$prompt" --size "$size"
+    ;;
+  image-list)
+    run_artificer_core image list
+    ;;
+  macos-control-status)
+    run_artificer_core macos-control status
+    ;;
+  macos-control-snapshot)
+    run_artificer_core macos-control snapshot
+    ;;
+  background-agents-state)
+    run_artificer_core background-agents state
+    ;;
+  background-agent-upsert)
+    resident_id=${1-}
+    mandate=${2:-Resident background agent}
+    enabled=${3:-true}
+    run_artificer_core background-agents upsert --id "$resident_id" --mandate "$mandate" --enabled "$enabled"
+    ;;
+  background-agents-tick)
+    run_artificer_core background-agents tick
+    ;;
+  background-agents-audit)
+    run_artificer_core background-agents audit
     ;;
   prefs-get)
     value=""

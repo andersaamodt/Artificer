@@ -11,6 +11,30 @@
         "label": "Refresh"
       },
       {
+        "id": "core_status",
+        "label": "Core Status"
+      },
+      {
+        "id": "core_capabilities",
+        "label": "Capabilities"
+      },
+      {
+        "id": "memory_state",
+        "label": "Memory"
+      },
+      {
+        "id": "image_generation_status",
+        "label": "Image Generation"
+      },
+      {
+        "id": "macos_control_status",
+        "label": "Desktop Control"
+      },
+      {
+        "id": "background_agents_state",
+        "label": "Background Agents"
+      },
+      {
         "id": "add_workspace",
         "label": "Add Workspace"
       },
