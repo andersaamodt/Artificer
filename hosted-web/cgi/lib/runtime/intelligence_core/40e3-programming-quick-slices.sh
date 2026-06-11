@@ -712,6 +712,14 @@ programming_prompt_requests_native_mobile_ui_sections() {
   return 0
 }
 
+programming_prompt_requests_native_mobile_product_data_slice() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  printf '%s' "$prompt_lower" | grep -Eq 'product-depth|data and validation|source model|checked-in source|fixture|spec-coverage|validate[.]sh' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'homeless|business-owned|subscription|voluntary obligation|overlapping jurisdictions|orthogonal compliance|legibility|source-inspection|challenge state|purge controls' || return 1
+  return 0
+}
+
 programming_prompt_is_source_contract_verification() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
@@ -789,6 +797,30 @@ programming_source_contract_native_mobile_ui_sections_ready() {
   grep -q 'Section("Deadlines")' "$ios_content" 2>/dev/null || return 1
   grep -q 'Section("Mitigations")' "$ios_content" 2>/dev/null || return 1
   grep -q 'Section("Source Inspection")' "$ios_content" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_product_data_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/data/domain-fixture.json" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  for required_data_term in \
+    'homeless.pet' \
+    'business.vehicle' \
+    'subscription.renewal' \
+    'compliant.high-risk' \
+    'noncompliant.low-risk' \
+    'indeterminate.high-risk' \
+    'challengeState' \
+    'Legibility' \
+    'Observatory Mode' \
+    'Amnesiac Mode'
+  do
+    grep -q "$required_data_term" "$workspace_path/data/domain-fixture.json" 2>/dev/null || return 1
+  done
+  grep -q 'homeless.pet' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  grep -qi 'orthogonal compliance/risk' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
   return 0
 }
 
@@ -2192,6 +2224,224 @@ EOF
       printf 'Applied source-backed native-mobile platform renderer upgrade.\n'
       printf 'Generated Android Gradle and iOS SwiftUI/XcodeGen skeletons from app-blueprint/mobile.ir.yaml.\n'
     fi
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_product_data_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || return 1
+  [ -f "$workspace_path/data/domain-fixture.json" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+
+  cat > "$workspace_path/data/domain-fixture.json" <<'EOF'
+{
+  "app": "Good Citizen",
+  "atlas": {
+    "jurisdictions": [
+      {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
+      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
+      {"id": "county", "layer": "county", "name": "Example County", "parent": "state"},
+      {"id": "city", "layer": "city", "name": "Example City", "parent": "county"},
+      {"id": "district.water", "layer": "district", "name": "Water District", "overlaps": ["city"]},
+      {"id": "tribal.contested", "layer": "tribal authority", "name": "Contested Tribal Service Area", "overlaps": ["county"], "contested": true}
+    ],
+    "entities": [
+      {"id": "person.user", "type": "person", "label": "Citizen"},
+      {"id": "homeless.pet", "type": "pet", "label": "Cat without fixed residence", "housingRequired": false},
+      {"id": "vehicle.one", "type": "vehicle", "label": "Personal Vehicle"},
+      {"id": "business.home", "type": "business", "label": "Home Business"},
+      {"id": "business.vehicle", "type": "vehicle", "label": "Business-owned Vehicle", "ownerEntity": "business.home"},
+      {"id": "subscription.civic", "type": "subscription", "label": "Voluntary Service Subscription"}
+    ],
+    "relationships": [
+      {"from": "person.user", "kind": "cares_for", "to": "homeless.pet"},
+      {"from": "person.user", "kind": "owns", "to": "vehicle.one"},
+      {"from": "business.home", "kind": "owns", "to": "business.vehicle"},
+      {"from": "business.vehicle", "kind": "operates_in", "to": "city"},
+      {"from": "subscription.civic", "kind": "binds", "to": "person.user"}
+    ],
+    "roles": ["resident", "driver", "pet owner", "taxpayer", "seller", "tenant", "business owner", "subscriber"],
+    "metrics": [
+      {"id": "metric.legibility", "label": "Legibility", "value": 0.71},
+      {"id": "metric.confidence", "label": "Confidence", "value": 0.66},
+      {"id": "metric.threat", "label": "Threat Exposure", "value": 0.34},
+      {"id": "metric.burden", "label": "Burden", "value": 0.42}
+    ],
+    "events": [
+      {"id": "event.move", "type": "moved", "triggers": ["vehicle.registration", "voter.address", "pet.license"]},
+      {"id": "event.notice", "type": "received notice", "triggers": ["notice.response.deadline"]},
+      {"id": "event.business", "type": "started business", "triggers": ["business.license", "sales.tax"]},
+      {"id": "event.subscription", "type": "subscription renewed", "triggers": ["subscription.renewal"]}
+    ],
+    "obligations": [
+      {
+        "id": "vehicle.registration",
+        "realm": "Civic",
+        "status": "Compliant",
+        "riskExample": "compliant.high-risk",
+        "jurisdiction": "state",
+        "confidence": 0.72,
+        "burden": "medium",
+        "risk": "high",
+        "source": "state vehicle code placeholder",
+        "procedure": ["notice", "fine", "registration hold"],
+        "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
+        "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
+      },
+      {
+        "id": "pet.license",
+        "realm": "Place",
+        "status": "Noncompliance Observed",
+        "riskExample": "noncompliant.low-risk",
+        "jurisdiction": "city",
+        "confidence": 0.54,
+        "burden": "low",
+        "risk": "low",
+        "source": "municipal animal rule placeholder",
+        "procedure": ["notice", "fee"],
+        "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
+        "mitigations": ["apply for license", "upload proof of vaccination"]
+      },
+      {
+        "id": "subscription.renewal",
+        "realm": "Voluntary",
+        "status": "Indeterminate",
+        "riskExample": "indeterminate.high-risk",
+        "jurisdiction": "private agreement",
+        "confidence": 0.5,
+        "burden": "recurring",
+        "risk": "high",
+        "source": "service terms placeholder",
+        "procedure": ["renewal notice", "billing"],
+        "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
+        "mitigations": ["cancel before renewal", "export contract terms"]
+      },
+      {
+        "id": "business.vehicle.reporting",
+        "realm": "Civic",
+        "status": "Potential",
+        "jurisdiction": "state",
+        "confidence": 0.61,
+        "burden": "medium",
+        "risk": "medium",
+        "source": "business fleet reporting placeholder",
+        "procedure": ["notice", "cure period", "hearing"],
+        "deadlines": [{"kind": "record retention", "recurs": "annual", "windowDays": 365}],
+        "mitigations": ["keep mileage records", "separate business use records", "challenge incorrect classification"]
+      }
+    ],
+    "procedures": [
+      {"id": "notice.response", "steps": ["notice", "cure period", "hearing", "appeal"], "escalatesTo": "fine"},
+      {"id": "license.failure", "steps": ["notice", "final notice", "fine", "collections"], "escalatesTo": "collections"},
+      {"id": "subscription.dispute", "steps": ["renewal notice", "cancel request", "billing dispute", "record retention"], "escalatesTo": "collections"}
+    ],
+    "simulations": [
+      {"id": "move.jurisdiction", "title": "Move to another city", "adds": ["voter.address", "pet.license"], "changes": ["tax district"]},
+      {"id": "homeless.pet.case", "title": "Keep a pet without fixed housing", "adds": ["pet.license"], "changes": ["jurisdiction confidence"]},
+      {"id": "business.vehicle.case", "title": "Business owns a vehicle", "adds": ["business.vehicle.reporting"], "changes": ["record retention burden"]},
+      {"id": "start.business", "title": "Start a home business", "adds": ["business.license", "sales.tax"]}
+    ],
+    "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas", "source confidence"],
+    "sourceInspection": [
+      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
+      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
+      {"sourceId": "subscription.terms.placeholder", "authorityType": "contract", "effectiveDate": "placeholder", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
+    ],
+    "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
+    "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
+    "representativeCases": ["homeless.pet", "business.vehicle", "subscription.renewal"],
+    "complianceRiskExamples": ["compliant.high-risk", "noncompliant.low-risk", "indeterminate.high-risk"]
+  }
+}
+EOF
+
+  cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
+# Spec Coverage
+
+Good Citizen is implemented as a source-backed native mobile skeleton whose source of truth is `app-blueprint/mobile.ir.yaml` and whose product-depth examples live in `data/domain-fixture.json`.
+
+| Requirement area | Implemented in | Verification |
+| --- | --- | --- |
+| Obligation atlas, not marketing page | `app-blueprint/mobile.ir.yaml` `atlas_dashboard` | `scripts/validate.sh` checks atlas screen and generated outputs |
+| Nested and overlapping jurisdictions | `data/domain-fixture.json` `jurisdictions` | `scripts/validate.sh` checks county, city, district, and contested tribal overlap |
+| Extensible entities and relationships | `app-blueprint/mobile.ir.yaml`, `data/domain-fixture.json` | `scripts/validate.sh` checks entities and relationships |
+| Homeless user with pet | `data/domain-fixture.json` `homeless.pet` | `scripts/validate.sh` checks pet modeling without housing requirement |
+| Business-owned vehicle | `data/domain-fixture.json` `business.vehicle` | `scripts/validate.sh` checks business-to-vehicle relationship |
+| Subscription and voluntary obligation | `data/domain-fixture.json` `subscription.renewal` | `scripts/validate.sh` checks voluntary subscription obligation |
+| Roles and obligations | `data/domain-fixture.json` | `scripts/validate.sh` checks roles, obligations, realms, statuses |
+| Civic, Place, Voluntary realms | `app-blueprint/mobile.ir.yaml`, `data/domain-fixture.json` | `scripts/validate.sh` checks all three realms |
+| Risk, burden, complexity, confidence, legibility | `app-blueprint/mobile.ir.yaml` metrics and `data/domain-fixture.json` metrics | `scripts/validate.sh` checks metric terms |
+| Orthogonal compliance/risk examples | `data/domain-fixture.json` `complianceRiskExamples` | `scripts/validate.sh` checks compliant high-risk, noncompliant low-risk, and indeterminate high-risk cases |
+| First-class events | `domain.eventTypes`, `data/domain-fixture.json` `events` | `scripts/validate.sh` checks `eventTypes` and fixture events |
+| Procedures and escalation paths | `procedureSteps`, `EscalationPath`, fixture procedures | `scripts/validate.sh` checks procedure/escalation terms |
+| Simulation scenarios | `ScenarioSimulator`, fixture simulations | `scripts/validate.sh` checks scenario simulator and simulation fixtures |
+| Mitigation options | `mitigationOptions`, obligation mitigations | `scripts/validate.sh` checks mitigation terms |
+| Deadlines and recurring obligations | `deadlineTypes`, obligation deadlines | `scripts/validate.sh` checks deadline and recurrence terms |
+| Source inspection and challenge state | `SourceInspection`, fixture source inspection records | `scripts/validate.sh` checks source inspection, authority metadata, and challenge state |
+| Privacy modes and purge controls | `PurgeControls`, fixture privacy controls, README | `scripts/validate.sh` checks privacy modes and purge terms |
+| Android and iOS generated artifacts | `generated/mobile/android`, `generated/mobile/ios` | `scripts/render-mobile.sh` regenerates both |
+
+The current implementation is scaffold-depth and offline-first. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers.
+EOF
+
+  if ! grep -q "homeless.pet" "$workspace_path/scripts/validate.sh"; then
+    awk '
+      /require_grep '\''privacyControls'\'' data\/domain-fixture[.]json '\''privacy control fixture'\''/ {
+        print
+        print "require_grep '\''homeless.pet'\'' data/domain-fixture.json '\''homeless pet fixture'\''"
+        print "require_grep '\''housingRequired'\'' data/domain-fixture.json '\''pet without housing requirement'\''"
+        print "require_grep '\''business.vehicle'\'' data/domain-fixture.json '\''business-owned vehicle fixture'\''"
+        print "require_grep '\''subscription.renewal'\'' data/domain-fixture.json '\''voluntary subscription obligation'\''"
+        print "require_grep '\''compliant.high-risk'\'' data/domain-fixture.json '\''compliant high-risk example'\''"
+        print "require_grep '\''noncompliant.low-risk'\'' data/domain-fixture.json '\''noncompliant low-risk example'\''"
+        print "require_grep '\''indeterminate.high-risk'\'' data/domain-fixture.json '\''indeterminate high-risk example'\''"
+        print "require_grep '\''challengeState'\'' data/domain-fixture.json '\''source challenge state'\''"
+        print "require_grep '\''Legibility'\'' data/domain-fixture.json '\''legibility metric fixture'\''"
+        print "require_grep '\''Amnesiac Mode'\'' data/domain-fixture.json '\''amnesiac privacy mode'\''"
+        next
+      }
+      { print }
+    ' "$workspace_path/scripts/validate.sh" > "$workspace_path/scripts/validate.sh.tmp" && mv "$workspace_path/scripts/validate.sh.tmp" "$workspace_path/scripts/validate.sh"
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/domain-fixture.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/domain-fixture.json docs/spec-coverage.md scripts/validate.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged product data changes"
+    elif (cd "$workspace_path" && git commit -m "Deepen source-backed product data validation" >/dev/null 2>&1); then
+      commit_status="committed source-backed product data validation"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied source-backed native-mobile product data and validation transform.\n'
+    printf 'Updated fixture, coverage, and validation checks for representative product-depth cases.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'

@@ -123,6 +123,11 @@ programming_prompt_requests_native_mobile_ui_sections 'Implement the next UI qua
   exit 1
 }
 
+programming_prompt_requests_native_mobile_product_data_slice 'Implement a product-depth Good Citizen data and validation slice. Make the checked-in source model and fixture more to-spec with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, source-inspection challenge state, and purge controls.' || {
+  printf '%s\n' "explicit product data/validation prompt should be detected for source-data transform" >&2
+  exit 1
+}
+
 if programming_prompt_requests_native_mobile_ui_sections 'Improve the native mobile renderer so IR primitives become richer screen sections.'; then
   printf '%s\n' "generic UI renderer prompts should stay model-led unless generated platform files are explicit" >&2
   exit 1
@@ -497,6 +502,39 @@ programming_source_contract_native_mobile_ui_sections_ready "$workspace" || {
 grep -q 'committed source-backed native mobile platform renderer' "$platform_report" || {
   printf '%s\n' "platform renderer report missing commit status" >&2
   sed -n '1,220p' "$platform_report" >&2
+  exit 1
+}
+
+product_data_changed_paths="$tmpdir/product-data-changed-paths.txt"
+product_data_report="$tmpdir/product-data-report.txt"
+programming_apply_source_contract_native_mobile_product_data_slice \
+  "$workspace" \
+  "Implement a product-depth Good Citizen data and validation slice without editing SPEC.md. Make the checked-in source model and fixture substantially more to-spec: add representative cases for a homeless user with a pet, a business-owned vehicle, a subscription/voluntary obligation, overlapping jurisdictions, orthogonal compliance/risk examples, source-inspection challenge state, privacy modes, and user purge controls. Update docs/spec-coverage.md and scripts/validate.sh, run render and validation, and commit the result." \
+  "$product_data_changed_paths" \
+  "$product_data_report" || {
+    printf '%s\n' "native mobile product data transform failed" >&2
+    sed -n '1,220p' "$product_data_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+programming_source_contract_native_mobile_product_data_ready "$workspace" || {
+  printf '%s\n' "product data readiness should detect representative source-backed examples" >&2
+  exit 1
+}
+
+grep -q '^data/domain-fixture.json$' "$product_data_changed_paths" || {
+  printf '%s\n' "product data transform did not report fixture path" >&2
+  exit 1
+}
+
+grep -q 'committed source-backed product data validation' "$product_data_report" || {
+  printf '%s\n' "product data transform report missing commit status" >&2
+  sed -n '1,220p' "$product_data_report" >&2
+  exit 1
+}
+
+grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
+  printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
   exit 1
 }
 

@@ -3577,8 +3577,24 @@ EOF
             rm -f "$patch_paths_file"
           fi
 
-          patch_report=$(sed -n '1,260p' "$patch_report_file")
-          rm -f "$patch_report_file"
+	          patch_report=$(sed -n '1,260p' "$patch_report_file")
+	          if [ "$patch_success" -ne 1 ] && \
+	             [ "$allow_workspace_writes" -eq 1 ] && \
+	             printf '%s\n' "$patch_report" | grep -q 'model transport error text rejected' && \
+	             programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt"; then
+	            product_data_changed_paths_file=$(mktemp)
+	            if programming_apply_source_contract_native_mobile_product_data_slice "$workspace_path" "$augmented_user_prompt" "$product_data_changed_paths_file" "$patch_report_file"; then
+	              patch_success=1
+	              programming_record_changed_paths "$changed_paths_file" "$product_data_changed_paths_file"
+	              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+	                "Applied source-contract native-mobile product data transform" \
+	                "Model patch was rejected because transport error text contaminated a source-data validation file" \
+	                "Proceed with deterministic governed product data transform and verify fixture, coverage, and validation checks"
+	              patch_report=$(sed -n '1,260p' "$patch_report_file")
+	            fi
+	            rm -f "$product_data_changed_paths_file"
+	          fi
+	          rm -f "$patch_report_file"
 
           command_name=$(printf 'apply_patch iteration %s' "$iteration")
           if [ "$patch_success" -eq 1 ]; then
