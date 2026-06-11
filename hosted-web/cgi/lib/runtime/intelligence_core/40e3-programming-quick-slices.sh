@@ -494,11 +494,15 @@ FINAL:
 Outcome: Implemented the source-backed native mobile scaffold and generated Android/iOS artifacts.
 Verification Evidence: Ran render and validation scripts from the generated project.
 Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
-Claim-to-Evidence Map: scaffold artifacts -> render command and generated/mobile outputs; spec coverage -> docs/spec-coverage.md and validation command; clean committed worktree -> git status command.
+Claim-to-Evidence Map:
+- scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
+- spec coverage -> anchor: docs/spec-coverage.md and sh scripts/validate.sh (ok) -> verification method: rerun validation after source-contract edits -> invalidation trigger: validation omits a required spec concept or required file.
+- clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
-Go/No-Go: Conditional-Go for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
 Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
 Residual Risk: The scaffold uses placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
+Evidence Caveats: Confidence is limited to scaffold readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
 Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Expand the mobile renderer into full platform projects and replace placeholder jurisdiction data with sourced local datasets.
 EOF

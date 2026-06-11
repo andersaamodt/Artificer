@@ -3,6 +3,7 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
 quick_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
+contract_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_specialized/40f3-final-contract-normalizers.sh"
 loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
 
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-mobile-scaffold.XXXXXX")
@@ -15,6 +16,7 @@ trim() {
 }
 
 . "$quick_file"
+. "$contract_file"
 
 programming_task_snippet_for_prompt() {
   printf '%s\n' "Build Good Citizen native mobile"
@@ -109,6 +111,11 @@ grep -q 'seed_programming_spec_contract_implement_output "$augmented_user_prompt
 
 verify_output=$(seed_programming_spec_contract_verify_output 'Build Good Citizen as a native mobile app for Android and iOS.' 'Goal:
 - Build Good Citizen')
+verify_final=$(printf '%s\n' "$verify_output" | awk '
+  BEGIN { in_final = 0 }
+  /^FINAL:[[:space:]]*$/ { in_final = 1; next }
+  in_final == 1 { print }
+')
 printf '%s\n' "$verify_output" | grep -q 'sh scripts/validate.sh' || {
   printf '%s\n' "VERIFY seed should run generated validation script" >&2
   exit 1
@@ -124,7 +131,7 @@ printf '%s\n' "$verify_output" | grep -q 'Command Anchors:.*(ok)' || {
   exit 1
 }
 
-printf '%s\n' "$verify_output" | grep -q 'Claim-to-Evidence Map:.*->' || {
+printf '%s\n' "$verify_output" | grep -q 'Claim-to-Evidence Map:' && printf '%s\n' "$verify_output" | grep -q -- '->' || {
   printf '%s\n' "VERIFY seed should include claim-to-evidence map" >&2
   exit 1
 }
@@ -141,6 +148,21 @@ printf '%s\n' "$verify_output" | grep -q 'Required Evidence to Proceed:' || {
 
 printf '%s\n' "$verify_output" | grep -q 'Residual Risk:' || {
   printf '%s\n' "VERIFY seed should include residual risk" >&2
+  exit 1
+}
+
+final_has_runtime_command_evidence_contract "$verify_final" 1 || {
+  printf '%s\n' "VERIFY seed should satisfy runtime command evidence contract" >&2
+  exit 1
+}
+
+final_has_claim_evidence_completeness_contract "$verify_final" || {
+  printf '%s\n' "VERIFY seed should satisfy claim-evidence completeness contract" >&2
+  exit 1
+}
+
+final_has_high_risk_fail_closed_contract "$verify_final" 3 || {
+  printf '%s\n' "VERIFY seed should satisfy high-risk fail-closed contract" >&2
   exit 1
 }
 
