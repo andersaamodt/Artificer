@@ -114,6 +114,26 @@ printf '%s\n' "$verify_output" | grep -q 'sh scripts/validate.sh' || {
   exit 1
 }
 
+printf '%s\n' "$verify_output" | grep -q 'Verification Status:' || {
+  printf '%s\n' "VERIFY seed should include fail-closed verification status" >&2
+  exit 1
+}
+
+printf '%s\n' "$verify_output" | grep -q 'Go/No-Go:' || {
+  printf '%s\n' "VERIFY seed should include fail-closed go/no-go" >&2
+  exit 1
+}
+
+printf '%s\n' "$verify_output" | grep -q 'Required Evidence to Proceed:' || {
+  printf '%s\n' "VERIFY seed should include required evidence" >&2
+  exit 1
+}
+
+printf '%s\n' "$verify_output" | grep -q 'Residual Risk:' || {
+  printf '%s\n' "VERIFY seed should include residual risk" >&2
+  exit 1
+}
+
 grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
   printf '%s\n' "controller loop should seed VERIFY before model calls for source-backed native-mobile contracts" >&2
   exit 1
