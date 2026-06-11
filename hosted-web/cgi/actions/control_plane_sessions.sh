@@ -96,6 +96,30 @@
         if ! valid_id "$effective_stream_session"; then
           effective_stream_session=""
         fi
+        if [ -n "$(trim "$prompt_text")" ]; then
+          enqueue_json=$(control_plane_call_action_post_json "queue_enqueue" \
+            "workspace_id" "$workspace_id" \
+            "conversation_id" "$conversation_id" \
+            "prompt" "$prompt_text" \
+            "position" "$position" \
+            "attachments" "$attachments" \
+            "run_mode" "$run_mode" \
+            "assistant_mode_id" "$assistant_mode_id" \
+            "compute_budget" "$compute_budget" \
+            "reasoning_effort" "$reasoning_effort" \
+            "command_exec_mode" "$command_exec_mode" \
+            "permission_mode" "$permission_mode" \
+            "reflexive_knowledge" "$reflexive_knowledge" \
+            "self_actuation" "$self_actuation" \
+            "programmer_review" "$programmer_review" \
+            "programmer_review_rounds" "$programmer_review_rounds" \
+            "assay_task_id" "$assay_task_id" \
+            "explicit_skill_ids" "$explicit_skill_ids")
+          if ! control_plane_json_success "$enqueue_json"; then
+            printf '%s\n' "$enqueue_json"
+            exit 0
+          fi
+        fi
         take_json=$(control_plane_call_action_post_json "queue_take" \
           "workspace_id" "$workspace_id" \
           "conversation_id" "$conversation_id")
@@ -128,6 +152,76 @@
             item_self_actuation=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("self_actuation") or "")')
             item_programmer_review=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("programmer_review") or "")')
             item_programmer_review_rounds=$(control_plane_json_extract_scalar "$take_json" '((data.get("item") or {}).get("programmer_review_rounds") or "")')
+            run_next_override_applied=0
+            override_run_mode=$(normalize_run_mode_name "$run_mode")
+            if [ -n "$run_mode" ] && [ "$override_run_mode" != "$item_run_mode" ]; then
+              item_run_mode=$override_run_mode
+              run_next_override_applied=1
+            fi
+            override_assistant_mode_id=$(normalize_assistant_mode_id "$assistant_mode_id")
+            if [ -n "$assistant_mode_id" ] && [ "$override_assistant_mode_id" != "$item_assistant_mode_id" ]; then
+              item_assistant_mode_id=$override_assistant_mode_id
+              run_next_override_applied=1
+            fi
+            override_compute_budget=$(normalize_compute_budget "$compute_budget")
+            if [ -n "$compute_budget" ] && [ "$override_compute_budget" != "$item_compute_budget" ]; then
+              item_compute_budget=$override_compute_budget
+              run_next_override_applied=1
+            fi
+            override_reasoning_effort=$(queue_normalize_reasoning_effort "$reasoning_effort")
+            if [ -n "$reasoning_effort" ] && [ "$override_reasoning_effort" != "$item_reasoning_effort" ]; then
+              item_reasoning_effort=$override_reasoning_effort
+              run_next_override_applied=1
+            fi
+            override_command_exec_mode=$(normalize_command_exec_mode_value "$command_exec_mode")
+            if [ -n "$command_exec_mode" ] && [ "$override_command_exec_mode" != "$item_command_exec_mode" ]; then
+              item_command_exec_mode=$override_command_exec_mode
+              run_next_override_applied=1
+            fi
+            override_permission_mode=$(normalize_permission_mode_value "$permission_mode")
+            if [ -n "$permission_mode" ] && [ "$override_permission_mode" != "$item_permission_mode" ]; then
+              item_permission_mode=$override_permission_mode
+              run_next_override_applied=1
+            fi
+            override_reflexive_knowledge=$(normalize_reflexive_knowledge_value "$reflexive_knowledge")
+            if [ -n "$reflexive_knowledge" ] && [ "$override_reflexive_knowledge" != "$item_reflexive_knowledge" ]; then
+              item_reflexive_knowledge=$override_reflexive_knowledge
+              run_next_override_applied=1
+            fi
+            override_self_actuation=$(normalize_self_actuation_value "$self_actuation")
+            if [ -n "$self_actuation" ] && [ "$override_self_actuation" != "$item_self_actuation" ]; then
+              item_self_actuation=$override_self_actuation
+              run_next_override_applied=1
+            fi
+            override_programmer_review=$(normalize_programmer_review_enabled_value "$programmer_review")
+            if [ -n "$programmer_review" ] && [ "$override_programmer_review" != "$item_programmer_review" ]; then
+              item_programmer_review=$override_programmer_review
+              run_next_override_applied=1
+            fi
+            override_programmer_review_rounds=$(normalize_programmer_review_rounds_value "$programmer_review_rounds" 2)
+            if [ -n "$programmer_review_rounds" ] && [ "$override_programmer_review_rounds" != "$item_programmer_review_rounds" ]; then
+              item_programmer_review_rounds=$override_programmer_review_rounds
+              run_next_override_applied=1
+            fi
+            if [ "$item_run_mode" != "assistant" ]; then
+              item_assistant_mode_id=""
+            fi
+            if [ "$item_run_mode" != "programming" ] && [ "$item_run_mode" != "pentest" ] && [ "$item_run_mode" != "security-audit" ]; then
+              item_programmer_review=0
+              item_programmer_review_rounds=0
+            fi
+            if [ "$item_programmer_review" != "1" ]; then
+              item_programmer_review_rounds=0
+            fi
+            if [ "$run_next_override_applied" -eq 1 ]; then
+              running_meta_file=$(queue_running_meta_file_for "$conv_dir")
+              override_attachments_file=$(mktemp)
+              override_skills_file=$(mktemp)
+              attachment_ids_to_file "$attachment_ids_csv" "$override_attachments_file"
+              skill_ids_to_file "$explicit_skill_ids_csv" "$override_skills_file"
+              queue_meta_write "$running_meta_file" "$item_run_mode" "$item_assistant_mode_id" "$item_compute_budget" "$item_command_exec_mode" "$item_permission_mode" "$item_programmer_review" "$item_programmer_review_rounds" "$override_skills_file" "$override_attachments_file" "" "" "$item_reflexive_knowledge" "$item_self_actuation" "$item_reasoning_effort"
+              rm -f "$override_attachments_file" "$override_skills_file"
+            fi
             run_json=$(control_plane_call_action_post_json "run" \
               "workspace_id" "$workspace_id" \
               "conversation_id" "$conversation_id" \

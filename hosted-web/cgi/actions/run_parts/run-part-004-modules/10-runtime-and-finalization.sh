@@ -2291,7 +2291,16 @@ $recovery_output"
           else
             case "$state_mode" in
               INVESTIGATE)
-                if [ "$command_success_count" -gt 0 ]; then
+                if [ "$implementation_expected" -eq 1 ] && [ "$commands_ok" -ne 1 ] && [ "$done_claim" = "yes" ]; then
+                  next_mode="DESIGN"
+                  transition_reason_runtime="claimed completion failed investigation checks"
+                  state_set "$state_file" "blocking" "none"
+                  append_failure_entry "$failures_file" "investigate-iteration-$iteration:claimed-completion-failed-checks" \
+                    "Controller claimed completion before requested implementation existed" \
+                    "Investigation commands failed while DONE_CLAIM was yes for an implementation task" \
+                    "Switch to DESIGN so the governed phase order can repair the missing workspace change"
+                  stream_emit_line "$stream_output_file" "Step $iteration investigation checks contradicted DONE; switching to design repair."
+                elif [ "$command_success_count" -gt 0 ]; then
                   if [ "$programming_quick_narrow_slice_run" -eq 1 ] && programming_prompt_has_multiple_branches "$augmented_user_prompt"; then
                     stream_emit_line "$stream_output_file" "Step $iteration: narrowing to one verified slice before wider changes."
                   fi
@@ -2445,10 +2454,23 @@ EOF
                   next_mode="DONE"
                   transition_reason_runtime="design deliverable completed"
                   state_set "$state_file" "blocking" "none"
-                elif [ -s "$contract_file" ] && [ "$commands_ok" -eq 1 ]; then
+                elif [ "$implementation_expected" -eq 1 ] && [ "$commands_ok" -ne 1 ] && [ "$done_claim" = "yes" ]; then
+                  next_mode="IMPLEMENT"
+                  transition_reason_runtime="claimed completion failed verification"
+                  state_set "$state_file" "blocking" "none"
+                  append_failure_entry "$failures_file" "design-iteration-$iteration:claimed-completion-failed-verification" \
+                    "Controller claimed completion before requested implementation existed" \
+                    "Design commands failed while DONE_CLAIM was yes for an implementation task" \
+                    "Switch to IMPLEMENT and produce the missing workspace change"
+                  stream_emit_line "$stream_output_file" "Step $iteration design verification contradicted DONE; switching to implementation."
+                elif [ -s "$contract_file" ] && { [ "$commands_ok" -eq 1 ] || [ "$implementation_expected" -eq 1 ]; }; then
                   if [ "$implementation_expected" -eq 1 ]; then
                     next_mode="IMPLEMENT"
-                    transition_reason_runtime="contract exists"
+                    if [ "$commands_ok" -eq 1 ]; then
+                      transition_reason_runtime="contract exists"
+                    else
+                      transition_reason_runtime="contract exists after failed exploratory checks"
+                    fi
                     state_set "$state_file" "blocking" "none"
                   else
                     next_mode="DESIGN"

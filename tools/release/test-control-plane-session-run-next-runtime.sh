@@ -172,4 +172,51 @@ print(payload.get("status", ""))
 PY
 )" = "done" ] || fail "governed work record should finalize with done status"
 
+override_session_json=$(run_client session create --workspace-id "$workspace_id" --title "Run Next Overrides" --model "stub-model:latest")
+[ "$(json_query "$override_session_json" 'data.get("success")')" = "true" ] || fail "override session create failed"
+override_conversation_id=$(json_query "$override_session_json" '((data.get("session") or {}).get("id") or "")')
+[ -n "$override_conversation_id" ] || fail "missing override conversation id"
+rm -f "$workspace_root/hello.sh"
+
+override_message_json=$(run_client session message \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$override_conversation_id" \
+  --prompt "Create hello.sh that prints Hello, world! and run it.")
+[ "$(json_query "$override_message_json" 'data.get("success")')" = "true" ] || fail "override session message failed"
+
+override_run_next_json=$(run_client session run-next \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$override_conversation_id" \
+  --run-mode programming \
+  --compute-budget quick \
+  --command-exec-mode all \
+  --permission-mode workspace-write \
+  --stream-session "headless-override")
+[ "$(json_query "$override_run_next_json" 'data.get("success")')" = "true" ] || fail "override run-next failed"
+[ "$(json_query "$override_run_next_json" 'data.get("has_item")')" = "true" ] || fail "override run-next should dequeue item"
+[ "$(json_query "$override_run_next_json" '((data.get("run") or {}).get("success"))')" = "true" ] || fail "override run payload should succeed"
+[ "$(json_query "$override_run_next_json" '"Queue mode lock applied: programming" in ((((((data.get("session") or {}).get("trace") or {}).get("events") or [{}])[-1]).get("stream_text") or ""))')" = "true" ] || fail "run-next override should force programming mode for queued default-mode items"
+[ -f "$workspace_root/hello.sh" ] || fail "run-next override should create hello.sh in workspace"
+
+direct_session_json=$(run_client session create --workspace-id "$workspace_id" --title "Run Next Direct Prompt" --model "stub-model:latest")
+[ "$(json_query "$direct_session_json" 'data.get("success")')" = "true" ] || fail "direct session create failed"
+direct_conversation_id=$(json_query "$direct_session_json" '((data.get("session") or {}).get("id") or "")')
+[ -n "$direct_conversation_id" ] || fail "missing direct conversation id"
+rm -f "$workspace_root/hello.sh"
+
+direct_run_next_json=$(run_client session run-next \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$direct_conversation_id" \
+  --prompt "Create hello.sh that prints Hello, world! and run it." \
+  --run-mode programming \
+  --compute-budget quick \
+  --command-exec-mode all \
+  --permission-mode workspace-write \
+  --stream-session "headless-direct")
+[ "$(json_query "$direct_run_next_json" 'data.get("success")')" = "true" ] || fail "direct prompt run-next failed"
+[ "$(json_query "$direct_run_next_json" 'data.get("has_item")')" = "true" ] || fail "direct prompt run-next should enqueue and dequeue one item"
+[ "$(json_query "$direct_run_next_json" '((data.get("run") or {}).get("success"))')" = "true" ] || fail "direct prompt run payload should succeed"
+[ "$(json_query "$direct_run_next_json" 'len(((data.get("session") or {}).get("messages") or [])) >= 2')" = "true" ] || fail "direct prompt run-next should append user and assistant messages"
+[ -f "$workspace_root/hello.sh" ] || fail "direct prompt run-next should create hello.sh in workspace"
+
 printf '%s\n' "ok control-plane session run-next runtime: headless clients can dequeue, execute, trace, and stream a queued run through the shared backend path"
