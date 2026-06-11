@@ -30,31 +30,84 @@ governed_kernel_bin() {
   return 1
 }
 
+governed_kernel_call() {
+  governed_kernel_call_timeout=$1
+  shift
+  governed_kernel_call_bin=$1
+  shift
+
+  case "$governed_kernel_call_timeout" in
+    ""|*[!0-9]*)
+      governed_kernel_call_timeout=2
+      ;;
+  esac
+  [ "$governed_kernel_call_timeout" -gt 0 ] || governed_kernel_call_timeout=2
+
+  governed_kernel_call_out=$(mktemp "${TMPDIR:-/tmp}/artificer-governed-kernel.XXXXXX") || return 1
+  governed_kernel_call_err=$(mktemp "${TMPDIR:-/tmp}/artificer-governed-kernel-err.XXXXXX") || {
+    rm -f "$governed_kernel_call_out"
+    return 1
+  }
+
+  ( "$governed_kernel_call_bin" "$@" > "$governed_kernel_call_out" 2>"$governed_kernel_call_err" ) &
+  governed_kernel_call_pid=$!
+  governed_kernel_call_timeout_marker=$(mktemp "${TMPDIR:-/tmp}/artificer-governed-kernel-timeout.XXXXXX") || {
+    kill -TERM "$governed_kernel_call_pid" 2>/dev/null || true
+    rm -f "$governed_kernel_call_out" "$governed_kernel_call_err"
+    return 1
+  }
+  rm -f "$governed_kernel_call_timeout_marker"
+
+  (
+    sleep "$governed_kernel_call_timeout"
+    : > "$governed_kernel_call_timeout_marker"
+    kill -TERM "$governed_kernel_call_pid" 2>/dev/null || true
+    sleep 1
+    kill -KILL "$governed_kernel_call_pid" 2>/dev/null || true
+  ) &
+  governed_kernel_call_watchdog_pid=$!
+
+  if wait "$governed_kernel_call_pid"; then
+    governed_kernel_call_status=0
+  else
+    governed_kernel_call_status=$?
+  fi
+  kill -TERM "$governed_kernel_call_watchdog_pid" 2>/dev/null || true
+  wait "$governed_kernel_call_watchdog_pid" 2>/dev/null || true
+  if [ -f "$governed_kernel_call_timeout_marker" ]; then
+    rm -f "$governed_kernel_call_out" "$governed_kernel_call_err" "$governed_kernel_call_timeout_marker"
+    return 124
+  fi
+  cat "$governed_kernel_call_out"
+  rm -f "$governed_kernel_call_out" "$governed_kernel_call_err" "$governed_kernel_call_timeout_marker"
+  return "$governed_kernel_call_status"
+}
+
 governed_kernel_is_available() {
   kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
   [ -n "$kernel_bin" ] || return 1
-  kernel_status=$("$kernel_bin" status 2>/dev/null || true)
+  kernel_status=$(governed_kernel_call 2 "$kernel_bin" status 2>/dev/null || true)
   printf '%s\n' "$kernel_status" | grep -q '^status=installed$'
 }
 
 governed_kernel_source_dir() {
   kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
   [ -n "$kernel_bin" ] || return 0
-  "$kernel_bin" source 2>/dev/null | sed -n '1p'
+  governed_kernel_call 2 "$kernel_bin" source 2>/dev/null | sed -n '1p'
 }
 
 governed_kernel_license_value() {
   kernel_bin=$(governed_kernel_bin 2>/dev/null || true)
   [ -n "$kernel_bin" ] || return 0
 
-  license_value=$("$kernel_bin" status 2>/dev/null | awk -F= '/^license=/ { print $2; exit }' || true)
+  license_value=$(governed_kernel_call 2 "$kernel_bin" status 2>/dev/null | awk -F= '/^license=/ { print $2; exit }' || true)
   license_value=$(governed_work_trim "$license_value")
   if [ -n "$license_value" ]; then
     printf '%s\n' "$license_value"
     return 0
   fi
 
-  license_value=$("$kernel_bin" license 2>/dev/null | awk '
+  license_value=$(governed_kernel_call 2 "$kernel_bin" license 2>/dev/null | awk '
     /AGPL-3.0-or-later/ { print "AGPL-3.0-or-later"; found=1; exit }
     /Apache-2.0/ { print "Apache-2.0"; found=1; exit }
     /MIT/ { print "MIT"; found=1; exit }

@@ -14,6 +14,19 @@
 - Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.
 
+## Converting A Project To Theurgy
+
+- Convert to theurgy when a project has a reliable file-first data model but its GUI/backend path has become brittle from shell fan-out, WebView-only state merging, or long-running background automation.
+- Start with a typed Rust core binary that owns parsing, validation, state projection, mutations, locks, and JSON command output. Keep compatibility shell wrappers only as temporary adapters around the core.
+- Add a separate compiled daemon binary when background work has an independent lifecycle, such as polling, queueing, keep-alive, or scheduled automation. Do not hide daemon behavior in the UI process.
+- Keep the native desktop source in `app-blueprint/app.ir.yaml`; generated SwiftUI/AppKit and GTK code are platform adapters, not the source of truth.
+- Use the operational-console IR nodes (`TreeList`, `TreeNode`, `StatusPill`, `SplitPane`, `DetailDrawer`, `ActionMenu`, `ToggleGroup`, and `ProgressModal`) for dense control-plane apps instead of encoding those semantics in one-off platform templates.
+- Reuse existing XDG/file-first state paths during migration when seamless handoff matters. If a new state home is necessary, implement migration-on-read and document both old and new roots before changing defaults.
+- Model transient status separately from durable preferences. Passive reads and refreshes must not write user prefs, deployment state, or queue cursors unless the action is explicitly a write flow.
+- Preserve CLI parity through typed core commands before polishing native UI controls. Every high-risk GUI action should map to a named core command with structured output and tests.
+- Treat themes as a backend/core-discovered capability: expose available theme names, normalize selected theme values, persist through typed preferences, and apply the active token set instantly in native adapters.
+- Conversion is complete only when the old GUI can be removed without losing workflows, tests cover the core command contract, generated native artifacts render from the IR, and AI-facing docs name the runtime/state paths.
+
 ## Core Runtime Capability Rules
 
 - New capabilities must have typed command surfaces, JSON output, and file-first state under XDG-compatible config/state roots.
