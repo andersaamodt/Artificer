@@ -125,6 +125,29 @@ Spec-backed project instructions:
 - If the requested architecture cannot be completed, plan a committed gap report with precise blockers.
 EOF
 )
+    spec_subgoals=$(programming_spec_contract_subgoals "$workspace_path" "$user_prompt" || true)
+    plan_text=$(cat <<EOF
+Goal:
+- $user_prompt
+Subgoals:
+$spec_subgoals
+Constraints:
+- treat workspace specification files as binding product and architecture requirements
+- keep implementation progress tied to an explicit coverage checklist
+- avoid unsafe shell operations and keep generated artifacts reproducible
+Unknowns:
+- exact existing project pipeline and platform generator interfaces
+- which contract items need new source files versus generated outputs
+Next Action:
+- inspect the spec sources, repo layout, and available generation/validation tooling
+Completion Criteria:
+- spec coverage checklist exists and maps major requirements to implementation files and tests
+- required source-of-truth schema/IR, platform artifacts, docs, and automated checks exist
+- worktree is clean with a verified commit or a precise committed gap report
+EOF
+)
+    printf '%s\n' "$plan_text" > "$plan_file"
+    return 0
   fi
   plan_prompt=$(cat <<EOF
 Create an execution plan for a coding task.

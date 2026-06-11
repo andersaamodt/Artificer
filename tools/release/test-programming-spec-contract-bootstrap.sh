@@ -26,7 +26,8 @@ workspace_snapshot() {
 }
 
 run_model() {
-  return 0
+  printf '%s\n' "run_model_called" > "$tmpdir/run-model-called"
+  return 1
 }
 
 . "$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e3-programming-quick-slices.sh"
@@ -37,6 +38,11 @@ prompt='Build Test App according to SPEC.md. Treat SPEC.md as the product contra
 
 bootstrap_plan_file "$plan_file" "test-model" "$workspace" "$prompt"
 programming_seed_spec_contract_file "$contract_file" "$workspace" "$prompt"
+
+if [ -f "$tmpdir/run-model-called" ]; then
+  printf '%s\n' "spec-backed bootstrap should not wait on a model call before seeding the contract plan" >&2
+  exit 1
+fi
 
 if ! grep -q 'typed implementation contract and coverage checklist' "$plan_file"; then
   printf '%s\n' "spec-backed fallback plan did not preserve typed contract work" >&2
