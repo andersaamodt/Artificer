@@ -3815,6 +3815,12 @@ EOF
     return "${last_rc:-1}"
   fi
 
+  if [ "${last_rc:-1}" -eq 124 ]; then
+    [ -n "$(trim "$last_output")" ] || last_output="timed out while waiting for ollama /api/generate"
+    printf '%s' "$last_output"
+    return 124
+  fi
+
   ollama_bin=$(resolve_ollama_bin || true)
   if [ -n "$ollama_bin" ]; then
     while IFS= read -r host; do
