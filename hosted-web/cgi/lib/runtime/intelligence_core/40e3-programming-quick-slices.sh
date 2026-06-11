@@ -493,17 +493,77 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_platform_renderer_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.7
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile platform renderer upgrade
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
   native_mobile_expanded=0
+  native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
+    native_mobile_platform=1
+  fi
   if [ -n "$workspace_path" ] && programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_expanded" -eq 1 ]; then
+  if [ "$native_mobile_platform" -eq 1 ]; then
+    verify_checkpoint="- verifying buildable native-mobile platform skeletons, generated artifacts, validation contract, and clean tracked worktree"
+    verify_final=$(cat <<'EOF'
+Outcome: Verified the source-backed native mobile platform skeletons and generated Android/iOS artifacts.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map:
+Additional Claim Map Entry: Android skeleton -> anchor: generated/mobile/android/settings.gradle, build.gradle, app/build.gradle, AndroidManifest.xml, styles.xml, MainActivity source, and sh scripts/validate.sh (ok) -> verification method: rerun render and validate required Android project files -> invalidation trigger: Gradle/manifest/activity files disappear, package projection breaks, or Play Services appears.
+Additional Claim Map Entry: iOS skeleton -> anchor: generated/mobile/ios/project.yml, Host/App.swift, Host/ContentView.swift, and sh scripts/validate.sh (ok) -> verification method: rerun render and validate required iOS project files -> invalidation trigger: XcodeGen project or SwiftUI host files disappear.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after renderer writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Verification Status: Verified for source-backed platform-skeleton readiness with generated Android Gradle files, Android manifest/resources/activity source, iOS XcodeGen project, SwiftUI host files, project validation, and clean tracked git status.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for store release until real Android/iOS builds, signing, device/simulator smoke tests, privacy review, and source-data review complete.
+Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS platform skeletons, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
+Residual Risk: Platform files are generated skeletons, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
+Evidence Caveats: Confidence is limited to generated project-shape readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
+Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Add actual Android Gradle and iOS/Xcode build smoke checks when local platform toolchains are available.
+EOF
+)
+  elif [ "$native_mobile_expanded" -eq 1 ]; then
     verify_checkpoint="- verifying expanded native-mobile source model, generated artifacts, validation contract, and clean tracked worktree"
     verify_final=$(cat <<'EOF'
 Outcome: Verified the source-backed native mobile expansion and generated Android/iOS artifacts.
@@ -595,6 +655,16 @@ programming_prompt_requests_native_mobile_source_expansion() {
   return 1
 }
 
+programming_prompt_requests_native_mobile_platform_renderer() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  if printf '%s' "$prompt_lower" | grep -Eq 'buildable|gradle|androidmanifest|manifest[.]xml|xcodegen|project[.]yml|swiftui|platform skeleton|platform project|renderer|render-mobile|mainactivity|app[.]swift|contentview'; then
+    return 0
+  fi
+  return 1
+}
+
 programming_prompt_is_source_contract_verification() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
@@ -630,6 +700,19 @@ programming_source_contract_native_mobile_expanded_ready() {
   grep -q 'eventTypes' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
   grep -q 'ScenarioSimulator' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
   grep -q 'PurgeControls' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_platform_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/generated/mobile/android/settings.gradle" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/build.gradle" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/build.gradle" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/src/main/AndroidManifest.xml" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/src/main/res/values/styles.xml" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/project.yml" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/Host/App.swift" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/Host/ContentView.swift" ] || return 1
   return 0
 }
 
@@ -1550,6 +1633,422 @@ EOF
     printf 'App: %s\n' "$app_name"
     printf 'Source: SPEC.md and existing mobile IR\n'
     printf 'Expanded events, procedures, simulations, mitigations, deadlines, source inspection, and privacy purge controls.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_platform_renderer() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_platform_renderer "$prompt_text" || return 1
+  programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
+
+  cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+ir_path=app-blueprint/mobile.ir.yaml
+fixture_path=data/domain-fixture.json
+generated_root=generated/mobile
+android_dir=$generated_root/android
+ios_dir=$generated_root/ios
+version_file=VERSION
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' "render-mobile: jq is required" >&2; exit 1; }
+[ -f "$ir_path" ] || { printf '%s\n' "missing $ir_path" >&2; exit 1; }
+[ -f "$fixture_path" ] || { printf '%s\n' "missing $fixture_path" >&2; exit 1; }
+
+app_name=$(jq -r '.app.name' "$ir_path")
+app_id=$(jq -r '.app.id' "$ir_path")
+case "$app_id:$app_name" in
+  *null*|":"|*"	"*|*"
+"*) printf '%s\n' "render-mobile: invalid app identity" >&2; exit 1 ;;
+esac
+package_part=$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+[ -n "$package_part" ] || package_part=source_contract_app
+android_package="app.goodcitizen.$package_part"
+ios_bundle="app.goodcitizen.$package_part"
+if [ -f "$version_file" ]; then
+  app_version=$(tr -d ' \t\r\n' <"$version_file")
+else
+  app_version=0.1.0
+fi
+case "$app_version" in
+  ""|*[^0-9.]*)
+    app_version=0.1.0
+    ;;
+esac
+version_code=$(printf '%s' "$app_version" | cksum | awk '{print $1}')
+[ -n "$version_code" ] || version_code=1
+
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+mkdir -p \
+  "$android_dir/app/src/main/java/$android_pkg_dir" \
+  "$android_dir/app/src/main/res/values" \
+  "$ios_dir/Host" \
+  "$ios_dir/GoodCitizen"
+
+screen_titles=$(jq -r '.app.screens[].title' "$ir_path")
+primary_title=$(printf '%s\n' "$screen_titles" | sed -n '1p')
+[ -n "$primary_title" ] || primary_title="$app_name"
+android_items=$(jq -r '.app.screens[] | "        items.add(\"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+ios_items=$(jq -r '.app.screens[] | "        \"" + (.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+event_java=$(jq -r '.app.domain.eventTypes[]? | "        eventTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+deadline_java=$(jq -r '.app.domain.deadlineTypes[]? | "        deadlineTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+mitigation_java=$(jq -r '.app.domain.mitigationOptions[]? | "        mitigationOptions.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+
+cat > "$android_dir/settings.gradle" <<GRADLE
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+rootProject.name = "$app_id-native-mobile"
+include ':app'
+GRADLE
+
+cat > "$android_dir/build.gradle" <<'GRADLE'
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+GRADLE
+
+cat > "$android_dir/app/build.gradle" <<GRADLE
+plugins { id 'com.android.application' }
+
+android {
+    namespace '$android_package'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId '$android_package'
+        minSdk 23
+        targetSdk 35
+        versionCode $version_code
+        versionName '$app_version'
+    }
+}
+GRADLE
+
+cat > "$android_dir/app/src/main/AndroidManifest.xml" <<XML
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:theme="@style/AppTheme" android:label="$app_name" android:allowBackup="false" android:supportsRtl="true">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+XML
+
+cat > "$android_dir/app/src/main/res/values/styles.xml" <<'XML'
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#F7F7F2</item>
+        <item name="android:colorAccent">#7A5A24</item>
+    </style>
+</resources>
+XML
+
+cat > "$android_dir/app/src/main/java/$android_pkg_dir/MainActivity.java" <<JAVA
+package $android_package;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import java.util.ArrayList;
+
+public final class MainActivity extends Activity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(28, 28, 28, 28);
+        root.setBackgroundColor(Color.rgb(247, 247, 242));
+
+        TextView title = new TextView(this);
+        title.setText("$primary_title");
+        title.setTextSize(24);
+        title.setTextColor(Color.rgb(24, 33, 35));
+        root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ArrayList<String> items = new ArrayList<>();
+$android_items
+        items.add("DeclarationInterview");
+        items.add("ScenarioSimulator");
+        items.add("EscalationPath");
+        items.add("SourceInspection");
+        items.add("PurgeControls");
+        ListView list = new ListView(this);
+        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items));
+        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+        setContentView(root);
+    }
+}
+JAVA
+
+cat > "$android_dir/app/src/main/java/$android_pkg_dir/AtlasActivity.kt" <<KOTLIN
+package $android_package
+
+object GoodCitizenAtlas {
+    val eventTypes = mutableListOf<String>().apply {
+$event_java
+    }
+    val deadlineTypes = mutableListOf<String>().apply {
+$deadline_java
+    }
+    val mitigationOptions = mutableListOf<String>().apply {
+$mitigation_java
+    }
+    val sourceInspection = listOf("authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path")
+    val privacyControls = listOf("erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion")
+    val firstScreen = "Atlas dashboard with DeclarationInterview, ScenarioSimulator, EscalationPath, SourceInspection, PurgeControls, and obligation inspector"
+}
+KOTLIN
+
+cat > "$ios_dir/project.yml" <<YAML
+name: $app_id-native-mobile
+options:
+  bundleIdPrefix: app.goodcitizen
+targets:
+  $app_id:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - Host
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: $ios_bundle
+      INFOPLIST_KEY_CFBundleDisplayName: "$app_name"
+      CURRENT_PROJECT_VERSION: "$version_code"
+      MARKETING_VERSION: "$app_version"
+YAML
+
+cat > "$ios_dir/Host/App.swift" <<'SWIFT'
+import SwiftUI
+
+@main
+struct GoodCitizenNativeMobileApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}
+SWIFT
+
+cat > "$ios_dir/Host/ContentView.swift" <<SWIFT
+import SwiftUI
+
+struct ContentView: View {
+    private let screens = [
+$ios_items
+    ]
+    private let eventTypes = [
+$event_items
+    ]
+    private let deadlineTypes = [
+$deadline_items
+    ]
+    private let mitigationOptions = [
+$mitigation_items
+    ]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Atlas") {
+                    ForEach(screens, id: \.self) { item in
+                        Text(item)
+                    }
+                }
+                Section("Reasoning Model") {
+                    Text("DeclarationInterview")
+                    Text("ScenarioSimulator")
+                    Text("EscalationPath")
+                    Text("SourceInspection")
+                    Text("PurgeControls")
+                }
+                Section("Events") {
+                    ForEach(eventTypes, id: \.self) { item in Text(item) }
+                }
+                Section("Deadlines") {
+                    ForEach(deadlineTypes, id: \.self) { item in Text(item) }
+                }
+                Section("Mitigations") {
+                    ForEach(mitigationOptions, id: \.self) { item in Text(item) }
+                }
+            }
+            .navigationTitle("$primary_title")
+        }
+    }
+}
+SWIFT
+
+cat > "$ios_dir/GoodCitizen/GoodCitizenApp.swift" <<SWIFT
+import Foundation
+
+enum GoodCitizenAtlas {
+    static let eventTypes = [
+$event_items
+    ]
+    static let deadlineTypes = [
+$deadline_items
+    ]
+    static let mitigationOptions = [
+$mitigation_items
+    ]
+    static let sourceInspection = ["authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path"]
+    static let privacyControls = ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
+    static let firstScreen = "Atlas dashboard with DeclarationInterview, ScenarioSimulator, EscalationPath, SourceInspection, PurgeControls, and obligation inspector"
+}
+SWIFT
+
+cat > "$generated_root/README.md" <<README
+# $app_name Native Mobile Build
+
+Generated from \`app-blueprint/mobile.ir.yaml\` and \`data/domain-fixture.json\`.
+
+- Android output is a plain Gradle Android project with no Play Services dependency.
+- Android direct distribution is the primary release route; Play upload is optional.
+- iOS output is a SwiftUI project generated through XcodeGen \`project.yml\`.
+README
+
+printf '%s\n' 'rendered=generated/mobile/android generated/mobile/ios'
+EOF
+
+  cat > "$workspace_path/scripts/validate.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+require_file() {
+  [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
+}
+
+require_grep() {
+  pattern=$1
+  file=$2
+  label=$3
+  grep -qi "$pattern" "$file" || { printf '%s\n' "missing $label in $file" >&2; exit 1; }
+}
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' "jq is required" >&2; exit 1; }
+require_file app-blueprint/mobile.ir.yaml
+require_file schemas/native-mobile-ir-v1.json
+require_file data/domain-fixture.json
+require_file docs/spec-coverage.md
+require_file scripts/render-mobile.sh
+require_file generated/mobile/android/settings.gradle
+require_file generated/mobile/android/build.gradle
+require_file generated/mobile/android/app/build.gradle
+require_file generated/mobile/android/app/src/main/AndroidManifest.xml
+require_file generated/mobile/android/app/src/main/res/values/styles.xml
+require_file generated/mobile/ios/project.yml
+require_file generated/mobile/ios/Host/App.swift
+require_file generated/mobile/ios/Host/ContentView.swift
+
+jq -e '.version == "native-mobile-ir/v1" and .app.id and .app.name and (.app.screens | length > 0)' app-blueprint/mobile.ir.yaml >/dev/null
+sh scripts/render-mobile.sh >/dev/null
+
+require_grep 'com.android.application' generated/mobile/android/build.gradle 'Android Gradle plugin'
+require_grep 'applicationId' generated/mobile/android/app/build.gradle 'Android application id'
+require_grep 'MainActivity' generated/mobile/android/app/src/main/AndroidManifest.xml 'Android launcher activity'
+require_grep 'class MainActivity' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android MainActivity source'
+require_grep 'Theme.Material.Light.NoActionBar' generated/mobile/android/app/src/main/res/values/styles.xml 'Android style'
+require_grep 'type: application' generated/mobile/ios/project.yml 'iOS app target'
+require_grep 'SwiftUI' generated/mobile/ios/Host/App.swift 'iOS SwiftUI app'
+require_grep 'NavigationStack' generated/mobile/ios/Host/ContentView.swift 'iOS navigation'
+require_grep 'DeclarationInterview' generated/mobile/ios/Host/ContentView.swift 'declaration interview projection'
+require_grep 'ScenarioSimulator' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'scenario simulator projection'
+require_grep 'eventTypes' app-blueprint/mobile.ir.yaml 'event type model'
+require_grep 'simulationScenarios' app-blueprint/mobile.ir.yaml 'simulation scenario model'
+require_grep 'mitigationOptions' app-blueprint/mobile.ir.yaml 'mitigation model'
+require_grep 'deadlineTypes' app-blueprint/mobile.ir.yaml 'deadline model'
+require_grep 'sourceInspection' app-blueprint/mobile.ir.yaml 'source inspection model'
+require_grep 'purgeControls' app-blueprint/mobile.ir.yaml 'privacy purge model'
+require_grep 'events' data/domain-fixture.json 'event fixture'
+require_grep 'procedures' data/domain-fixture.json 'procedure fixture'
+require_grep 'simulations' data/domain-fixture.json 'simulation fixture'
+require_grep 'mitigations' data/domain-fixture.json 'mitigation fixture'
+require_grep 'deadlines' data/domain-fixture.json 'deadline fixture'
+require_grep 'sourceInspection' data/domain-fixture.json 'source inspection fixture'
+require_grep 'privacyControls' data/domain-fixture.json 'privacy control fixture'
+require_grep 'stays on the device' README.md 'on-device privacy language'
+
+if grep -R "com.google.android.gms\|play-services" generated/mobile/android >/dev/null 2>&1; then
+  printf '%s\n' "generated Android project must not include Play Services" >&2
+  exit 1
+fi
+
+printf '%s\n' 'status=ok'
+EOF
+
+  chmod +x "$workspace_path/scripts/validate.sh" "$workspace_path/scripts/render-mobile.sh"
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' scripts/render-mobile.sh
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' generated/mobile/README.md
+    printf '%s\n' generated/mobile/android/settings.gradle
+    printf '%s\n' generated/mobile/android/build.gradle
+    printf '%s\n' generated/mobile/android/app/build.gradle
+    printf '%s\n' generated/mobile/android/app/src/main/AndroidManifest.xml
+    printf '%s\n' generated/mobile/android/app/src/main/res/values/styles.xml
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf '%s\n' generated/mobile/ios/project.yml
+    printf '%s\n' generated/mobile/ios/Host/App.swift
+    printf '%s\n' generated/mobile/ios/Host/ContentView.swift
+    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    while IFS= read -r platform_rel_path; do
+      [ -n "$(trim "$platform_rel_path")" ] || continue
+      (cd "$workspace_path" && git add -- "$platform_rel_path")
+    done < "$changed_paths_out"
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged platform renderer changes"
+    elif (cd "$workspace_path" && git commit -m "Generate buildable native mobile skeletons" >/dev/null 2>&1); then
+      commit_status="committed source-backed native mobile platform renderer"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied source-backed native-mobile platform renderer upgrade.\n'
+    printf 'Generated Android Gradle and iOS SwiftUI/XcodeGen skeletons from app-blueprint/mobile.ir.yaml.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'

@@ -91,6 +91,11 @@ if programming_prompt_requests_native_mobile_source_expansion 'Upgrade the nativ
   exit 1
 fi
 
+programming_prompt_requests_native_mobile_platform_renderer 'Upgrade the native mobile renderer so generated Android and iOS projects are buildable platform skeletons.' || {
+  printf '%s\n' "buildable platform prompt should be detected for platform renderer fallback" >&2
+  exit 1
+}
+
 if programming_prompt_primary_action_is_implementation 'Verify that the scaffold satisfies SPEC.md; if anything is missing, fix it.'; then
   printf '%s\n' "verify-first prompts should remain verification audits even when they include fallback fix language" >&2
   exit 1
@@ -256,6 +261,11 @@ grep -q 'programming_apply_source_contract_native_mobile_expansion "$workspace_p
   exit 1
 }
 
+grep -q 'programming_apply_source_contract_native_mobile_platform_renderer "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should call native-mobile platform renderer fallback for buildable platform requests" >&2
+  exit 1
+}
+
 seed_output=$(seed_programming_spec_contract_implement_output 'Build Good Citizen as a native mobile app for Android and iOS.' 'Goal:
 - Build Good Citizen')
 printf '%s\n' "$seed_output" | grep -q 'queued governed source-backed native-mobile scaffold implementation' || {
@@ -277,6 +287,11 @@ grep -q 'seed_programming_spec_contract_implement_output "$augmented_user_prompt
 
 grep -q 'seed_programming_spec_contract_expand_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
   printf '%s\n' "controller loop should seed expansion before model calls for existing source-backed native-mobile contracts" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_platform_renderer_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed platform renderer before model calls for buildable native-mobile contracts" >&2
   exit 1
 }
 
@@ -361,6 +376,69 @@ printf '%s\n' "$expanded_verify_output" | grep -q 'eventTypes, ScenarioSimulator
 
 printf '%s\n' "$expanded_verify_output" | grep -q 'expanded source-model readiness' || {
   printf '%s\n' "expanded VERIFY seed should describe expanded source-model readiness" >&2
+  exit 1
+}
+
+platform_changed_paths="$tmpdir/platform-changed-paths.txt"
+platform_report="$tmpdir/platform-report.txt"
+programming_apply_source_contract_native_mobile_platform_renderer \
+  "$workspace" \
+  "Upgrade the native mobile renderer so generated Android and iOS projects are buildable platform skeletons with Gradle, AndroidManifest.xml, project.yml, App.swift, and ContentView.swift." \
+  "$platform_changed_paths" \
+  "$platform_report" || {
+    printf '%s\n' "native mobile platform renderer function failed" >&2
+    sed -n '1,220p' "$platform_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_platform_path in \
+  scripts/render-mobile.sh \
+  scripts/validate.sh \
+  generated/mobile/android/settings.gradle \
+  generated/mobile/android/build.gradle \
+  generated/mobile/android/app/build.gradle \
+  generated/mobile/android/app/src/main/AndroidManifest.xml \
+  generated/mobile/android/app/src/main/res/values/styles.xml \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java \
+  generated/mobile/ios/project.yml \
+  generated/mobile/ios/Host/App.swift \
+  generated/mobile/ios/Host/ContentView.swift
+do
+  [ -f "$workspace/$required_platform_path" ] || {
+    printf '%s\n' "missing platform renderer file: $required_platform_path" >&2
+    exit 1
+  }
+  grep -q "^$required_platform_path$" "$platform_changed_paths" || {
+    printf '%s\n' "platform renderer did not report changed path: $required_platform_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "platform generated scaffold did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_platform_ready "$workspace" || {
+  printf '%s\n' "platform generated native-mobile scaffold should be detected as platform-ready" >&2
+  exit 1
+}
+
+if grep -R 'play-services\|com.google.android.gms' "$workspace/generated/mobile/android" >/dev/null 2>&1; then
+  printf '%s\n' "platform renderer should not introduce Play Services" >&2
+  exit 1
+fi
+
+grep -q 'committed source-backed native mobile platform renderer' "$platform_report" || {
+  printf '%s\n' "platform renderer report missing commit status" >&2
+  sed -n '1,220p' "$platform_report" >&2
+  exit 1
+}
+
+platform_verify_output=$(seed_programming_spec_contract_verify_output 'Upgrade generated Android and iOS projects.' 'Goal:
+- Upgrade platform skeletons' "$workspace")
+printf '%s\n' "$platform_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile platform skeletons' || {
+  printf '%s\n' "platform VERIFY seed should describe platform skeleton verification" >&2
   exit 1
 }
 

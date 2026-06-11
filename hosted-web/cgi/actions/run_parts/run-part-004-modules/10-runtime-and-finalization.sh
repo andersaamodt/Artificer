@@ -1117,6 +1117,19 @@ EOF
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
          [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_platform_renderer "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile platform renderer."
+        iteration_output=$(seed_programming_spec_contract_platform_renderer_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -2927,6 +2940,7 @@ EOF
 
                 source_contract_scaffold_applied=0
                 source_contract_expansion_applied=0
+                source_contract_platform_renderer_applied=0
                 if [ "$allow_workspace_writes" -eq 1 ] && \
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -2966,6 +2980,28 @@ EOF
                       "Proceed with deterministic governed expansion and verify generated artifacts"
                   fi
                   rm -f "$expansion_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_platform_renderer "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+                  platform_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_platform_renderer "$workspace_path" "$augmented_user_prompt" "$platform_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    source_contract_platform_renderer_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$platform_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile platform renderer" \
+                      "Model did not produce a usable project patch for a source-backed native-mobile renderer upgrade" \
+                      "Proceed with deterministic governed renderer upgrade and verify generated platform skeletons"
+                  fi
+                  rm -f "$platform_changed_paths_file"
                 fi
 
                 if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$source_contract_expansion_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
