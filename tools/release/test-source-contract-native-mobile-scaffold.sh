@@ -139,6 +139,11 @@ do
   }
 done
 
+programming_source_contract_native_mobile_expanded_ready "$workspace" || {
+  printf '%s\n' "expanded generated native-mobile scaffold should be detected as expanded source model" >&2
+  exit 1
+}
+
 grep -q 'simulations' "$workspace/data/domain-fixture.json" || {
   printf '%s\n' "expanded fixture missing simulations" >&2
   exit 1
@@ -344,8 +349,18 @@ printf '%s\n' "$expanded_verify_output" | grep -q 'eventTypes, ScenarioSimulator
   exit 1
 }
 
+printf '%s\n' "$expanded_verify_output" | grep -q 'expanded source-model readiness' || {
+  printf '%s\n' "expanded VERIFY seed should describe expanded source-model readiness" >&2
+  exit 1
+}
+
 grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path"' "$loop_file" || {
   printf '%s\n' "controller loop should seed VERIFY before model calls for source-backed native-mobile contracts" >&2
+  exit 1
+}
+
+grep -q 'verifying governed native-mobile source expansion' "$loop_file" || {
+  printf '%s\n' "controller loop should name expanded native-mobile verification in stream output" >&2
   exit 1
 }
 

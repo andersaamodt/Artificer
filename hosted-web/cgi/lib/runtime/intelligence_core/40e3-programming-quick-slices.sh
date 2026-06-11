@@ -499,12 +499,8 @@ seed_programming_spec_contract_verify_output() {
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
   native_mobile_expanded=0
-  if [ -n "$workspace_path" ] && [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ]; then
-    if grep -q 'eventTypes' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null && \
-       grep -q 'ScenarioSimulator' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null && \
-       grep -q 'PurgeControls' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null; then
-      native_mobile_expanded=1
-    fi
+  if [ -n "$workspace_path" ] && programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
+    native_mobile_expanded=1
   fi
 
   if [ "$native_mobile_expanded" -eq 1 ]; then
@@ -517,7 +513,7 @@ Claim-to-Evidence Map:
 Additional Claim Map Entry: expanded source model -> anchor: app-blueprint/mobile.ir.yaml plus sh scripts/validate.sh (ok) -> verification method: check eventTypes, ScenarioSimulator, mitigationOptions, deadlineTypes, sourceInspection, and PurgeControls in the IR -> invalidation trigger: required source-contract concepts disappear or become renderer-only strings.
 Additional Claim Map Entry: generated platform projections -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect Android/iOS artifacts for expanded model terms -> invalidation trigger: renderer fails or generated platform files omit expanded concepts.
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after source-contract writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
-Verification Status: Verified for expanded scaffold readiness with first-class events, procedures/escalation paths, simulation scenarios, mitigation options, deadline types, source inspection, privacy purge controls, generated Android/iOS artifacts, project validation, and clean tracked git status.
+Verification Status: Verified for expanded source-model readiness with first-class events, procedures/escalation paths, simulation scenarios, mitigation options, deadline types, source inspection, privacy purge controls, generated Android/iOS artifacts, project validation, and clean tracked git status.
 Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
 Required Evidence to Proceed: Keep app-blueprint/mobile.ir.yaml, data/domain-fixture.json, docs/spec-coverage.md, sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
 Residual Risk: The project remains a generated v1 skeleton with placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
@@ -615,6 +611,15 @@ programming_source_contract_native_mobile_scaffold_ready() {
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
   [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt" ] || return 1
   [ -f "$workspace_path/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" ] || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_expanded_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ] || return 1
+  grep -q 'eventTypes' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
+  grep -q 'ScenarioSimulator' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
+  grep -q 'PurgeControls' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null || return 1
   return 0
 }
 

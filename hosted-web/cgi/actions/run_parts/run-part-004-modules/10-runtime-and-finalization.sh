@@ -1121,7 +1121,11 @@ EOF
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-        stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile scaffold."
+        if programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source expansion."
+        else
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile scaffold."
+        fi
         iteration_output=$(seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path")
         use_seeded_programming_controller=1
       fi
