@@ -899,7 +899,10 @@ EOF
             elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -ge 4 ] && [ "$state_mode" = "VERIFY" ]; then
               use_seeded_programming_narrow_slice_controller=1
             fi
-            if [ "$source_contract_native_mobile_verify_ready" -eq 1 ] && [ "$state_mode" = "VERIFY" ]; then
+            if [ "$state_mode" = "VERIFY" ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
               use_seeded_programming_controller=0
               use_seeded_programming_narrow_slice_controller=0
             fi
