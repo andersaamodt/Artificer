@@ -4261,6 +4261,19 @@ EOF
       assistant_output=$(assay_normalize_assistant_output "$assistant_output" "$final_state_mode" "$plan_text" "$run_time_budget" "$run_elapsed_sec" "$augmented_user_prompt")
     fi
 
+    source_contract_verify_final_output_ok=0
+    if [ "$final_state_mode" = "DONE" ] && \
+       [ "$run_mode" = "programming" ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+       programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+       final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
+       final_has_claim_evidence_completeness_contract "$assistant_output" && \
+       final_has_high_risk_fail_closed_contract "$assistant_output" "$run_command_success_total"; then
+      source_contract_verify_final_output_ok=1
+    fi
+
     evidence_claim_map_required=0
     source_quality_output_required=0
     scenario_depth_output_required=0
@@ -4286,7 +4299,7 @@ EOF
       source_quality_output_required=1
       scenario_depth_output_required=1
     fi
-    if [ "$run_command_success_total" -gt 0 ] && { [ "$evidence_claim_map_required" -eq 1 ] || [ "$source_quality_output_required" -eq 1 ] || [ "$scenario_depth_output_required" -eq 1 ]; }; then
+    if [ "$source_contract_verify_final_output_ok" -ne 1 ] && [ "$run_command_success_total" -gt 0 ] && { [ "$evidence_claim_map_required" -eq 1 ] || [ "$source_quality_output_required" -eq 1 ] || [ "$scenario_depth_output_required" -eq 1 ]; }; then
       assistant_output=$(ensure_output_has_runtime_command_evidence \
         "$assistant_output" \
         "$loop_summary" \
@@ -4303,11 +4316,11 @@ EOF
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
       fi
     fi
-    if [ "$scenario_depth_output_required" -eq 1 ] || { [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; }; then
+    if [ "$source_contract_verify_final_output_ok" -ne 1 ] && { [ "$scenario_depth_output_required" -eq 1 ] || { [ "$implementation_expected" -eq 0 ] && prompt_prefers_reasoning_completion "$classification_prompt"; }; }; then
       assistant_output=$(normalize_reasoning_placeholder_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary")
       assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
     fi
-    if [ "$final_state_mode" = "DONE" ]; then
+    if [ "$final_state_mode" = "DONE" ] && [ "$source_contract_verify_final_output_ok" -ne 1 ]; then
       assistant_output=$(ensure_output_has_runtime_command_evidence \
         "$assistant_output" \
         "$loop_summary" \
@@ -4437,19 +4450,6 @@ EOF
         state_set "$state_file" "mode" "DONE"
         state_set "$state_file" "transition_reason" "reasoning post-gate deterministic salvage"
       fi
-    fi
-
-    source_contract_verify_final_output_ok=0
-    if [ "$final_state_mode" = "DONE" ] && \
-       [ "$run_mode" = "programming" ] && \
-       [ -s "$contract_file" ] && \
-       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-       programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
-       programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
-       final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
-       final_has_claim_evidence_completeness_contract "$assistant_output" && \
-       final_has_high_risk_fail_closed_contract "$assistant_output" "$run_command_success_total"; then
-      source_contract_verify_final_output_ok=1
     fi
 
     if [ "$source_contract_verify_final_output_ok" -ne 1 ] && \
