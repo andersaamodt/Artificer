@@ -659,7 +659,7 @@ programming_prompt_requests_native_mobile_platform_renderer() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
-  if printf '%s' "$prompt_lower" | grep -Eq 'buildable|gradle|androidmanifest|manifest[.]xml|xcodegen|project[.]yml|swiftui|platform skeleton|platform project|renderer|render-mobile|mainactivity|app[.]swift|contentview'; then
+  if printf '%s' "$prompt_lower" | grep -Eq 'buildable|gradle|androidmanifest|manifest[.]xml|xcodegen|project[.]yml|swiftui|platform skeleton|platform project|mainactivity|app[.]swift|contentview'; then
     return 0
   fi
   return 1

@@ -96,6 +96,11 @@ programming_prompt_requests_native_mobile_platform_renderer 'Upgrade the native 
   exit 1
 }
 
+if programming_prompt_requests_native_mobile_platform_renderer 'Improve the native mobile renderer so IR primitives become richer screen sections.'; then
+  printf '%s\n' "generic renderer prompts should stay model-led instead of repeating platform skeleton fallback" >&2
+  exit 1
+fi
+
 if programming_prompt_primary_action_is_implementation 'Verify that the scaffold satisfies SPEC.md; if anything is missing, fix it.'; then
   printf '%s\n' "verify-first prompts should remain verification audits even when they include fallback fix language" >&2
   exit 1
