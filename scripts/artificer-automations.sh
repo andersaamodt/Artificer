@@ -135,6 +135,49 @@ EOF
   printf '%s\n' "$json"
 }
 
+compiled_core_binary() {
+  for candidate in \
+    "$APP_ROOT/bin/artificer-core" \
+    "$APP_ROOT/target/debug/artificer-core" \
+    "$APP_ROOT/target/release/artificer-core"; do
+    [ -x "$candidate" ] || continue
+    printf '%s\n' "$candidate"
+    return 0
+  done
+  return 1
+}
+
+resident_agents_tick_kv() {
+  core_bin=$(compiled_core_binary 2>/dev/null || true)
+  if [ -z "$core_bin" ]; then
+    cat <<'EOF'
+resident_agents_processed=0
+resident_agent_failures=0
+resident_agent_message=compiled core unavailable
+EOF
+    return 0
+  fi
+  tick_json=$("$core_bin" background-agents tick 2>/dev/null || printf '{"success":false,"error":"resident agent tick failed"}')
+  python3 - "$tick_json" <<'PY'
+import json
+import sys
+
+try:
+    payload = json.loads(sys.argv[1] if len(sys.argv) > 1 else "{}")
+except Exception:
+    payload = {"success": False, "error": "invalid resident agent tick JSON"}
+
+if payload.get("success"):
+    print("resident_agents_processed=" + str(payload.get("processed", "0")))
+    print("resident_agent_failures=0")
+    print("resident_agent_message=" + str(payload.get("message", "")))
+else:
+    print("resident_agents_processed=0")
+    print("resident_agent_failures=1")
+    print("resident_agent_message=" + str(payload.get("error", "resident agent tick failed")))
+PY
+}
+
 acquire_lock() {
   lockdir_acquire "$LOCK_DIR" "$$"
 }
@@ -327,6 +370,23 @@ message=$(kv_get message "$tick_info")
 attempted=0
 processed=0
 failures=0
+resident_agents_processed=0
+resident_agent_failures=0
+
+resident_tick_info=$(resident_agents_tick_kv)
+resident_agents_processed=$(kv_get resident_agents_processed "$resident_tick_info")
+resident_agent_failures=$(kv_get resident_agent_failures "$resident_tick_info")
+resident_agent_message=$(kv_get resident_agent_message "$resident_tick_info")
+case "$resident_agent_failures" in
+  ''|*[!0-9]*)
+    resident_agent_failures=0
+    ;;
+esac
+case "$resident_agents_processed" in
+  ''|*[!0-9]*)
+    resident_agents_processed=0
+    ;;
+esac
 
 if [ "$ok" = "1" ]; then
   state_json=$(api_post_json "$(form_body action state)")
@@ -419,6 +479,9 @@ errors=${errors:-0}
 attempted=$attempted
 processed=$processed
 failures=$failures
+resident_agents_processed=$resident_agents_processed
+resident_agent_failures=$resident_agent_failures
+resident_agent_message=$resident_agent_message
 message=${message}
 EOF
 }

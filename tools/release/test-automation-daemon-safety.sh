@@ -19,6 +19,10 @@ grep -q 'os.killpg(proc.pid, signal.SIGKILL)' "$daemon_script" ||
   fail "automation daemon timeout must kill the subprocess group"
 grep -q 'ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC' "$daemon_script" ||
   fail "automation daemon ticks must have an overall deadline"
+grep -q 'resident_agents_tick_kv' "$daemon_script" ||
+  fail "automation daemon must tick resident background agents through the compiled core"
+grep -q 'background-agents tick' "$daemon_script" ||
+  fail "automation daemon resident-agent tick must use the compiled core background-agents command"
 grep -q 'trap - EXIT HUP INT TERM' "$daemon_script" ||
   fail "automation daemon ticks must clear the per-tick lock trap in long-lived loops"
 grep -q '<key>KeepAlive</key>' "$daemon_script" ||
