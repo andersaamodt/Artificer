@@ -2817,12 +2817,31 @@ EOF
                     "Proceed with the smallest deterministic follow-up slice for the target file"
                 fi
               fi
-              rm -f "$focused_files_output"
-            fi
-          fi
+	              rm -f "$focused_files_output"
+	            fi
+	          fi
 
-          if [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
-            implement_retry_prompt=$(cat <<EOF
+	          source_contract_scaffold_applied=0
+	          if [ "$allow_workspace_writes" -eq 1 ] && \
+	             [ -s "$contract_file" ] && \
+	             grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+	             { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+	             programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+	            scaffold_changed_paths_file=$(mktemp)
+	            if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
+	              patch_success=1
+	              source_contract_scaffold_applied=1
+	              programming_record_changed_paths "$changed_paths_file" "$scaffold_changed_paths_file"
+	              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+	                "Applied source-contract native-mobile scaffold" \
+	                "Model did not produce a usable multi-file project patch for a source-backed native-mobile contract" \
+	                "Proceed with deterministic governed scaffold and verify generated artifacts"
+	            fi
+	            rm -f "$scaffold_changed_paths_file"
+	          fi
+
+	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+	            implement_retry_prompt=$(cat <<EOF
 You are in IMPLEMENT mode.
 Return ONLY a unified diff patch in a diff code fence, touching at most 5 files.
 No prose.
@@ -2877,8 +2896,8 @@ $implement_models
 EOF
           fi
 
-          if [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
-            implement_retry_prompt_2=$(cat <<EOF
+	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+	            implement_retry_prompt_2=$(cat <<EOF
 Return ONLY this format:
 BEGIN_PATCH
 <valid unified diff touching at most 5 files>
@@ -2925,7 +2944,7 @@ $implement_models
 EOF
           fi
 
-          if [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             implement_files_prompt=$(cat <<EOF
 Return ONLY file blocks in this format (up to 5 files):
 FILE: relative/path.ext
@@ -3055,7 +3074,7 @@ ${file_diff}"
             fi
           fi
 
-          if [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             focused_patch_prompt=$(cat <<EOF
 You are a coding assistant generating final implementation output.
 Return ONLY a valid unified diff touching at most 5 files.
@@ -3099,7 +3118,7 @@ $implement_models
 EOF
           fi
 
-          if [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+	          if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
             bootstrap_patch=$(framework_bootstrap_patch_for_prompt "$augmented_user_prompt")
             bootstrap_patch=$(trim "$bootstrap_patch")
             if [ -n "$bootstrap_patch" ]; then
@@ -3132,27 +3151,8 @@ EOF
             fi
           fi
 
-          source_contract_scaffold_applied=0
-          if [ "$allow_workspace_writes" -eq 1 ] && \
-             [ -s "$contract_file" ] && \
-             grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-             { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
-             programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-            scaffold_changed_paths_file=$(mktemp)
-            if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
-              patch_success=1
-              source_contract_scaffold_applied=1
-              programming_record_changed_paths "$changed_paths_file" "$scaffold_changed_paths_file"
-              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
-                "Applied source-contract native-mobile scaffold" \
-                "Model did not produce a usable multi-file project patch for a source-backed native-mobile contract" \
-                "Proceed with deterministic governed scaffold and verify generated artifacts"
-            fi
-            rm -f "$scaffold_changed_paths_file"
-          fi
-
-          if [ "$source_contract_scaffold_applied" -eq 1 ]; then
-            :
+	          if [ "$source_contract_scaffold_applied" -eq 1 ]; then
+	            :
           elif [ "$allow_workspace_writes" -ne 1 ]; then
             printf '%s\n' "Patch blocked by read-only permissions. Switch to Workspace write or Default to apply edits." > "$patch_report_file"
             append_failure_entry "$failures_file" "implement-iteration-$iteration" \

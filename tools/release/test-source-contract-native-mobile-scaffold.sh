@@ -75,4 +75,18 @@ grep -q 'programming_apply_source_contract_native_mobile_scaffold "$workspace_pa
   exit 1
 }
 
+scaffold_line=$(grep -n 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
+retry_line=$(grep -n 'implement_retry_prompt=$(cat <<EOF' "$loop_file" | sed -n '1p' | cut -d: -f1)
+case "$scaffold_line:$retry_line" in
+  *[!0-9:]*|": "*|*":")
+    printf '%s\n' "could not locate scaffold/retry order" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$scaffold_line" -ge "$retry_line" ]; then
+  printf '%s\n' "native-mobile scaffold fallback should run before expensive implementation patch retries" >&2
+  exit 1
+fi
+
 printf '%s\n' "source contract native mobile scaffold test passed"
