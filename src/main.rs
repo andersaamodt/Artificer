@@ -170,6 +170,13 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- scripts/artificer-native-backend.sh image-generate <prompt> <size>\n");
     output.push_str("- scripts/artificer-native-backend.sh macos-control-status\n");
     output.push_str("- scripts/artificer-native-backend.sh macos-control-snapshot\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-open-url <url>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-open-app <name>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-reveal-path <path>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-type-text <text>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-click <x> <y>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-scroll <amount>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-keystroke <key-code>\n");
     output.push('\n');
     output.push_str("Relevant memory:\n");
     let memories = relevant_memories(prompt, 8);
