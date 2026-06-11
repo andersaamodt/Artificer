@@ -222,6 +222,11 @@ grep -q 'source_contract_verify_completion_allowed=1' "$loop_file" || {
   exit 1
 }
 
+grep -q 'source_contract_verify_seed_final_ok=1' "$loop_file" || {
+  printf '%s\n' "controller loop should keep deterministic source-contract VERIFY finals from generic evidence-gate false negatives" >&2
+  exit 1
+}
+
 scaffold_line=$(grep -n 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
 retry_line=$(grep -n 'implement_retry_prompt=$(cat <<EOF' "$loop_file" | sed -n '1p' | cut -d: -f1)
 case "$scaffold_line:$retry_line" in

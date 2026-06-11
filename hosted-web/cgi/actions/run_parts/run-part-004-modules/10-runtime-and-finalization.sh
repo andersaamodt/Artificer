@@ -1687,9 +1687,22 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration source-quality gate blocked completion; requesting confidence-tiered source ranking with contradiction resolution."
         fi
       fi
-      if [ "$runtime_command_evidence_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required"; then
+	      source_contract_verify_seed_final_ok=0
+	      source_contract_verify_seed_final=$(trim "$final_section")
+	      if [ "$active_run_mode" = "programming" ] && \
+	         [ "$state_mode" = "VERIFY" ] && \
+	         [ -s "$contract_file" ] && \
+	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+	         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+	         [ -n "$source_contract_verify_seed_final" ] && \
+	         [ "$source_contract_verify_seed_final" != "NONE" ] && \
+	         final_has_runtime_command_evidence_contract "$source_contract_verify_seed_final" "$runtime_claim_map_required" && \
+	         final_has_high_risk_fail_closed_contract "$source_contract_verify_seed_final" "$run_command_success_total"; then
+	        source_contract_verify_seed_final_ok=1
+	      fi
+	      if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+	        final_trimmed=$(trim "$final_section")
+	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_runtime_command_evidence_contract "$final_trimmed" "$runtime_claim_map_required"; then
           append_failure_entry "$failures_file" "iteration-$iteration:runtime-command-evidence-contract" \
             "Final section lacked runtime command-backed evidence anchors" \
             "Run had successful command traces but FINAL missed command-anchored verification evidence or required claim map" \
@@ -1700,9 +1713,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration runtime-evidence gate blocked completion; requesting command-backed evidence anchors."
         fi
       fi
-      if [ "$claim_evidence_contract_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_claim_evidence_completeness_contract "$final_trimmed"; then
+	      if [ "$claim_evidence_contract_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+	        final_trimmed=$(trim "$final_section")
+	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_claim_evidence_completeness_contract "$final_trimmed"; then
           append_failure_entry "$failures_file" "iteration-$iteration:claim-evidence-completeness-contract" \
             "Final section lacked claim-to-evidence map completeness signals" \
             "Reasoning completion required at least two claim-map entries with verification and invalidation links plus caveats, but FINAL remained under-specified" \
@@ -1739,9 +1752,9 @@ EOF
           stream_emit_line "$stream_output_file" "Step $iteration owner-window gate blocked completion; requesting validation owner and review window."
         fi
       fi
-      if [ "$high_risk_fail_closed_required" -eq 1 ]; then
-        final_trimmed=$(trim "$final_section")
-        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
+	      if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+	        final_trimmed=$(trim "$final_section")
+	        if [ -n "$final_trimmed" ] && [ "$final_trimmed" != "NONE" ] && ! final_has_high_risk_fail_closed_contract "$final_trimmed" "$run_command_success_total"; then
           append_failure_entry "$failures_file" "iteration-$iteration:high-risk-fail-closed-contract" \
             "Final section lacked fail-closed high-risk verification contract" \
             "High-risk prompt required explicit verification-status/go-no-go/evidence-to-proceed/residual-risk structure with cautious posture" \
