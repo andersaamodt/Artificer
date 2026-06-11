@@ -8,6 +8,8 @@
 - Keep wizardry around Artificer for installation, inspection, repair, release, and compatibility spells.
 - Shell backend actions may remain as compatibility wrappers, but new stateful or latency-sensitive behavior should enter through typed `artificer-core` commands.
 - General reasoning context from the compiled core belongs in typed sidecar files keyed by workspace, conversation, and queue item. Do not mutate the user-visible prompt or transcript to carry internal capability context.
+- General reasoning context should advertise exact mediated core-tool commands when the model may need memory, image generation, resident-agent, or desktop-control actions.
+- Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.
 - Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
 - Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.
@@ -22,6 +24,7 @@
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
+- Native preferences should expose typed core capability panels when a capability becomes operational, not just a readiness row.
 - In source checkouts, backend wrappers should prefer the freshly built debug `artificer-core` over a stale release binary. Installed bundles should prefer `bin/artificer-core`.
 - Desktop control actions must stay structured and audited. Do not add a pass-through AppleScript, shell, or freeform automation endpoint.
 
