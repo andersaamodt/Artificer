@@ -368,8 +368,10 @@ $teacher_model_snapshot"
     fi
     implementation_expected=0
     reasoning_completion_preferred_run=0
+    programming_capability_active=0
     if [ "$active_run_mode" = "programming" ] || prompt_requires_code_implementation "$augmented_user_prompt"; then
       implementation_expected=1
+      programming_capability_active=1
     fi
     if prompt_prefers_reasoning_completion "$classification_prompt"; then
       reasoning_completion_preferred_run=1
@@ -628,6 +630,9 @@ EOF
       if [ "$feedback_budget" -lt 120 ]; then feedback_budget=120; fi
       if [ "$user_request_budget" -lt 240 ]; then user_request_budget=240; fi
       if [ "$user_request_budget" -gt 1400 ]; then user_request_budget=1400; fi
+      if [ "$programming_capability_active" -eq 1 ] && [ "$user_request_budget" -gt 520 ]; then
+        user_request_budget=520
+      fi
 
       plan_before_tokens=$(estimate_tokens_approx "$plan_text")
       contract_before_tokens=$(estimate_tokens_approx "$contract_context_text")
@@ -875,7 +880,7 @@ EOF
             use_seeded_programming_controller=0
             use_seeded_programming_narrow_slice_controller=0
             source_contract_native_mobile_verify_ready=0
-            if [ "$active_run_mode" = "programming" ] && \
+            if [ "$programming_capability_active" -eq 1 ] && \
                [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
@@ -1074,7 +1079,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "INVESTIGATE" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1085,7 +1090,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "DESIGN" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1096,7 +1101,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "INVESTIGATE" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1107,7 +1112,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "DESIGN" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1118,7 +1123,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1130,7 +1135,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1144,7 +1149,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1157,7 +1162,7 @@ EOF
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1174,7 +1179,7 @@ EOF
 	      fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
-         [ "$active_run_mode" = "programming" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
 	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -1203,16 +1208,16 @@ EOF
         controller_timeout_fallback=30
         case "$compute_budget" in
           quick)
-            controller_timeout_fallback=14
+            controller_timeout_fallback=18
             ;;
           standard|auto)
-            controller_timeout_fallback=20
+            controller_timeout_fallback=32
             ;;
           long)
-            controller_timeout_fallback=28
+            controller_timeout_fallback=42
             ;;
           until-complete)
-            controller_timeout_fallback=36
+            controller_timeout_fallback=55
             ;;
         esac
         if [ "$assay_run_profile" -eq 1 ]; then
@@ -1247,7 +1252,7 @@ EOF
         stream_emit_line "$stream_output_file" "Step $iteration controller prompt assembled."
         stream_emit_line "$stream_output_file" "Step $iteration controller call started (mode=$state_mode, timeout=${controller_timeout_sec}s)."
         controller_stream_raw=${ARTIFICER_STREAM_RAW_CONTROLLER:-0}
-        if [ "$active_run_mode" = "programming" ]; then
+        if [ "$programming_capability_active" -eq 1 ]; then
           controller_stream_raw=0
         fi
         if [ "$controller_stream_raw" = "1" ] && [ -n "$stream_output_file" ]; then
@@ -1282,7 +1287,7 @@ EOF
           controller_retry_timeout_fallback=8
         fi
         controller_retry_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" "$controller_retry_timeout_fallback" 8 4)
-        if [ "$active_run_mode" = "programming" ]; then
+        if [ "$programming_capability_active" -eq 1 ]; then
           controller_stream_raw=0
         fi
         if [ "$controller_stream_raw" = "1" ] && [ -n "$stream_output_file" ]; then
@@ -1409,7 +1414,7 @@ EOF
             controller_format_retry_timeout_fallback=8
           fi
           controller_format_retry_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" "$controller_format_retry_timeout_fallback" 8 4)
-          if [ "$active_run_mode" = "programming" ]; then
+          if [ "$programming_capability_active" -eq 1 ]; then
             controller_stream_raw=0
           fi
           if [ "$controller_stream_raw" = "1" ] && [ -n "$stream_output_file" ]; then
@@ -1981,8 +1986,8 @@ EOF
         decision_requested=1
         decision_surface_category="external-action-gate"
       fi
-      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$augmented_user_prompt" "$active_run_mode" "$contract_file"; then
-        if prompt_requests_autonomous_defaults "$augmented_user_prompt"; then
+      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$user_message_text" "$active_run_mode" "$contract_file"; then
+        if prompt_requests_autonomous_defaults "$user_message_text"; then
           append_failure_entry "$failures_file" "decision-request-iteration-$iteration" \
             "Suppressed missing-input decision due autonomous-default directive" \
             "Prompt explicitly requested autonomous execution/default assumptions" \
@@ -4319,7 +4324,7 @@ EOF
     fi
     source_contract_preserved_final_ok=0
     if [ "$final_state_mode" = "DONE" ] && \
-       [ "$active_run_mode" = "programming" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
@@ -4495,7 +4500,7 @@ EOF
 
     source_contract_verify_final_output_ok=0
     if [ "$final_state_mode" = "DONE" ] && \
-       [ "$active_run_mode" = "programming" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
@@ -4701,7 +4706,7 @@ EOF
     source_contract_verified_final_after_programming=$(trim "${source_contract_verify_preserved_final-}")
     if [ -z "$source_contract_verified_final_after_programming" ] && \
        [ "$final_state_mode" = "DONE" ] && \
-       [ "$active_run_mode" = "programming" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
@@ -4719,7 +4724,7 @@ EOF
     fi
     if [ -n "$source_contract_verified_final_after_programming" ] && \
        [ "$final_state_mode" = "DONE" ] && \
-       [ "$active_run_mode" = "programming" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \

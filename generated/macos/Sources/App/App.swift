@@ -2193,7 +2193,7 @@ private struct StreamingMessageView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 6) {
-        Text("Assistant")
+        Text("Artificer")
           .font(.footnote)
           .foregroundStyle(.secondary)
         ProgressView()
@@ -7726,7 +7726,7 @@ private final class ArtificerModel: ObservableObject {
       pendingPromptMessagesBySessionKey[key] = remaining
     }
     if session.queue.running > 0 || session.queue.lastStatus == "running" || session.trace.events.contains(where: { $0.status == "running" }) {
-      pendingPromptStatusBySessionKey[key] = "Assistant is responding..."
+      pendingPromptStatusBySessionKey[key] = "Thinking..."
     } else if remaining.isEmpty {
       pendingPromptStatusBySessionKey.removeValue(forKey: key)
     }
@@ -8900,8 +8900,13 @@ private final class ArtificerModel: ObservableObject {
     clearPromptDraft(projectID: projectID, sessionID: sessionID)
     statusMessage = runAfterQueue ? "Prompt queued; running next item." : "Prompt queued."
     if runAfterQueue {
-      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Queued; starting assistant...")
-      await runNext(statusWhileRunning: "Prompt queued; running next item.", statusWhenDone: "Prompt queued; run-next completed.")
+      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Queued; thinking...")
+      await runNext(
+        projectID: projectID,
+        sessionID: sessionID,
+        statusWhileRunning: "Prompt queued; thinking...",
+        statusWhenDone: "Prompt queued."
+      )
     } else {
       await loadAllSessions(status: nil)
       await loadQueueItems()
@@ -8909,10 +8914,24 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func runNext(statusWhileRunning: String = "Running next item...", statusWhenDone: String = "Run-next completed.") async {
+  func runNext(statusWhileRunning: String = "Thinking...", statusWhenDone: String = "Done.") async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
+    await runNext(
+      projectID: projectID,
+      sessionID: sessionID,
+      statusWhileRunning: statusWhileRunning,
+      statusWhenDone: statusWhenDone
+    )
+  }
+
+  private func runNext(
+    projectID: String,
+    sessionID: String,
+    statusWhileRunning: String = "Thinking...",
+    statusWhenDone: String = "Done."
+  ) async {
     statusMessage = statusWhileRunning
-    setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Assistant is responding...")
+    setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Thinking...")
     startSubmissionRefresh(projectID: projectID, sessionID: sessionID)
     defer { stopSubmissionRefresh() }
     let result = await runBackend("session-run-next", projectID, sessionID)
@@ -8924,7 +8943,7 @@ private final class ArtificerModel: ObservableObject {
       await loadGitStatusAndBranches()
       statusMessage = statusWhenDone
     } else {
-      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Assistant run failed.")
+      setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Thinking failed.")
     }
   }
 

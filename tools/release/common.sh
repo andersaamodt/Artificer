@@ -267,6 +267,7 @@ artificer_build_native_macos_bundle() {
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>$native_app_name</string>
 <key>CFBundleIconFile</key><string>ArtificerIcon.icns</string>
+<key>WizardryAppEntry</key><string>Resources/artificer-app</string>
 </dict></plist>
 PLIST
 
