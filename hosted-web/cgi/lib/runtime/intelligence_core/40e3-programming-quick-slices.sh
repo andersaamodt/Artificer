@@ -1,3 +1,111 @@
+programming_contract_request_hint() {
+  prompt_text=$1
+  prompt_lc=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  case "$prompt_lc" in
+    *spec.md*|*requirements*|*"product contract"*|*"to spec"*|*"fully to-spec"*|*"according to this spec"*|*"implementation contract"*|*"coverage checklist"*)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+programming_contract_source_paths() {
+  workspace_path=$1
+  [ -d "$workspace_path" ] || return 0
+  find "$workspace_path" -maxdepth 2 -type f \( \
+    -iname 'SPEC.md' -o \
+    -iname 'REQUIREMENTS.md' -o \
+    -iname 'PRODUCT.md' -o \
+    -iname 'CONTRACT.md' -o \
+    -iname '*spec*.md' -o \
+    -iname '*requirements*.md' \
+  \) 2>/dev/null | while IFS= read -r contract_path || [ -n "$contract_path" ]; do
+    contract_rel=${contract_path#"$workspace_path"/}
+    case "$contract_rel" in
+      .git/*|generated/*|dist/*|build/*|node_modules/*|target/*)
+        continue
+        ;;
+    esac
+    printf '%s\n' "$contract_rel"
+  done | awk '!seen[$0]++' | sed -n '1,4p'
+}
+
+programming_workspace_contract_context() {
+  workspace_path=$1
+  prompt_text=$2
+  contract_paths=$(programming_contract_source_paths "$workspace_path")
+  if [ -z "$(trim "$contract_paths")" ] && ! programming_contract_request_hint "$prompt_text"; then
+    return 0
+  fi
+  [ -n "$(trim "$contract_paths")" ] || return 0
+
+  printf 'Spec-backed project contract sources:\n'
+  printf '%s\n' "$contract_paths" | while IFS= read -r contract_rel || [ -n "$contract_rel" ]; do
+    [ -n "$contract_rel" ] || continue
+    case "$contract_rel" in
+      /*|../*|*/../*)
+        continue
+        ;;
+    esac
+    contract_abs=$workspace_path/$contract_rel
+    [ -f "$contract_abs" ] || continue
+    printf '\n## %s\n' "$contract_rel"
+    sed -n '1,180p' "$contract_abs" | sed '/^[[:space:]]*$/d' | sed -n '1,120p'
+  done
+}
+
+programming_spec_contract_subgoals() {
+  workspace_path=$1
+  prompt_text=$2
+  contract_context=$(programming_workspace_contract_context "$workspace_path" "$prompt_text")
+  if [ -z "$(trim "$contract_context")" ]; then
+    return 1
+  fi
+  cat <<EOF
+- extract the spec sources into a typed implementation contract and coverage checklist
+- scaffold or repair the project source-of-truth schema, IR, and validation pipeline required by the contract
+- implement the core domain model, state objects, and representative fixtures named by the contract
+- build the primary user workflow as real app screens, avoiding placeholder-only documentation
+- render or generate required platform artifacts from the shared source where the project contract calls for them
+- add automated checks that fail when major contract concepts, workflows, or generated artifacts are missing
+- document build, run, verification, and privacy/runtime assumptions in the repo
+- commit a clean, verified result or a precise committed gap report if architecture limits block completion
+EOF
+}
+
+programming_seed_spec_contract_file() {
+  contract_file=$1
+  workspace_path=$2
+  prompt_text=$3
+  contract_context=$(programming_workspace_contract_context "$workspace_path" "$prompt_text")
+  [ -n "$(trim "$contract_context")" ] || return 0
+  cat > "$contract_file" <<EOF
+# Source Contract
+
+Inputs:
+- User request and workspace specification files are binding requirements.
+- Spec sources must be transformed into explicit implementation obligations before broad implementation.
+Outputs:
+- Typed implementation contract and coverage checklist.
+- Source-of-truth project schema or IR where the requested project class requires one.
+- Real implementation artifacts, generated platform outputs when required, tests, and user-facing build/run docs.
+Side Effects:
+- Workspace files may be created or modified.
+- Generated artifacts may be committed only when reproducible and intentionally canonical.
+Dependencies:
+- Existing project tooling, POSIX sh-compatible scripts, local model/governed runtime, and repository filesystem.
+Exit Codes:
+- 0 on verified success, non-zero on mediated command or validation failure.
+Invariants:
+- Do not replace a spec-backed build with generic discovery tasks.
+- Preserve a coverage checklist that maps major spec concepts to files and tests.
+- Keep runtime logs and scratch output out of tracked source unless explicitly documented as fixtures.
+- Commit a clean verified result or a committed gap report with exact blockers.
+
+$contract_context
+EOF
+}
+
 bootstrap_plan_file() {
   plan_file=$1
   model_name=$2
@@ -5,6 +113,19 @@ bootstrap_plan_file() {
   user_prompt=$4
 
   snapshot_text=$(workspace_snapshot "$workspace_path" | sed -n '1,220p')
+  contract_context=$(programming_workspace_contract_context "$workspace_path" "$user_prompt" | sed -n '1,220p')
+  contract_guidance=""
+  if [ -n "$(trim "$contract_context")" ]; then
+    contract_guidance=$(cat <<'EOF'
+Spec-backed project instructions:
+- Treat the listed spec/requirements files as a binding implementation contract.
+- Decompose the contract into concrete product, architecture, platform, data, UX, validation, and documentation subgoals.
+- Do not return generic subgoals like "understand workspace state" unless paired with contract-specific artifacts to inspect.
+- Completion Criteria must include a coverage checklist and automated checks for major contract concepts.
+- If the requested architecture cannot be completed, plan a committed gap report with precise blockers.
+EOF
+)
+  fi
   plan_prompt=$(cat <<EOF
 Create an execution plan for a coding task.
 
@@ -19,6 +140,11 @@ Completion Criteria:
 Workspace snapshot:
 $snapshot_text
 
+$contract_guidance
+
+Contract context:
+$contract_context
+
 User request:
 $user_prompt
 EOF
@@ -30,6 +156,29 @@ EOF
   fi
 
   if ! printf '%s\n' "$plan_text" | grep -q '^Goal:'; then
+    spec_subgoals=$(programming_spec_contract_subgoals "$workspace_path" "$user_prompt" || true)
+    if [ -n "$(trim "$spec_subgoals")" ]; then
+      plan_text=$(cat <<EOF
+Goal:
+- $user_prompt
+Subgoals:
+$spec_subgoals
+Constraints:
+- treat workspace specification files as binding product and architecture requirements
+- keep implementation progress tied to an explicit coverage checklist
+- avoid unsafe shell operations and keep generated artifacts reproducible
+Unknowns:
+- exact existing project pipeline and platform generator interfaces
+- which contract items need new source files versus generated outputs
+Next Action:
+- inspect the spec sources, repo layout, and available generation/validation tooling
+Completion Criteria:
+- spec coverage checklist exists and maps major requirements to implementation files and tests
+- required source-of-truth schema/IR, platform artifacts, docs, and automated checks exist
+- worktree is clean with a verified commit or a precise committed gap report
+EOF
+)
+    else
     plan_text=$(cat <<EOF
 Goal:
 - $user_prompt
@@ -47,6 +196,7 @@ Completion Criteria:
 - requested change implemented or clearly explained with blockers
 EOF
 )
+    fi
   fi
 
   printf '%s\n' "$plan_text" > "$plan_file"

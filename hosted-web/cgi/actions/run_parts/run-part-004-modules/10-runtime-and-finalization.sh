@@ -414,6 +414,7 @@ $teacher_model_snapshot"
       bootstrap_plan_file "$plan_file" "$model" "$workspace_path" "$augmented_user_prompt"
       unset RUN_TIMEOUT_SEC 2>/dev/null || true
     fi
+    programming_seed_spec_contract_file "$contract_file" "$workspace_path" "$augmented_user_prompt"
     initialize_state_file "$state_file" "$augmented_user_prompt"
     if printf '%s' "$user_prompt" | grep -q 'Resume context:' && \
        printf '%s' "$user_prompt" | grep -q 'previously approved command:'; then
@@ -2180,7 +2181,7 @@ $recovery_output"
                     printf 'Inputs:\nOutputs:\nSide Effects:\nDependencies:\nExit Codes:\nInvariants:\n\n'
                     printf '%s\n' "$contract_trimmed"
                   } > "$contract_file"
-                elif [ "$commands_ok" -eq 1 ]; then
+                elif [ "$commands_ok" -eq 1 ] && [ ! -s "$contract_file" ]; then
                   {
                     printf '# Contract\n\n'
                     printf 'Inputs:\n'
