@@ -176,6 +176,11 @@ printf '%s\n' "$verify_output" | grep -q 'Verification Status:' || {
   exit 1
 }
 
+printf '%s\n' "$verify_output" | grep -q 'Outcome: Verified the source-backed native mobile scaffold' || {
+  printf '%s\n' "VERIFY seed should describe audit completion as verified, not newly implemented" >&2
+  exit 1
+}
+
 printf '%s\n' "$verify_output" | grep -q 'Command Anchors:.*(ok)' || {
   printf '%s\n' "VERIFY seed should include command anchors with statuses" >&2
   exit 1
@@ -266,6 +271,11 @@ grep -q 'source_contract_verify_completion_allowed=1' "$loop_file" || {
 
 grep -q 'source_contract_verify_seed_final_ok=1' "$loop_file" || {
   printf '%s\n' "controller loop should keep deterministic source-contract VERIFY finals from generic evidence-gate false negatives" >&2
+  exit 1
+}
+
+grep -q 'source_contract_verify_final_output_ok=1' "$loop_file" || {
+  printf '%s\n' "controller loop should preserve governed source-contract verification finals through final-output normalization" >&2
   exit 1
 }
 

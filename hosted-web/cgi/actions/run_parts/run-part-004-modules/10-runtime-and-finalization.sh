@@ -4439,7 +4439,21 @@ EOF
       fi
     fi
 
-    if { [ "$run_mode" = "programming" ] || prompt_requires_code_implementation "$augmented_user_prompt"; } \
+    source_contract_verify_final_output_ok=0
+    if [ "$final_state_mode" = "DONE" ] && \
+       [ "$run_mode" = "programming" ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+       programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
+       final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
+       final_has_claim_evidence_completeness_contract "$assistant_output" && \
+       final_has_high_risk_fail_closed_contract "$assistant_output" "$run_command_success_total"; then
+      source_contract_verify_final_output_ok=1
+    fi
+
+    if [ "$source_contract_verify_final_output_ok" -ne 1 ] && \
+      { [ "$run_mode" = "programming" ] || prompt_requires_code_implementation "$augmented_user_prompt"; } \
       && { [ "$final_state_mode" != "DONE" ] || programming_output_needs_concise_summary "$assistant_output" "$final_state_mode" || programming_should_force_concise_summary "$run_mode" "$compute_budget" "$max_iterations" "$augmented_user_prompt"; }; then
       assistant_output=$(programming_concise_final_output \
         "$assistant_output" \

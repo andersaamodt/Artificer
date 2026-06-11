@@ -491,8 +491,8 @@ DECISION_REQUEST:
 NONE
 
 FINAL:
-Outcome: Implemented the source-backed native mobile scaffold and generated Android/iOS artifacts.
-Verification Evidence: Ran render and validation scripts from the generated project.
+Outcome: Verified the source-backed native mobile scaffold and generated Android/iOS artifacts.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
 Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
 Claim-to-Evidence Map:
 Additional Claim Map Entry: scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
