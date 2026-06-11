@@ -41,6 +41,8 @@ Actions:
   macos-control-open-app NAME
   macos-control-reveal-path PATH
   macos-control-type-text TEXT
+  macos-control-click X Y
+  macos-control-scroll AMOUNT
   macos-control-keystroke KEY
   background-agents-state
   background-agents-list
@@ -862,6 +864,15 @@ case "$action" in
   macos-control-type-text)
     text_value=${1-}
     run_artificer_core macos-control type-text --text "$text_value"
+    ;;
+  macos-control-click)
+    x_value=${1-}
+    y_value=${2-}
+    run_artificer_core macos-control click --x "$x_value" --y "$y_value"
+    ;;
+  macos-control-scroll)
+    amount_value=${1-}
+    run_artificer_core macos-control scroll --amount "$amount_value"
     ;;
   macos-control-keystroke)
     key_value=${1-}

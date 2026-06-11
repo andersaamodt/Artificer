@@ -380,6 +380,15 @@ fn macos_control(args: &[String]) -> Result<()> {
             let text = require_arg(args, "--text")?;
             desktop_type_text(&text)
         }
+        "click" => {
+            let x = require_i32_arg(args, "--x")?;
+            let y = require_i32_arg(args, "--y")?;
+            desktop_click(x, y)
+        }
+        "scroll" => {
+            let amount = require_i32_arg(args, "--amount")?;
+            desktop_scroll(amount)
+        }
         "keystroke" => {
             let key = require_arg(args, "--key")?;
             desktop_keystroke(&key)
@@ -391,7 +400,7 @@ fn macos_control(args: &[String]) -> Result<()> {
 fn macos_control_status() -> Result<()> {
     let os = env::consts::OS;
     println!(
-        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"]}}",
+        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"click\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"optional_tools\":[\"cliclick\",\"xdotool\"]}}",
         if os == "macos" { "true" } else { "false" },
         json_string(os)
     );
@@ -458,6 +467,45 @@ fn desktop_type_text(text: &str) -> Result<()> {
     print_control_result("type-text", success)
 }
 
+fn desktop_click(x: i32, y: i32) -> Result<()> {
+    reject_coordinate(x, "x")?;
+    reject_coordinate(y, "y")?;
+    let success = if env::consts::OS == "macos" {
+        command_status("cliclick", [OsStr::new(&format!("c:{x},{y}"))])?
+    } else {
+        command_status(
+            "xdotool",
+            [
+                OsStr::new("mousemove"),
+                OsStr::new(&x.to_string()),
+                OsStr::new(&y.to_string()),
+                OsStr::new("click"),
+                OsStr::new("1"),
+            ],
+        )?
+    };
+    record_desktop_control("click", &format!("x={x} y={y}"), success)?;
+    print_control_result("click", success)
+}
+
+fn desktop_scroll(amount: i32) -> Result<()> {
+    if amount == 0 || amount.abs() > 50 {
+        return Err(CoreError::new("invalid desktop control scroll amount").into());
+    }
+    let success = if env::consts::OS == "macos" {
+        command_status("cliclick", [OsStr::new(&format!("w:{amount}"))])?
+    } else {
+        let button = if amount > 0 { "4" } else { "5" };
+        let mut ok = true;
+        for _ in 0..amount.abs() {
+            ok = command_status("xdotool", [OsStr::new("click"), OsStr::new(button)])? && ok;
+        }
+        ok
+    };
+    record_desktop_control("scroll", &format!("amount={amount}"), success)?;
+    print_control_result("scroll", success)
+}
+
 fn desktop_keystroke(key: &str) -> Result<()> {
     reject_control_value(key, "key")?;
     let success = if env::consts::OS == "macos" {
@@ -515,6 +563,13 @@ fn reject_control_value(value: &str, label: &str) -> Result<()> {
     if value.trim().is_empty() || value.contains('\n') || value.contains('\r') || value.len() > 4096
     {
         return Err(CoreError::new(format!("invalid desktop control {label}")).into());
+    }
+    Ok(())
+}
+
+fn reject_coordinate(value: i32, label: &str) -> Result<()> {
+    if !(0..=20000).contains(&value) {
+        return Err(CoreError::new(format!("invalid desktop control {label} coordinate")).into());
     }
     Ok(())
 }
@@ -816,6 +871,13 @@ fn arg_value(args: &[String], key: &str) -> Option<String> {
 fn require_arg(args: &[String], key: &str) -> Result<String> {
     arg_value(args, key)
         .ok_or_else(|| CoreError::new(format!("missing required argument {key}")).into())
+}
+
+fn require_i32_arg(args: &[String], key: &str) -> Result<i32> {
+    let value = require_arg(args, key)?;
+    value
+        .parse()
+        .map_err(|_| CoreError::new(format!("invalid integer argument {key}")).into())
 }
 
 fn count_lines(path: &Path) -> usize {

@@ -90,7 +90,7 @@ ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.s
   exit 1
 }
 
-ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" macos-control-status | grep '"type-text"' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" macos-control-status | grep '"click"' >/dev/null || {
   printf '%s\n' "macOS control status did not report the theurgy adapter" >&2
   exit 1
 }
