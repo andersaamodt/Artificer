@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+template="$root/templates/macos/App.swift.template"
+generated="$root/generated/macos/Sources/App/App.swift"
+
+for file in "$template" "$generated"; do
+  grep -q 'PreferencesSection("Persistent Memory")' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose persistent memory: $file" >&2
+    exit 1
+  }
+  grep -q 'PreferencesSection("Background Agents")' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose background agents: $file" >&2
+    exit 1
+  }
+  grep -q 'PreferencesSection("Image Generation")' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose image generation: $file" >&2
+    exit 1
+  }
+  grep -q 'PreferencesSection("Desktop Control")' "$file" || {
+    printf '%s\n' "Native runtime preferences should expose desktop control: $file" >&2
+    exit 1
+  }
+  grep -q 'runBackend("image-generate"' "$file" || {
+    printf '%s\n' "Native runtime preferences should call the image generation backend: $file" >&2
+    exit 1
+  }
+  grep -q 'runBackend("background-agent-upsert"' "$file" || {
+    printf '%s\n' "Native runtime preferences should call the background agent backend: $file" >&2
+    exit 1
+  }
+  grep -q 'runBackend("memory-commit"' "$file" || {
+    printf '%s\n' "Native runtime preferences should call the persistent memory backend: $file" >&2
+    exit 1
+  }
+  grep -q 'runBackend("macos-control-click"' "$file" || {
+    printf '%s\n' "Native runtime preferences should call the desktop click backend: $file" >&2
+    exit 1
+  }
+done
+
+printf '%s\n' "ok native core capability UI"
