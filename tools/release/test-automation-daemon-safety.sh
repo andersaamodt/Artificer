@@ -33,6 +33,12 @@ grep -q 'pause)' "$daemon_script" ||
   fail "automation daemon must implement pause command"
 grep -q 'resume)' "$daemon_script" ||
   fail "automation daemon must implement resume command"
+if grep -q 'open -gj -a' "$daemon_script"; then
+  fail "automation daemon must not relaunch the desktop app"
+fi
+if grep -q 'ensure_background_app_host' "$daemon_script"; then
+  fail "automation daemon must not manage desktop app lifecycle"
+fi
 
 tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/artificer-automation-daemon-safety.XXXXXX")
 cleanup() {

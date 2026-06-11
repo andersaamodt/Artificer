@@ -10426,12 +10426,10 @@ private final class ArtificerModel: ObservableObject {
 
   func setAutomationDaemonEnabled(_ enabled: Bool) async {
     await daemon(enabled ? "automation-daemon-enable" : "automation-daemon-disable")
-    await setDesktopPref("background_mode", enabled: enabled || menuBarIconEnabled)
   }
 
   func setMenuBarIconEnabled(_ enabled: Bool) async {
     await setDesktopPref("menu_bar_icon", enabled: enabled)
-    await setDesktopPref("background_mode", enabled: enabled || (daemonStatus?.enabled ?? false))
     statusMessage = enabled ? "Menu bar icon enabled." : "Menu bar icon disabled."
   }
 

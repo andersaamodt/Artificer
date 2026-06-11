@@ -5858,6 +5858,146 @@ private struct RuntimePreferencesTab: View {
           SettingsInfoRow(title: "Log", value: daemon.logPath)
         }
       }
+      PreferencesSection("Persistent Memory") {
+        if let state = model.coreMemoryState {
+          SettingsInfoRow(title: "Active", value: "\(state.activeRecords)")
+          SettingsInfoRow(title: "Proposed", value: "\(state.proposedRecords)")
+        }
+        TextField("Memory", text: $model.coreMemoryDraft, axis: .vertical)
+          .textFieldStyle(.roundedBorder)
+          .lineLimit(2...4)
+        HStack {
+          Picker("Scope", selection: $model.coreMemoryScope) {
+            Text("Global").tag("global")
+            Text("Workspace").tag("workspace")
+            Text("Conversation").tag("conversation")
+            Text("Agent").tag("agent")
+          }
+          .pickerStyle(.menu)
+          .frame(maxWidth: 180, alignment: .leading)
+          TextField("Source", text: $model.coreMemorySource)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 180)
+        }
+        HStack {
+          Button("Save Memory") { Task { await model.commitCoreMemoryDraft() } }
+            .disabled(model.coreMemoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          Button("Propose") { Task { await model.proposeCoreMemoryDraft() } }
+            .disabled(model.coreMemoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          Button("Refresh") { Task { await model.loadCoreMemory() } }
+        }
+        .buttonStyle(.bordered)
+        TextField("Search memory", text: $model.coreMemoryQuery)
+          .textFieldStyle(.roundedBorder)
+          .onSubmit { Task { await model.loadCoreMemory() } }
+        if !model.coreMemoryMessage.isEmpty {
+          Text(model.coreMemoryMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        CoreMemoryList(model: model)
+      }
+      PreferencesSection("Background Agents") {
+        if let state = model.coreAgentState {
+          SettingsInfoRow(title: "Enabled", value: "\(state.enabledAgents)")
+          SettingsInfoRow(title: "Events", value: "\(state.events)")
+        }
+        TextField("Agent ID", text: $model.coreAgentIDDraft)
+          .textFieldStyle(.roundedBorder)
+          .frame(maxWidth: 260)
+        TextField("Mandate", text: $model.coreAgentMandateDraft, axis: .vertical)
+          .textFieldStyle(.roundedBorder)
+          .lineLimit(2...4)
+        Toggle("Enabled", isOn: $model.coreAgentEnabledDraft)
+        HStack {
+          Button("Save Agent") { Task { await model.saveCoreAgentDraft() } }
+            .disabled(model.coreAgentIDDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          Button("Tick Now") { Task { await model.tickCoreAgents() } }
+          Button("Refresh") { Task { await model.loadCoreAgents() } }
+        }
+        .buttonStyle(.bordered)
+        if !model.coreAgentMessage.isEmpty {
+          Text(model.coreAgentMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        CoreAgentList(model: model)
+      }
+      PreferencesSection("Image Generation") {
+        if let status = model.coreImageStatus {
+          SettingsInfoRow(title: "Provider", value: status.provider)
+          SettingsInfoRow(title: "Available", value: status.available ? "Yes" : "No")
+        }
+        TextField("Local image command", text: $model.coreImageProviderCommandDraft)
+          .textFieldStyle(.roundedBorder)
+        HStack {
+          Button("Save Provider") { Task { await model.saveCoreImageProvider() } }
+            .disabled(model.coreImageProviderCommandDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          Button("Clear Provider") { Task { await model.clearCoreImageProvider() } }
+          Button("Refresh") { Task { await model.loadCoreImages() } }
+        }
+        .buttonStyle(.bordered)
+        TextField("Image prompt", text: $model.coreImagePromptDraft, axis: .vertical)
+          .textFieldStyle(.roundedBorder)
+          .lineLimit(2...4)
+        HStack {
+          Picker("Size", selection: $model.coreImageSizeDraft) {
+            Text("1024x1024").tag("1024x1024")
+            Text("768x1024").tag("768x1024")
+            Text("1024x768").tag("1024x768")
+            Text("640x480").tag("640x480")
+          }
+          .pickerStyle(.menu)
+          .frame(maxWidth: 180, alignment: .leading)
+          Button("Generate") { Task { await model.generateCoreImage() } }
+            .disabled(model.coreImagePromptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .buttonStyle(.bordered)
+        if !model.coreImageMessage.isEmpty {
+          Text(model.coreImageMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        CoreImageArtifactList(artifacts: model.coreImageArtifacts)
+      }
+      PreferencesSection("Desktop Control") {
+        if let status = model.coreDesktopControlStatus {
+          SettingsInfoRow(title: "Supported", value: status.supported ? "Yes" : "No")
+          SettingsInfoRow(title: "Adapter", value: status.adapter)
+        }
+        TextField("URL", text: $model.coreDesktopOpenURLDraft)
+          .textFieldStyle(.roundedBorder)
+        HStack {
+          Button("Open URL") { Task { await model.runCoreDesktopControl("open-url") } }
+          Button("Snapshot") { Task { await model.runCoreDesktopControl("snapshot") } }
+        }
+        .buttonStyle(.bordered)
+        TextField("App name", text: $model.coreDesktopOpenAppDraft)
+          .textFieldStyle(.roundedBorder)
+        Button("Open App") { Task { await model.runCoreDesktopControl("open-app") } }
+          .buttonStyle(.bordered)
+        TextField("Path", text: $model.coreDesktopRevealPathDraft)
+          .textFieldStyle(.roundedBorder)
+        Button("Reveal Path") { Task { await model.runCoreDesktopControl("reveal-path") } }
+          .buttonStyle(.bordered)
+        TextField("Text to type", text: $model.coreDesktopTypeTextDraft, axis: .vertical)
+          .textFieldStyle(.roundedBorder)
+          .lineLimit(2...4)
+        HStack {
+          Button("Type Text") { Task { await model.runCoreDesktopControl("type-text") } }
+          TextField("Key code", text: $model.coreDesktopKeyDraft)
+            .textFieldStyle(.roundedBorder)
+            .frame(maxWidth: 80)
+          Button("Keystroke") { Task { await model.runCoreDesktopControl("keystroke") } }
+        }
+        .buttonStyle(.bordered)
+        if !model.coreDesktopMessage.isEmpty {
+          Text(model.coreDesktopMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+        }
+      }
       PreferencesSection("Mode Runtime") {
         HStack(spacing: 8) {
           Button("Refresh") { Task { await model.loadModeRuntime() } }
@@ -5887,6 +6027,7 @@ private struct RuntimePreferencesTab: View {
     .task {
       await model.refreshDoctor()
       await model.loadCoreCapabilities()
+      await model.loadCoreFeatureState()
       await model.loadModeRuntime()
     }
   }
@@ -5903,6 +6044,138 @@ private struct RuntimeSummaryGrid: View {
         .padding(.vertical, 4)
         .background(Color(nsColor: .controlBackgroundColor))
         .clipShape(Capsule())
+    }
+  }
+}
+
+private struct CoreMemoryList: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if !model.coreMemoryProposals.isEmpty {
+        Text("Proposals")
+          .font(.subheadline.weight(.semibold))
+        ForEach(model.coreMemoryProposals) { record in
+          CoreMemoryRow(record: record) {
+            Task { await model.acceptCoreMemoryProposal(record) }
+          } secondaryAction: {
+            Task { await model.forgetCoreMemory(record) }
+          }
+        }
+      }
+      Text("Active")
+        .font(.subheadline.weight(.semibold))
+      if model.coreMemories.isEmpty {
+        Text("No active memory records.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      } else {
+        ForEach(model.coreMemories.prefix(8)) { record in
+          CoreMemoryRow(record: record) {
+            copyToPasteboard(record.text)
+          } secondaryAction: {
+            Task { await model.forgetCoreMemory(record) }
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct CoreMemoryRow: View {
+  let record: CoreMemoryRecord
+  let primaryAction: () -> Void
+  let secondaryAction: () -> Void
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(record.text)
+          .font(.footnote)
+          .lineLimit(3)
+          .textSelection(.enabled)
+        Text("\(record.scope) / \(record.source)")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 10)
+      Button(record.status == "proposed" ? "Accept" : "Copy", action: primaryAction)
+      Button(role: .destructive, action: secondaryAction) {
+        Image(systemName: "trash")
+      }
+      .help("Remove memory")
+    }
+    .buttonStyle(.bordered)
+  }
+}
+
+private struct CoreAgentList: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if model.coreAgents.isEmpty {
+        Text("No resident agents configured.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      } else {
+        ForEach(model.coreAgents) { agent in
+          HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+              Text(agent.id)
+                .font(.footnote.weight(.semibold))
+                .textSelection(.enabled)
+              Text(agent.mandate)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(3)
+            }
+            Spacer(minLength: 10)
+            Text(agent.enabled ? "Enabled" : "Paused")
+              .font(.caption)
+              .foregroundStyle(agent.enabled ? Color.green : Color.secondary)
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct CoreImageArtifactList: View {
+  let artifacts: [CoreImageArtifact]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Artifacts")
+        .font(.subheadline.weight(.semibold))
+      if artifacts.isEmpty {
+        Text("No generated image artifacts.")
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+      } else {
+        ForEach(artifacts.prefix(6)) { artifact in
+          HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "photo")
+              .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(artifact.prompt)
+                .font(.footnote)
+                .lineLimit(2)
+              Text(artifact.path)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+            }
+            Spacer(minLength: 10)
+            Text(artifact.provider)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
     }
   }
 }
@@ -6657,6 +6930,33 @@ private final class ArtificerModel: ObservableObject {
   @Published var compiledCoreReady = false
   @Published var coreCapabilityRows: [CoreCapability] = []
   @Published var coreCapabilityMessage = ""
+  @Published var coreMemoryState: CoreMemoryState?
+  @Published var coreMemories: [CoreMemoryRecord] = []
+  @Published var coreMemoryProposals: [CoreMemoryRecord] = []
+  @Published var coreMemoryDraft = ""
+  @Published var coreMemoryScope = "global"
+  @Published var coreMemorySource = "operator"
+  @Published var coreMemoryQuery = ""
+  @Published var coreMemoryMessage = ""
+  @Published var coreAgentState: CoreAgentState?
+  @Published var coreAgents: [CoreAgentRecord] = []
+  @Published var coreAgentIDDraft = ""
+  @Published var coreAgentMandateDraft = ""
+  @Published var coreAgentEnabledDraft = true
+  @Published var coreAgentMessage = ""
+  @Published var coreImageStatus: CoreImageStatus?
+  @Published var coreImageProviderCommandDraft = ""
+  @Published var coreImagePromptDraft = ""
+  @Published var coreImageSizeDraft = "1024x1024"
+  @Published var coreImageArtifacts: [CoreImageArtifact] = []
+  @Published var coreImageMessage = ""
+  @Published var coreDesktopControlStatus: CoreDesktopControlStatus?
+  @Published var coreDesktopOpenURLDraft = ""
+  @Published var coreDesktopOpenAppDraft = ""
+  @Published var coreDesktopRevealPathDraft = ""
+  @Published var coreDesktopTypeTextDraft = ""
+  @Published var coreDesktopKeyDraft = "36"
+  @Published var coreDesktopMessage = ""
   @Published var isWorkspaceDropTargeted = false
   @Published var isComposerDropTargeted = false
   @Published var pendingAttachments: [PendingAttachment] = []
@@ -8316,6 +8616,8 @@ private final class ArtificerModel: ObservableObject {
     await loadHealth()
     await loadModelData()
     await loadLlmRuntimeSettings()
+    await loadCoreCapabilities()
+    await loadCoreFeatureState()
     await loadProjects()
     await loadTriage()
     await loadDaemonStatus()
@@ -8372,6 +8674,7 @@ private final class ArtificerModel: ObservableObject {
     await loadHealth()
     await refreshDoctor()
     await loadCoreCapabilities()
+    await loadCoreFeatureState()
     await loadModelData()
     await loadLlmRuntimeSettings()
     await loadDaemonStatus()
@@ -8406,6 +8709,177 @@ private final class ArtificerModel: ObservableObject {
     }
     coreCapabilityRows = response.capabilities
     coreCapabilityMessage = response.capabilities.isEmpty ? "No compiled capabilities reported." : "\(response.capabilities.count) compiled capabilities ready."
+  }
+
+  func loadCoreFeatureState() async {
+    await loadCoreMemory()
+    await loadCoreAgents()
+    await loadCoreImages()
+    await loadCoreDesktopControl()
+  }
+
+  func loadCoreMemory() async {
+    if let state = decode(CoreMemoryStateResponse.self, from: await runBackend("memory-state", trackBusy: false)) {
+      coreMemoryState = state
+    }
+    let query = coreMemoryQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    let listResult: CommandResult
+    if query.isEmpty {
+      listResult = await runBackend("memory-list", trackBusy: false)
+    } else {
+      listResult = await runBackend("memory-search", query, trackBusy: false)
+    }
+    if let list = decode(CoreMemoryListResponse.self, from: listResult) {
+      coreMemories = list.records
+    }
+    if let review = decode(CoreMemoryReviewResponse.self, from: await runBackend("memory-review", trackBusy: false)) {
+      coreMemoryProposals = review.proposals
+    }
+  }
+
+  func commitCoreMemoryDraft() async {
+    let text = coreMemoryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    let result = await runBackend("memory-commit", text, coreMemoryScope, coreMemorySource)
+    if let response = decode(CoreActionIDResponse.self, from: result), response.success {
+      coreMemoryMessage = "Memory saved."
+      coreMemoryDraft = ""
+      await loadCoreMemory()
+    }
+  }
+
+  func proposeCoreMemoryDraft() async {
+    let text = coreMemoryDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    let result = await runBackend("memory-propose", text, coreMemoryScope, coreMemorySource)
+    if let response = decode(CoreActionIDResponse.self, from: result), response.success {
+      coreMemoryMessage = "Memory proposed for review."
+      coreMemoryDraft = ""
+      await loadCoreMemory()
+    }
+  }
+
+  func forgetCoreMemory(_ record: CoreMemoryRecord) async {
+    let result = await runBackend("memory-forget", record.id)
+    if let response = decode(CoreActionIDResponse.self, from: result), response.success {
+      coreMemoryMessage = "Memory removed."
+      await loadCoreMemory()
+    }
+  }
+
+  func acceptCoreMemoryProposal(_ record: CoreMemoryRecord) async {
+    let result = await runBackend("memory-commit", record.text, record.scope, record.source)
+    if let response = decode(CoreActionIDResponse.self, from: result), response.success {
+      _ = await runBackend("memory-forget", record.id, trackBusy: false)
+      coreMemoryMessage = "Proposal accepted."
+      await loadCoreMemory()
+    }
+  }
+
+  func loadCoreAgents() async {
+    if let state = decode(CoreAgentStateResponse.self, from: await runBackend("background-agents-state", trackBusy: false)) {
+      coreAgentState = state
+    }
+    if let list = decode(CoreAgentListResponse.self, from: await runBackend("background-agents-list", trackBusy: false)) {
+      coreAgents = list.agents
+    }
+  }
+
+  func saveCoreAgentDraft() async {
+    let id = coreAgentIDDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    let mandate = coreAgentMandateDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !id.isEmpty else { return }
+    let result = await runBackend("background-agent-upsert", id, mandate.isEmpty ? "Resident background agent" : mandate, coreAgentEnabledDraft ? "true" : "false")
+    if let response = decode(CoreActionIDResponse.self, from: result), response.success {
+      coreAgentMessage = "Resident agent saved."
+      coreAgentIDDraft = ""
+      coreAgentMandateDraft = ""
+      await loadCoreAgents()
+    }
+  }
+
+  func tickCoreAgents() async {
+    let result = await runBackend("background-agents-tick")
+    if let response = decode(CoreAgentTickResponse.self, from: result), response.success {
+      coreAgentMessage = response.message.isEmpty ? "Resident agents ticked." : response.message
+      await loadCoreAgents()
+    }
+  }
+
+  func loadCoreImages() async {
+    if let status = decode(CoreImageStatusResponse.self, from: await runBackend("image-generation-status", trackBusy: false)) {
+      coreImageStatus = status
+      if coreImageProviderCommandDraft.isEmpty {
+        coreImageProviderCommandDraft = status.command
+      }
+    }
+    if let list = decode(CoreImageArtifactsResponse.self, from: await runBackend("image-list", trackBusy: false)) {
+      coreImageArtifacts = list.artifacts
+    }
+  }
+
+  func saveCoreImageProvider() async {
+    let command = coreImageProviderCommandDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !command.isEmpty else { return }
+    let result = await runBackend("image-provider-set", command)
+    if let response = decode(CoreImageProviderResponse.self, from: result), response.success {
+      coreImageMessage = "Image provider saved."
+      coreImageProviderCommandDraft = response.command
+      await loadCoreImages()
+    }
+  }
+
+  func clearCoreImageProvider() async {
+    let result = await runBackend("image-provider-clear")
+    if let response = decode(CoreImageProviderResponse.self, from: result), response.success {
+      coreImageMessage = "Image provider cleared."
+      coreImageProviderCommandDraft = ""
+      await loadCoreImages()
+    }
+  }
+
+  func generateCoreImage() async {
+    let prompt = coreImagePromptDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !prompt.isEmpty else { return }
+    let result = await runBackend("image-generate", prompt, coreImageSizeDraft)
+    if let response = decode(CoreImageGenerateResponse.self, from: result), response.success {
+      coreImageMessage = "Generated \(response.id)."
+      coreImagePromptDraft = ""
+      await loadCoreImages()
+    } else if let error = decode(CoreErrorResponse.self, from: result) {
+      coreImageMessage = error.error
+    }
+  }
+
+  func loadCoreDesktopControl() async {
+    if let status = decode(CoreDesktopControlStatusResponse.self, from: await runBackend("macos-control-status", trackBusy: false)) {
+      coreDesktopControlStatus = status
+    }
+  }
+
+  func runCoreDesktopControl(_ action: String) async {
+    let result: CommandResult
+    switch action {
+    case "open-url":
+      result = await runBackend("macos-control-open-url", coreDesktopOpenURLDraft)
+    case "open-app":
+      result = await runBackend("macos-control-open-app", coreDesktopOpenAppDraft)
+    case "reveal-path":
+      result = await runBackend("macos-control-reveal-path", coreDesktopRevealPathDraft)
+    case "type-text":
+      result = await runBackend("macos-control-type-text", coreDesktopTypeTextDraft)
+    case "keystroke":
+      result = await runBackend("macos-control-keystroke", coreDesktopKeyDraft)
+    case "snapshot":
+      result = await runBackend("macos-control-snapshot")
+    default:
+      return
+    }
+    if let response = decode(CoreDesktopActionResponse.self, from: result), response.success {
+      coreDesktopMessage = response.path.isEmpty ? "\(response.action) completed." : response.path
+    } else if let error = decode(CoreErrorResponse.self, from: result) {
+      coreDesktopMessage = error.error
+    }
   }
 
   func loadHealth() async {
@@ -10426,12 +10900,10 @@ private final class ArtificerModel: ObservableObject {
 
   func setAutomationDaemonEnabled(_ enabled: Bool) async {
     await daemon(enabled ? "automation-daemon-enable" : "automation-daemon-disable")
-    await setDesktopPref("background_mode", enabled: enabled || menuBarIconEnabled)
   }
 
   func setMenuBarIconEnabled(_ enabled: Bool) async {
     await setDesktopPref("menu_bar_icon", enabled: enabled)
-    await setDesktopPref("background_mode", enabled: enabled || (daemonStatus?.enabled ?? false))
     statusMessage = enabled ? "Menu bar icon enabled." : "Menu bar icon disabled."
   }
 
@@ -11363,6 +11835,289 @@ private struct CoreCapability: Identifiable, Decodable, Hashable {
     status = (try? container.decode(String.self, forKey: .status)) ?? ""
     scope = (try? container.decode(String.self, forKey: .scope)) ?? ""
     governed = container.decodeFlexibleBool(forKey: .governed)
+  }
+}
+
+private struct CoreErrorResponse: Decodable {
+  let success: Bool
+  let error: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, error
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    error = (try? container.decode(String.self, forKey: .error)) ?? ""
+  }
+}
+
+private struct CoreActionIDResponse: Decodable {
+  let success: Bool
+  let id: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, id
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    id = (try? container.decode(String.self, forKey: .id)) ?? ""
+  }
+}
+
+private struct CoreMemoryState: Decodable {
+  let path: String
+  let records: Int
+  let activeRecords: Int
+  let proposedRecords: Int
+
+  enum CodingKeys: String, CodingKey {
+    case path, records
+    case activeRecords = "active_records"
+    case proposedRecords = "proposed_records"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    records = container.decodeFlexibleInt(forKey: .records)
+    activeRecords = container.decodeFlexibleInt(forKey: .activeRecords)
+    proposedRecords = container.decodeFlexibleInt(forKey: .proposedRecords)
+  }
+}
+
+private typealias CoreMemoryStateResponse = CoreMemoryState
+
+private struct CoreMemoryRecord: Identifiable, Decodable, Hashable {
+  let id: String
+  let status: String
+  let scope: String
+  let source: String
+  let text: String
+  let createdAt: String
+
+  enum CodingKeys: String, CodingKey {
+    case id, status, scope, source, text
+    case createdAt = "created_at"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    status = (try? container.decode(String.self, forKey: .status)) ?? ""
+    scope = (try? container.decode(String.self, forKey: .scope)) ?? ""
+    source = (try? container.decode(String.self, forKey: .source)) ?? ""
+    text = (try? container.decode(String.self, forKey: .text)) ?? ""
+    createdAt = container.decodeFlexibleString(forKey: .createdAt)
+  }
+}
+
+private struct CoreMemoryListResponse: Decodable {
+  let records: [CoreMemoryRecord]
+
+  enum CodingKeys: String, CodingKey {
+    case memories, matches
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    records = (try? container.decode([CoreMemoryRecord].self, forKey: .memories))
+      ?? (try? container.decode([CoreMemoryRecord].self, forKey: .matches))
+      ?? []
+  }
+}
+
+private struct CoreMemoryReviewResponse: Decodable {
+  let proposals: [CoreMemoryRecord]
+}
+
+private struct CoreAgentState: Decodable {
+  let path: String
+  let events: Int
+  let agents: Int
+  let enabledAgents: Int
+
+  enum CodingKeys: String, CodingKey {
+    case path, events, agents
+    case enabledAgents = "enabled_agents"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    events = container.decodeFlexibleInt(forKey: .events)
+    agents = container.decodeFlexibleInt(forKey: .agents)
+    enabledAgents = container.decodeFlexibleInt(forKey: .enabledAgents)
+  }
+}
+
+private typealias CoreAgentStateResponse = CoreAgentState
+
+private struct CoreAgentRecord: Identifiable, Decodable, Hashable {
+  let id: String
+  let enabled: Bool
+  let mandate: String
+  let updatedAt: String
+
+  enum CodingKeys: String, CodingKey {
+    case id, enabled, mandate
+    case updatedAt = "updated_at"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    enabled = container.decodeFlexibleBool(forKey: .enabled)
+    mandate = (try? container.decode(String.self, forKey: .mandate)) ?? ""
+    updatedAt = container.decodeFlexibleString(forKey: .updatedAt)
+  }
+}
+
+private struct CoreAgentListResponse: Decodable {
+  let agents: [CoreAgentRecord]
+}
+
+private struct CoreAgentTickResponse: Decodable {
+  let success: Bool
+  let message: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, message
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    message = (try? container.decode(String.self, forKey: .message)) ?? ""
+  }
+}
+
+private struct CoreImageStatus: Decodable {
+  let available: Bool
+  let provider: String
+  let command: String
+  let configured: Bool
+  let artifactRoot: String
+
+  enum CodingKeys: String, CodingKey {
+    case available, provider, command, configured
+    case artifactRoot = "artifact_root"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    available = container.decodeFlexibleBool(forKey: .available)
+    provider = (try? container.decode(String.self, forKey: .provider)) ?? "none"
+    command = (try? container.decode(String.self, forKey: .command)) ?? ""
+    configured = container.decodeFlexibleBool(forKey: .configured)
+    artifactRoot = (try? container.decode(String.self, forKey: .artifactRoot)) ?? ""
+  }
+}
+
+private typealias CoreImageStatusResponse = CoreImageStatus
+
+private struct CoreImageProviderResponse: Decodable {
+  let success: Bool
+  let provider: String
+  let command: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, provider, command
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    provider = (try? container.decode(String.self, forKey: .provider)) ?? ""
+    command = (try? container.decode(String.self, forKey: .command)) ?? ""
+  }
+}
+
+private struct CoreImageGenerateResponse: Decodable {
+  let success: Bool
+  let id: String
+  let provider: String
+  let path: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, id, provider, path
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    id = (try? container.decode(String.self, forKey: .id)) ?? ""
+    provider = (try? container.decode(String.self, forKey: .provider)) ?? ""
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+  }
+}
+
+private struct CoreImageArtifact: Identifiable, Decodable, Hashable {
+  let id: String
+  let kind: String
+  let provider: String
+  let prompt: String
+  let path: String
+  let createdAt: String
+
+  enum CodingKeys: String, CodingKey {
+    case id, kind, provider, prompt, path
+    case createdAt = "created_at"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    kind = (try? container.decode(String.self, forKey: .kind)) ?? ""
+    provider = (try? container.decode(String.self, forKey: .provider)) ?? ""
+    prompt = (try? container.decode(String.self, forKey: .prompt)) ?? ""
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    createdAt = container.decodeFlexibleString(forKey: .createdAt)
+  }
+}
+
+private struct CoreImageArtifactsResponse: Decodable {
+  let artifacts: [CoreImageArtifact]
+}
+
+private struct CoreDesktopControlStatus: Decodable {
+  let supported: Bool
+  let os: String
+  let adapter: String
+  let actions: [String]
+
+  enum CodingKeys: String, CodingKey {
+    case supported, os, adapter, actions
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    supported = container.decodeFlexibleBool(forKey: .supported)
+    os = (try? container.decode(String.self, forKey: .os)) ?? ""
+    adapter = (try? container.decode(String.self, forKey: .adapter)) ?? ""
+    actions = (try? container.decode([String].self, forKey: .actions)) ?? []
+  }
+}
+
+private typealias CoreDesktopControlStatusResponse = CoreDesktopControlStatus
+
+private struct CoreDesktopActionResponse: Decodable {
+  let success: Bool
+  let action: String
+  let path: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, action, path
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    action = (try? container.decode(String.self, forKey: .action)) ?? "desktop action"
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
   }
 }
 

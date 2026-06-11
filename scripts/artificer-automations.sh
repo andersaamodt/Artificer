@@ -43,43 +43,6 @@ desktop_pref_enabled() {
   esac
 }
 
-artificer_background_host_required() {
-  background_mode=$(desktop_pref_enabled background_mode)
-  menu_bar_icon=$(desktop_pref_enabled menu_bar_icon)
-  if [ "$background_mode" = "1" ] || [ "$menu_bar_icon" = "1" ]; then
-    printf '%s' 1
-  else
-    printf '%s' 0
-  fi
-}
-
-artificer_app_bundle_path() {
-  if [ -n "${ARTIFICER_APP_BUNDLE-}" ] && [ -d "${ARTIFICER_APP_BUNDLE-}" ]; then
-    printf '%s\n' "$ARTIFICER_APP_BUNDLE"
-    return 0
-  fi
-  for candidate in /Applications/Artificer.app "$HOME/Applications/Artificer.app"; do
-    if [ -d "$candidate" ]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-  return 1
-}
-
-artificer_app_running() {
-  app_info=$(lsappinfo info -only pid com.artificer.app 2>/dev/null || true)
-  printf '%s\n' "$app_info" | grep -E '"pid"=[0-9]+' >/dev/null 2>&1
-}
-
-ensure_background_app_host() {
-  [ "$(artificer_background_host_required)" = "1" ] || return 0
-  artificer_app_running && return 0
-  app_bundle=$(artificer_app_bundle_path 2>/dev/null || true)
-  [ -n "$app_bundle" ] || return 0
-  open -gj -a "$app_bundle" >/dev/null 2>&1 || true
-}
-
 log_file_path() {
   printf '%s' "$STATE_ROOT/automation-daemon.log"
 }
@@ -296,7 +259,6 @@ PY
 }
 
 tick_once_kv() {
-  ensure_background_app_host
   if [ -f "$PAUSE_FILE" ]; then
     cat <<'EOF'
 busy=0

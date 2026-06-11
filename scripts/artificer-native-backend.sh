@@ -34,6 +34,8 @@ Actions:
   memory-review
   memory-audit
   image-generation-status
+  image-provider-set COMMAND
+  image-provider-clear
   image-generate PROMPT [SIZE]
   image-inspect IMAGE_ID
   image-list
@@ -862,6 +864,13 @@ case "$action" in
     ;;
   image-generation-status)
     run_artificer_core image status
+    ;;
+  image-provider-set)
+    provider_command=${1-}
+    run_artificer_core image configure --command "$provider_command"
+    ;;
+  image-provider-clear)
+    run_artificer_core image clear-config
     ;;
   image-generate)
     prompt=${1-}

@@ -473,6 +473,11 @@ fn image(args: &[String]) -> Result<()> {
             let id = require_arg(args, "--id")?;
             image_inspect(&id)
         }
+        "configure" => {
+            let command = arg_value(args, "--command").unwrap_or_default();
+            image_configure(&command)
+        }
+        "clear-config" => image_clear_config(),
         "generate" => {
             let prompt = require_arg(args, "--prompt")?;
             let size = arg_value(args, "--size").unwrap_or_else(|| "1024x1024".to_string());
@@ -498,7 +503,11 @@ fn image_inspect(id: &str) -> Result<()> {
 }
 
 fn image_status() -> Result<()> {
-    let command_provider = env::var("ARTIFICER_IMAGE_GENERATION_COMMAND").ok();
+    let configured_command = configured_image_command();
+    let command_provider = env::var("ARTIFICER_IMAGE_GENERATION_COMMAND")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| configured_command.clone());
     let fake_provider = env_truthy("ARTIFICER_IMAGE_GENERATION_FAKE");
     let provider = if command_provider.is_some() {
         "command"
@@ -508,11 +517,65 @@ fn image_status() -> Result<()> {
         "none"
     };
     println!(
-        "{{\"success\":true,\"available\":{},\"provider\":{},\"artifact_root\":{},\"policy\":\"local-provider-or-explicit-command-adapter\"}}",
+        "{{\"success\":true,\"available\":{},\"provider\":{},\"command\":{},\"configured\":{},\"artifact_root\":{},\"policy\":\"local-provider-or-explicit-command-adapter\"}}",
         if provider == "none" { "false" } else { "true" },
         json_string(provider),
+        json_string(&command_provider.unwrap_or_default()),
+        if configured_command.is_some() { "true" } else { "false" },
         json_string_path(&image_dir())
     );
+    Ok(())
+}
+
+fn image_configure(command: &str) -> Result<()> {
+    reject_provider_command(command)?;
+    let file = image_provider_file();
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&file, format!("command={}\n", env_escape(command)))?;
+    println!(
+        "{{\"success\":true,\"provider\":\"command\",\"command\":{},\"path\":{}}}",
+        json_string(command),
+        json_string_path(&file)
+    );
+    Ok(())
+}
+
+fn image_clear_config() -> Result<()> {
+    let file = image_provider_file();
+    if file.exists() {
+        fs::remove_file(&file)?;
+    }
+    println!(
+        "{{\"success\":true,\"provider\":\"none\",\"path\":{}}}",
+        json_string_path(&file)
+    );
+    Ok(())
+}
+
+fn configured_image_command() -> Option<String> {
+    let contents = fs::read_to_string(image_provider_file()).ok()?;
+    for line in contents.lines() {
+        let (key, value) = line.split_once('=')?;
+        if key == "command" {
+            let decoded = env_unescape(value);
+            if !decoded.trim().is_empty() {
+                return Some(decoded);
+            }
+        }
+    }
+    None
+}
+
+fn reject_provider_command(command: &str) -> Result<()> {
+    if command.trim().is_empty()
+        || command.contains('\n')
+        || command.contains('\r')
+        || command.len() > 4096
+    {
+        return Err(CoreError::new("invalid image generation provider command").into());
+    }
     Ok(())
 }
 
@@ -520,7 +583,11 @@ fn image_generate(prompt: &str, size: &str) -> Result<()> {
     let dir = image_dir();
     fs::create_dir_all(&dir)?;
     let id = new_id("img");
-    if let Ok(command) = env::var("ARTIFICER_IMAGE_GENERATION_COMMAND") {
+    if let Some(command) = env::var("ARTIFICER_IMAGE_GENERATION_COMMAND")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(configured_image_command)
+    {
         let output = dir.join(format!("{id}.png"));
         let status = Command::new(command)
             .env("ARTIFICER_IMAGE_PROMPT", prompt)
@@ -977,6 +1044,10 @@ fn image_dir() -> PathBuf {
     state_root().join("artifacts/images")
 }
 
+fn image_provider_file() -> PathBuf {
+    config_root().join("image-provider.env")
+}
+
 fn append_jsonl(path: &Path, line: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -1113,6 +1184,40 @@ fn timestamp_string() -> String {
 
 fn env_truthy(name: &str) -> bool {
     env::var(name).map(|value| is_true(&value)).unwrap_or(false)
+}
+
+fn env_escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+fn env_unescape(value: &str) -> String {
+    let mut output = String::new();
+    let mut escaped = false;
+    for ch in value.chars() {
+        if escaped {
+            match ch {
+                'n' => output.push('\n'),
+                'r' => output.push('\r'),
+                '\\' => output.push('\\'),
+                other => {
+                    output.push('\\');
+                    output.push(other);
+                }
+            }
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else {
+            output.push(ch);
+        }
+    }
+    if escaped {
+        output.push('\\');
+    }
+    output
 }
 
 fn is_true(value: &str) -> bool {

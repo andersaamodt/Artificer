@@ -81,6 +81,16 @@ ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.s
   printf '%s\n' "image inspect did not return generated artifact" >&2
   exit 1
 }
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" "$repo_root/scripts/artificer-native-backend.sh" image-provider-set "/usr/bin/true" >/dev/null
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null || {
+  printf '%s\n' "image provider configuration was not reflected in status" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" "$repo_root/scripts/artificer-native-backend.sh" image-provider-clear >/dev/null
+if ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null; then
+  printf '%s\n' "image provider configuration was not cleared" >&2
+  exit 1
+fi
 
 ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" background-agent-upsert reviewer "Review proposals in the background." true >/dev/null
 ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" background-agents-list | grep '"id":"reviewer"' >/dev/null || {
