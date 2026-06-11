@@ -4893,7 +4893,6 @@ EOF
     stream_emit_line "$stream_output_file" "Worked for ${run_elapsed_min}m ${run_elapsed_rem}s."
     stream_emit_line "$stream_output_file" "Run finalized with status: $queue_status_from_run (event=$run_event_status)"
     run_finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-    run_stream_preview=$(sed -n '1,360p' "$stream_output_file" 2>/dev/null || true)
     commands_array_json="[$commands_json]"
     if [ -z "$(trim "$commands_json")" ]; then
       commands_array_json="[]"
@@ -4937,6 +4936,7 @@ EOF
         esac
       fi
     fi
+    run_stream_preview=$(sed -n '1,360p' "$stream_output_file" 2>/dev/null || true)
     controller_variant_event_hint=""
     if [ -n "$controller_variant_id" ]; then
       controller_variant_event_hint="controller_variant=$controller_variant_id"

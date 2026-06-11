@@ -2027,7 +2027,6 @@ $explicit_skill_context_text"
       queue_finalize_for_run_item "$conv_dir" "$queue_item_id" "$queue_status_from_run" ""
       stream_emit_line "$stream_output_file" "Run finalized with status: $queue_status_from_run"
       run_finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-      run_stream_preview=$(sed -n '1,320p' "$stream_output_file" 2>/dev/null || true)
       run_error_text=""
       quick_task_status_json=$(task_status_empty_json)
       if [ "$queue_status_from_run" = "error" ]; then
@@ -2036,6 +2035,38 @@ $explicit_skill_context_text"
       if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_finalize >/dev/null 2>&1; then
         governed_work_finalize "$ARTIFICER_GOVERNED_RECORD_DIR" "$queue_status_from_run" "$assistant_output" "$git_status" "$git_diff" "$run_error_text"
       fi
+      quick_codex_work_check_json="null"
+      if [ "$queue_status_from_run" = "done" ] && command -v codex_work_check_enabled >/dev/null 2>&1 && codex_work_check_enabled; then
+        stream_emit_line "$stream_output_file" "Codex work check: preparing report."
+        if command -v codex_work_check_for_run_json >/dev/null 2>&1; then
+          quick_codex_work_check_json=$(codex_work_check_for_run_json \
+            "$workspace_id" \
+            "$conversation_id" \
+            "$run_event_id" \
+            "$active_run_mode" \
+            "$model" \
+            "$queue_status_from_run" \
+            "$user_prompt" \
+            "$assistant_output" \
+            "$quick_plan" \
+            "$quick_commands_array_json" \
+            "" \
+            "$git_status" \
+            "$git_diff" 2>/dev/null || printf 'null')
+          case "$quick_codex_work_check_json" in
+            \{*\})
+              quick_codex_work_check_status=$(printf '%s' "$quick_codex_work_check_json" | sed -n 's/.*"status":[[:space:]]*"\([^"]*\)".*/\1/p' | sed -n '1p')
+              [ -n "$quick_codex_work_check_status" ] || quick_codex_work_check_status="needs_review"
+              stream_emit_line "$stream_output_file" "Codex work check: $quick_codex_work_check_status."
+              ;;
+            *)
+              quick_codex_work_check_json="null"
+              stream_emit_line "$stream_output_file" "Codex work check: unavailable."
+              ;;
+          esac
+        fi
+      fi
+      run_stream_preview=$(sed -n '1,360p' "$stream_output_file" 2>/dev/null || true)
       quick_event_json=$(build_run_event_json \
         "$queue_status_from_run" \
         "$run_started_iso" \
@@ -2056,7 +2087,8 @@ $explicit_skill_context_text"
         "$run_message_anchor" \
         "$assay_task_id" \
         "$assistant_output" \
-        "")
+        "" \
+        "$quick_codex_work_check_json")
       append_run_event_json "$conv_dir" "$quick_event_json"
       run_runtime_mark_finalized
       printf '{"success":true,"model":"%s","plan":"%s","assistant":"%s","git_status":"%s","git_diff":"%s","commands":%s,"blocked_commands":%s,"decision_request":null,"failures":"","session_log":"%s","state":"%s","task_status":%s}\n' \
