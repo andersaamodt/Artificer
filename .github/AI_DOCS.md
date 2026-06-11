@@ -17,6 +17,8 @@
 ## Core Runtime Capability Rules
 
 - New capabilities must have typed command surfaces, JSON output, and file-first state under XDG-compatible config/state roots.
+- Capability registry entries describe Artificer faculties, not only compiled modules. Always expose the implementation type (`compiled-core`, `hosted-runtime`, `external-executable`, `native-adapter`, etc.) so migration state is explicit.
+- Promote a capability into `artificer-core` when it is hot-path, durable-state-owning, cross-platform, security-sensitive, or repeatedly brittle in shell/runtime glue.
 - Do not add feature-specific shell branches when a typed Rust action can own the state model.
 - Capability output shown to users must be concise and humane. Logs, audit records, and internal reasoning traces belong behind explicit inspection surfaces.
 - Persistent memory, background agents, image generation, desktop control, command execution, and governed transforms should all be represented as governed capabilities rather than unrelated special cases.

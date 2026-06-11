@@ -5518,13 +5518,34 @@ private struct RuntimePreferencesTab: View {
         if !model.coreCapabilityRows.isEmpty {
           VStack(alignment: .leading, spacing: 6) {
             ForEach(model.coreCapabilityRows) { capability in
-              HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Label(capability.id.replacingOccurrences(of: "_", with: " "), systemImage: capability.governed ? "checkmark.seal" : "circle")
-                Spacer(minLength: 12)
-                Text(capability.status)
-                  .foregroundStyle(.secondary)
-                Text(capability.scope)
-                  .foregroundStyle(.tertiary)
+              VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                  Label(capability.name, systemImage: capability.governed ? "checkmark.seal" : "circle")
+                  Spacer(minLength: 12)
+                  Text(capability.status)
+                    .foregroundStyle(.secondary)
+                  if capability.promotionCandidate {
+                    Text("candidate")
+                      .foregroundStyle(.tertiary)
+                  }
+                }
+                HStack(spacing: 8) {
+                  if !capability.implementation.isEmpty {
+                    Text(capability.implementation)
+                  }
+                  if !capability.kind.isEmpty {
+                    Text(capability.kind)
+                  }
+                  if !capability.scope.isEmpty {
+                    Text(capability.scope)
+                  }
+                }
+                .foregroundStyle(.tertiary)
+                if !capability.description.isEmpty {
+                  Text(capability.description)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
               }
               .font(.caption)
             }
@@ -7930,11 +7951,11 @@ private final class ArtificerModel: ObservableObject {
   func loadCoreCapabilities() async {
     let result = await runBackend("core-capabilities", trackBusy: false)
     guard let response = decode(CoreCapabilitiesResponse.self, from: result) else {
-      coreCapabilityMessage = "Compiled core capabilities unavailable."
+      coreCapabilityMessage = "Capability registry unavailable."
       return
     }
     coreCapabilityRows = response.capabilities
-    coreCapabilityMessage = response.capabilities.isEmpty ? "No compiled capabilities reported." : "\(response.capabilities.count) compiled capabilities ready."
+    coreCapabilityMessage = response.capabilities.isEmpty ? "No capabilities reported." : "\(response.capabilities.count) capabilities registered."
   }
 
   func loadCoreFeatureState() async {
@@ -10114,20 +10135,31 @@ private struct CoreCapabilitiesResponse: Decodable {
 
 private struct CoreCapability: Identifiable, Decodable, Hashable {
   let id: String
+  let name: String
   let status: String
   let scope: String
   let governed: Bool
+  let kind: String
+  let implementation: String
+  let promotionCandidate: Bool
+  let description: String
 
   enum CodingKeys: String, CodingKey {
-    case id, status, scope, governed
+    case id, name, status, scope, governed, kind, implementation, description
+    case promotionCandidate = "promotion_candidate"
   }
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    name = (try? container.decode(String.self, forKey: .name)) ?? id.replacingOccurrences(of: "_", with: " ")
     status = (try? container.decode(String.self, forKey: .status)) ?? ""
     scope = (try? container.decode(String.self, forKey: .scope)) ?? ""
     governed = container.decodeFlexibleBool(forKey: .governed)
+    kind = (try? container.decode(String.self, forKey: .kind)) ?? ""
+    implementation = (try? container.decode(String.self, forKey: .implementation)) ?? ""
+    promotionCandidate = container.decodeFlexibleBool(forKey: .promotionCandidate)
+    description = (try? container.decode(String.self, forKey: .description)) ?? ""
   }
 }
 

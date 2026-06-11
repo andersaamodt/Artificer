@@ -22,6 +22,18 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native runtime preferences should expose desktop control: $file" >&2
     exit 1
   }
+  grep -q 'capabilities registered' "$file" || {
+    printf '%s\n' "Native runtime preferences should describe the broader capability registry: $file" >&2
+    exit 1
+  }
+  grep -q 'promotionCandidate' "$file" || {
+    printf '%s\n' "Native runtime preferences should decode capability promotion candidates: $file" >&2
+    exit 1
+  }
+  grep -q 'implementation' "$file" || {
+    printf '%s\n' "Native runtime preferences should show capability implementation type: $file" >&2
+    exit 1
+  }
   grep -q 'runBackend("image-generate"' "$file" || {
     printf '%s\n' "Native runtime preferences should call the image generation backend: $file" >&2
     exit 1

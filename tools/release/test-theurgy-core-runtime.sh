@@ -32,6 +32,40 @@ ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.s
   printf '%s\n' "native backend did not expose compiled core capabilities" >&2
   exit 1
 }
+ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" core-capabilities > "$tmp_state/core-capabilities.json"
+python3 - "$tmp_state/core-capabilities.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+capabilities = {item.get("id"): item for item in payload.get("capabilities", [])}
+required = {
+    "persistent_memory": "compiled-core",
+    "background_agents": "compiled-core",
+    "image_generation": "compiled-core-adapter",
+    "macos_control": "compiled-core",
+    "governed_work_kernel": "external-executable",
+    "governed_transforms": "hosted-runtime-plus-external-kernel",
+    "programming_workflow": "hosted-runtime",
+    "semantic_code_context": "hosted-runtime-adapter",
+    "self_improvement": "hosted-runtime",
+    "capability_benchmark": "hosted-runtime",
+    "model_routing": "hosted-runtime",
+    "conversation_quality": "hosted-runtime",
+    "dictation": "native-host-plus-shared-local-backend",
+}
+missing = sorted(set(required) - set(capabilities))
+assert not missing, missing
+for capability_id, implementation in required.items():
+    item = capabilities[capability_id]
+    assert item.get("implementation") == implementation, item
+    assert item.get("kind"), item
+    assert item.get("name"), item
+    assert item.get("description"), item
+assert capabilities["governed_work_kernel"].get("kind") == "external-kernel", capabilities["governed_work_kernel"]
+assert capabilities["programming_workflow"].get("promotion_candidate") is True, capabilities["programming_workflow"]
+assert capabilities["dictation"].get("governed") is False, capabilities["dictation"]
+PY
 
 ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" memory-propose "Ask before storing sensitive facts." global test > "$tmp_state/memory-propose.json"
 ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" memory-review | grep 'Ask before storing sensitive facts' >/dev/null || {
@@ -115,6 +149,18 @@ PY
 }
 grep 'governed_transforms' "$run_context_path" >/dev/null || {
   printf '%s\n' "run context did not include governed transform capability guidance" >&2
+  exit 1
+}
+grep 'programming_workflow' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include programming workflow capability guidance" >&2
+  exit 1
+}
+grep 'semantic_code_context' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include semantic code context guidance" >&2
+  exit 1
+}
+grep 'conversation_quality' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include conversation quality guidance" >&2
   exit 1
 }
 grep 'For story transforms, preserve each typed object handoff explicitly' "$run_context_path" >/dev/null || {

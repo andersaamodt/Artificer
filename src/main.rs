@@ -82,11 +82,20 @@ fn status() -> Result<()> {
 fn capabilities() -> Result<()> {
     println!(
         "{{\"success\":true,\"capabilities\":[\
-{{\"id\":\"persistent_memory\",\"status\":\"available\",\"scope\":\"user,workspace,conversation,agent\",\"governed\":true}},\
-{{\"id\":\"background_agents\",\"status\":\"available\",\"scope\":\"resident-workers\",\"governed\":true}},\
-{{\"id\":\"image_generation\",\"status\":\"configured-or-adapter-required\",\"scope\":\"artifact-store\",\"governed\":true}},\
-{{\"id\":\"macos_control\",\"status\":\"structured-control-ready\",\"scope\":\"native-desktop-control\",\"governed\":true}},\
-{{\"id\":\"desktop_state\",\"status\":\"available\",\"scope\":\"fast-snapshot\",\"governed\":true}}\
+{{\"id\":\"persistent_memory\",\"name\":\"Persistent memory\",\"status\":\"available\",\"scope\":\"user,workspace,conversation,agent\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Durable local memory records with proposal, commit, search, list, and forget operations.\"}},\
+{{\"id\":\"background_agents\",\"name\":\"Background agents\",\"status\":\"available\",\"scope\":\"resident-workers\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Resident worker state and tick processing for durable follow-up work.\"}},\
+{{\"id\":\"image_generation\",\"name\":\"Image generation\",\"status\":\"configured-or-adapter-required\",\"scope\":\"artifact-store\",\"governed\":true,\"kind\":\"core-adapter\",\"implementation\":\"compiled-core-adapter\",\"promotion_candidate\":false,\"description\":\"Explicit local/provider image generation adapter with artifact storage.\"}},\
+{{\"id\":\"macos_control\",\"name\":\"Desktop control\",\"status\":\"structured-control-ready\",\"scope\":\"native-desktop-control\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Audited structured desktop actions instead of freeform shell or script control.\"}},\
+{{\"id\":\"desktop_state\",\"name\":\"Desktop state\",\"status\":\"available\",\"scope\":\"fast-snapshot\",\"governed\":true,\"kind\":\"core\",\"implementation\":\"compiled-core\",\"promotion_candidate\":false,\"description\":\"Fast local desktop/runtime snapshot for native UI and reasoning context.\"}},\
+{{\"id\":\"governed_work_kernel\",\"name\":\"Governed Work Kernel\",\"status\":\"external-kernel-required\",\"scope\":\"reasoning-transform-records\",\"governed\":true,\"kind\":\"external-kernel\",\"implementation\":\"external-executable\",\"promotion_candidate\":false,\"description\":\"External governed transform kernel used as a first-class local reasoning module without vendoring its implementation.\"}},\
+{{\"id\":\"governed_transforms\",\"name\":\"Governed transforms\",\"status\":\"available\",\"scope\":\"general-reasoning\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime-plus-external-kernel\",\"promotion_candidate\":true,\"description\":\"Typed reasoning transforms, durable records, acceptance gates, and humane finalization for ordinary reasoning.\"}},\
+{{\"id\":\"programming_workflow\",\"name\":\"Programming workflow\",\"status\":\"available\",\"scope\":\"plan-implement-verify\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Programming task routing, structured plans, command mediation, patch application, verification, and final summaries.\"}},\
+{{\"id\":\"semantic_code_context\",\"name\":\"Semantic code context\",\"status\":\"available-when-probe-present\",\"scope\":\"workspace-code-understanding\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime-adapter\",\"promotion_candidate\":true,\"description\":\"Codebase context, diagnostics, symbols, and focused evidence for programming runs.\"}},\
+{{\"id\":\"self_improvement\",\"name\":\"Self improvement\",\"status\":\"available\",\"scope\":\"mode-runtime,benchmarks,plugins\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Capability benchmarks, improvement proposals, controller variants, failure taxonomy, and plugin lifecycle.\"}},\
+{{\"id\":\"capability_benchmark\",\"name\":\"Capability benchmark evidence\",\"status\":\"available\",\"scope\":\"runtime-guidance\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Measured capability scorecards and external comparisons that guide effort, routing, and improvement priorities.\"}},\
+{{\"id\":\"model_routing\",\"name\":\"Model routing\",\"status\":\"available\",\"scope\":\"local-model-selection\",\"governed\":true,\"kind\":\"runtime\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Evidence-aware local model and effort routing without hidden remote model selection.\"}},\
+{{\"id\":\"conversation_quality\",\"name\":\"Conversation quality\",\"status\":\"available\",\"scope\":\"humane-output\",\"governed\":true,\"kind\":\"semantic\",\"implementation\":\"hosted-runtime\",\"promotion_candidate\":true,\"description\":\"Trace hiding, creative transform repair, concise finalization, and user-facing output polish.\"}},\
+{{\"id\":\"dictation\",\"name\":\"Dictation\",\"status\":\"available-when-voice-recognition-installed\",\"scope\":\"native-input\",\"governed\":false,\"kind\":\"native-adapter\",\"implementation\":\"native-host-plus-shared-local-backend\",\"promotion_candidate\":false,\"description\":\"Local dictation input retained separately from removed spoken command automation.\"}}\
 ]}}"
     );
     Ok(())
@@ -98,7 +107,7 @@ fn desktop_snapshot() -> Result<()> {
     let agent_count = count_lines(&agents_file());
     let artifact_count = count_lines(&artifact_index_file());
     println!(
-        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"macos_control\"]}}",
+        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"macos_control\",\"desktop_state\",\"governed_work_kernel\",\"governed_transforms\",\"programming_workflow\",\"semantic_code_context\",\"self_improvement\",\"capability_benchmark\",\"model_routing\",\"conversation_quality\",\"dictation\"]}}",
         json_string_path(&state_root),
         memory_count,
         agent_count,
@@ -158,7 +167,15 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- background_agents: use resident agents for durable follow-up work and scheduled review, not as hidden one-off branches.\n");
     output.push_str("- image_generation: create local or explicitly configured image artifacts when visual mockups, generated assets, or design exploration would help.\n");
     output.push_str("- desktop_control: use structured audited desktop actions only; never use freeform shell or AppleScript as a control surface.\n");
+    output.push_str("- governed_work_kernel: use the external local governed kernel as the rigorous transform engine; do not vendor or rename its implementation into Artificer.\n");
     output.push_str("- governed_transforms: preserve typed inputs, explicit transformations, and verifiable outputs through reasoning.\n");
+    output.push_str("- programming_workflow: use structured plan/implement/verify loops, mediated commands, patches, and concrete verification for software tasks.\n");
+    output.push_str("- semantic_code_context: use code diagnostics, symbols, and focused workspace evidence when available instead of guessing from filenames.\n");
+    output.push_str("- self_improvement: use benchmark evidence, failure taxonomy, proposals, and controller variants to improve Artificer through auditable changes.\n");
+    output.push_str("- capability_benchmark: let measured capability gaps guide effort, routing, and improvement priorities without leaking benchmark internals to the user.\n");
+    output.push_str("- model_routing: respect local model availability and user selection; do not hide remote model swaps.\n");
+    output.push_str("- conversation_quality: keep final answers humane, concise, non-trace-like, and matched to the user’s requested artifact.\n");
+    output.push_str("- dictation: treat microphone dictation as local input only, not as spoken command automation.\n");
     output.push('\n');
     output.push_str("Mediated core tool commands:\n");
     output.push_str("- scripts/artificer-native-backend.sh memory-search <query>\n");
