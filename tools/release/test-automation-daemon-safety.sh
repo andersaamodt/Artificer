@@ -23,6 +23,8 @@ grep -q 'resident_agents_tick_kv' "$daemon_script" ||
   fail "automation daemon must tick resident background agents through the compiled core"
 grep -q 'background-agents tick' "$daemon_script" ||
   fail "automation daemon resident-agent tick must use the compiled core background-agents command"
+grep -q 'newest_executable' "$daemon_script" ||
+  fail "automation daemon compiled core resolver must choose the newest local binary"
 grep -q 'trap - EXIT HUP INT TERM' "$daemon_script" ||
   fail "automation daemon ticks must clear the per-tick lock trap in long-lived loops"
 grep -q '<key>KeepAlive</key>' "$daemon_script" ||

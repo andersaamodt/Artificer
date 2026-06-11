@@ -38,6 +38,14 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native runtime preferences should call the desktop click backend: $file" >&2
     exit 1
   }
+  grep -q 'timeoutSeconds(for action: String)' "$file" || {
+    printf '%s\n' "Native backend calls should have action-aware default timeouts: $file" >&2
+    exit 1
+  }
+  grep -q '"self-improve-run", "automation-run"' "$file" || {
+    printf '%s\n' "Native backend timeout policy should preserve deliberate long-running actions: $file" >&2
+    exit 1
+  }
 done
 
 printf '%s\n' "ok native core capability UI"

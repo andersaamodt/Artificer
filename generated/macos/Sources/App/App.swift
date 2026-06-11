@@ -11657,7 +11657,18 @@ private final class ArtificerModel: ObservableObject {
 
 private enum Backend {
   static func run(action: String, arguments: [String]) async -> CommandResult {
-    await run(action: action, arguments: arguments, timeoutSeconds: nil)
+    await run(action: action, arguments: arguments, timeoutSeconds: timeoutSeconds(for: action))
+  }
+
+  private static func timeoutSeconds(for action: String) -> TimeInterval? {
+    switch action {
+    case "session-run-next", "self-improve-run", "automation-run":
+      return nil
+    case "dictation-install-status", "model-install-status":
+      return 8
+    default:
+      return 15
+    }
   }
 
   static func run(action: String, arguments: [String], timeoutSeconds: TimeInterval?) async -> CommandResult {

@@ -536,26 +536,39 @@ resolve_artificer_core_binary() {
       return 0
     }
   fi
-  for candidate in \
+  if candidate=$(newest_executable \
     "$project_dir/bin/artificer-core" \
     "$project_dir/target/debug/artificer-core" \
-    "$project_dir/target/release/artificer-core"; do
-    [ -n "$candidate" ] || continue
-    [ -x "$candidate" ] || continue
-    printf '%s\n' "$candidate"
-    return 0
-  done
-  if [ -n "$core_root" ]; then
-    for candidate in \
-      "$core_root/bin/artificer-core" \
-      "$core_root/target/debug/artificer-core" \
-      "$core_root/target/release/artificer-core"; do
-      [ -x "$candidate" ] || continue
+    "$project_dir/target/release/artificer-core"); then
+    [ -n "$candidate" ] && {
       printf '%s\n' "$candidate"
       return 0
-    done
+    }
+  fi
+  if [ -n "$core_root" ]; then
+    if candidate=$(newest_executable \
+      "$core_root/bin/artificer-core" \
+      "$core_root/target/debug/artificer-core" \
+      "$core_root/target/release/artificer-core"); then
+      [ -n "$candidate" ] && {
+        printf '%s\n' "$candidate"
+        return 0
+      }
+    fi
   fi
   return 1
+}
+
+newest_executable() {
+  python3 - "$@" <<'PY'
+import os
+import sys
+
+paths = [path for path in sys.argv[1:] if path and os.access(path, os.X_OK)]
+if not paths:
+    raise SystemExit(1)
+print(max(paths, key=lambda path: os.stat(path).st_mtime))
+PY
 }
 
 artificer_core_bin=$(resolve_artificer_core_binary 2>/dev/null || true)

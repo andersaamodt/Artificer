@@ -25,7 +25,7 @@
 - Platform control must expose status and permission readiness before write/control actions.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
 - Native preferences should expose typed core capability panels when a capability becomes operational, not just a readiness row.
-- In source checkouts, backend wrappers should prefer the freshly built debug `artificer-core` over a stale release binary. Installed bundles should prefer `bin/artificer-core`.
+- In source checkouts, backend wrappers should prefer the newest local compiled `artificer-core` among `bin/`, debug, and release outputs so native UI calls stay responsive without ignoring fresh development builds. Installed bundles should prefer `bin/artificer-core`.
 - Desktop control actions must stay structured and audited. Do not add a pass-through AppleScript, shell, or freeform automation endpoint.
 
 ## Verification

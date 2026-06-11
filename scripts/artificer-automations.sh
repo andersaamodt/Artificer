@@ -136,15 +136,22 @@ EOF
 }
 
 compiled_core_binary() {
-  for candidate in \
+  newest_executable \
     "$APP_ROOT/bin/artificer-core" \
     "$APP_ROOT/target/debug/artificer-core" \
-    "$APP_ROOT/target/release/artificer-core"; do
-    [ -x "$candidate" ] || continue
-    printf '%s\n' "$candidate"
-    return 0
-  done
-  return 1
+    "$APP_ROOT/target/release/artificer-core"
+}
+
+newest_executable() {
+  python3 - "$@" <<'PY'
+import os
+import sys
+
+paths = [path for path in sys.argv[1:] if path and os.access(path, os.X_OK)]
+if not paths:
+    raise SystemExit(1)
+print(max(paths, key=lambda path: os.stat(path).st_mtime))
+PY
 }
 
 resident_agents_tick_kv() {
