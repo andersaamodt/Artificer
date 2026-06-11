@@ -125,6 +125,10 @@ grep 'image_generation' "$run_context_path" >/dev/null || {
   printf '%s\n' "run context did not include image generation capability guidance" >&2
   exit 1
 }
+grep 'scripts/artificer-native-backend.sh image-generate' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include mediated image generation command guidance" >&2
+  exit 1
+}
 grep '"path":' "$tmp_state/run-context.json" >/dev/null || {
   printf '%s\n' "native backend did not expose run context path" >&2
   exit 1

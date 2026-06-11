@@ -160,6 +160,17 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- desktop_control: use structured audited desktop actions only; never use freeform shell or AppleScript as a control surface.\n");
     output.push_str("- governed_transforms: preserve typed inputs, explicit transformations, and verifiable outputs through reasoning.\n");
     output.push('\n');
+    output.push_str("Mediated core tool commands:\n");
+    output.push_str("- scripts/artificer-native-backend.sh memory-search <query>\n");
+    output
+        .push_str("- scripts/artificer-native-backend.sh memory-propose <text> <scope> <source>\n");
+    output.push_str("- scripts/artificer-native-backend.sh background-agents-list\n");
+    output.push_str("- scripts/artificer-native-backend.sh background-agent-upsert <id> <mandate> <true|false>\n");
+    output.push_str("- scripts/artificer-native-backend.sh image-generation-status\n");
+    output.push_str("- scripts/artificer-native-backend.sh image-generate <prompt> <size>\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-status\n");
+    output.push_str("- scripts/artificer-native-backend.sh macos-control-snapshot\n");
+    output.push('\n');
     output.push_str("Relevant memory:\n");
     let memories = relevant_memories(prompt, 8);
     if memories.is_empty() {
