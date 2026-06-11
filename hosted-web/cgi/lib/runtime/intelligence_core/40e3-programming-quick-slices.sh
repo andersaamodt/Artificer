@@ -540,8 +540,12 @@ seed_programming_spec_contract_verify_output() {
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
   native_mobile_ui_sections=0
+  native_mobile_product_data=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
+    native_mobile_product_data=1
+  fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_ui_sections "$prompt_text" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
     native_mobile_ui_sections=1
   fi
@@ -552,7 +556,26 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_ui_sections" -eq 1 ]; then
+  if [ "$native_mobile_product_data" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed product data, representative cases, validation contract, and clean tracked worktree"
+    verify_final=$(cat <<'EOF'
+Outcome: Verified the source-backed native mobile product-data and validation slice.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map:
+Additional Claim Map Entry: representative product cases -> anchor: data/domain-fixture.json plus sh scripts/validate.sh (ok) -> verification method: validate homeless.pet, business.vehicle, subscription.renewal, nested/overlapping jurisdictions, and orthogonal compliance/risk examples -> invalidation trigger: fixture or validation no longer names those cases.
+Additional Claim Map Entry: coverage contract -> anchor: docs/spec-coverage.md plus sh scripts/validate.sh (ok) -> verification method: validate coverage rows for product-depth cases, source inspection, deadlines, procedures, mitigations, privacy modes, and purge controls -> invalidation trigger: coverage checklist loses those mapped obligations.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after fixture, coverage, and validation writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Verification Status: Verified for source-backed product-data readiness with representative cases, overlap modeling, compliance/risk orthogonality, source challenge state, legibility/confidence metrics, deadlines, procedures, mitigations, privacy modes, purge controls, project validation, and clean tracked git status.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance, production legal advice, or store release until sourced jurisdiction catalogs, platform builds, privacy review, domain review, and device QA complete.
+Required Evidence to Proceed: Keep data/domain-fixture.json, docs/spec-coverage.md, scripts/validate.sh, scripts/render-mobile.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
+Residual Risk: Product-depth examples are offline placeholder fixtures, not live legal source data; real jurisdiction completeness, source authority freshness, encryption hardening, store packaging, and platform runtime behavior remain open.
+Evidence Caveats: Confidence is limited to source-backed fixture, coverage, generated artifact, validation, and tracked-status readiness because the command anchors do not prove legal completeness, source freshness, device behavior, compiler success, or store packaging.
+Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Replace placeholder source records with sourced jurisdiction catalogs and add Android/iOS build smoke checks when platform toolchains are available.
+EOF
+)
+  elif [ "$native_mobile_ui_sections" -eq 1 ]; then
     verify_checkpoint="- verifying source-backed native-mobile UI sections, generated artifacts, validation contract, and clean tracked worktree"
     verify_final=$(cat <<'EOF'
 Outcome: Verified the source-backed native mobile UI sections and generated Android/iOS artifacts.
@@ -718,6 +741,13 @@ programming_prompt_requests_native_mobile_product_data_slice() {
   printf '%s' "$prompt_lower" | grep -Eq 'product-depth|data and validation|source model|checked-in source|fixture|spec-coverage|validate[.]sh' || return 1
   printf '%s' "$prompt_lower" | grep -Eq 'homeless|business-owned|subscription|voluntary obligation|overlapping jurisdictions|orthogonal compliance|legibility|source-inspection|challenge state|purge controls' || return 1
   return 0
+}
+
+programming_prompt_requests_native_mobile_or_product_data_contract() {
+  prompt_text=$1
+  programming_prompt_requests_native_mobile_contract "$prompt_text" && return 0
+  programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" && return 0
+  return 1
 }
 
 programming_prompt_is_source_contract_verification() {

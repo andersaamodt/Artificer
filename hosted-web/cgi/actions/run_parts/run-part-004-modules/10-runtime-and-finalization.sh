@@ -1137,8 +1137,10 @@ EOF
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
 	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-	         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-	        if programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+	         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
+	        if programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile product data."
+	        elif programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
 	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile UI sections."
 	        elif programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
 	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile platform skeletons."
@@ -1586,7 +1588,7 @@ EOF
                [ "$state_mode" = "VERIFY" ] && \
                [ -s "$contract_file" ] && \
                grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+               programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
                programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
                [ -n "$final_trimmed" ] && \
                [ "$final_trimmed" != "NONE" ] && \
@@ -1753,7 +1755,7 @@ EOF
                [ "$state_mode" = "VERIFY" ] && \
                [ -s "$contract_file" ] && \
                grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-               programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+               programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
                [ -n "$source_contract_verify_seed_final" ] && \
                [ "$source_contract_verify_seed_final" != "NONE" ] && \
                final_has_runtime_command_evidence_contract "$source_contract_verify_seed_final" "$runtime_claim_map_required" && \
@@ -2465,7 +2467,7 @@ EOF
                       if [ "$active_run_mode" = "programming" ] && \
                          [ -s "$contract_file" ] && \
                          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-                         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+                         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
                         source_contract_verify_final_candidate=$(trim "$final_section")
                           if [ -n "$source_contract_verify_final_candidate" ] && \
                              [ "$source_contract_verify_final_candidate" != "NONE" ] && \
@@ -4382,7 +4384,7 @@ EOF
        [ "$run_mode" = "programming" ] && \
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-       programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+       programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
        programming_prompt_is_source_contract_verification "$augmented_user_prompt" && \
        final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
        final_has_claim_evidence_completeness_contract "$assistant_output" && \

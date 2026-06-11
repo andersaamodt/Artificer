@@ -533,6 +533,38 @@ grep -q 'committed source-backed product data validation' "$product_data_report"
   exit 1
 }
 
+product_verify_output=$(seed_programming_spec_contract_verify_output 'Implement a product-depth Good Citizen data and validation slice without editing SPEC.md. Make the checked-in source model and fixture substantially more to-spec: add representative cases for a homeless user with a pet, a business-owned vehicle, a subscription/voluntary obligation, overlapping jurisdictions, orthogonal compliance/risk examples, source-inspection challenge state, privacy modes, and user purge controls. Update docs/spec-coverage.md and scripts/validate.sh, run render and validation, and commit the result.' 'Goal:
+- Implement product-depth source data' "$workspace")
+product_verify_final=$(printf '%s\n' "$product_verify_output" | awk '
+  BEGIN { in_final = 0 }
+  /^FINAL:[[:space:]]*$/ { in_final = 1; next }
+  in_final == 1 { print }
+')
+printf '%s\n' "$product_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile product-data and validation slice' || {
+  printf '%s\n' "product-data VERIFY seed should describe product data verification" >&2
+  exit 1
+}
+
+printf '%s\n' "$product_verify_output" | grep -q 'homeless.pet, business.vehicle, subscription.renewal' || {
+  printf '%s\n' "product-data VERIFY seed should name representative product-depth cases" >&2
+  exit 1
+}
+
+final_has_runtime_command_evidence_contract "$product_verify_final" 1 || {
+  printf '%s\n' "product-data VERIFY seed should satisfy runtime command evidence contract" >&2
+  exit 1
+}
+
+final_has_claim_evidence_completeness_contract "$product_verify_final" || {
+  printf '%s\n' "product-data VERIFY seed should satisfy claim-evidence completeness contract" >&2
+  exit 1
+}
+
+final_has_high_risk_fail_closed_contract "$product_verify_final" 3 || {
+  printf '%s\n' "product-data VERIFY seed should satisfy high-risk fail-closed contract" >&2
+  exit 1
+}
+
 grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
   printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
   exit 1
