@@ -649,7 +649,18 @@ programming_prompt_requests_native_mobile_source_expansion() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
-  if printf '%s' "$prompt_lower" | grep -Eq 'event|procedure|escalation|simulation|scenario|mitigation|deadline|recurring|source inspection|purge|privacy purge|source model|source of truth'; then
+  source_expansion_terms='event|procedure|escalation|simulation|scenario|mitigation|deadline|recurring|source inspection|purge|privacy purge'
+  if printf '%s' "$prompt_lower" | grep -Eq 'source model|source of truth'; then
+    printf '%s' "$prompt_lower" | grep -Eq "$source_expansion_terms" && return 0
+  fi
+  if printf '%s' "$prompt_lower" | grep -Eq 'deepen|expand|expanded source|source-backed native mobile slice'; then
+    if printf '%s' "$prompt_lower" | grep -Eq "$source_expansion_terms" && \
+       ! printf '%s' "$prompt_lower" | grep -Eq 'ui quality|screen section|screen sections|render the|renderer|render-mobile'; then
+      return 0
+    fi
+  fi
+  if printf '%s' "$prompt_lower" | grep -Eq 'source-backed native mobile slice' && \
+     printf '%s' "$prompt_lower" | grep -Eq "$source_expansion_terms"; then
     return 0
   fi
   return 1

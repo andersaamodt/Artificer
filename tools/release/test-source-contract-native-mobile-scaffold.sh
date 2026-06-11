@@ -91,6 +91,11 @@ if programming_prompt_requests_native_mobile_source_expansion 'Upgrade the nativ
   exit 1
 fi
 
+if programming_prompt_requests_native_mobile_source_expansion 'Improve native mobile UI renderer screen sections for Atlas, Events, Procedures, Simulation, Deadlines, Mitigations, and Source Inspection.'; then
+  printf '%s\n' "UI renderer prompts should not be hijacked by source-model expansion fallback" >&2
+  exit 1
+fi
+
 programming_prompt_requests_native_mobile_platform_renderer 'Upgrade the native mobile renderer so generated Android and iOS projects are buildable platform skeletons.' || {
   printf '%s\n' "buildable platform prompt should be detected for platform renderer fallback" >&2
   exit 1
