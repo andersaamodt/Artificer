@@ -493,6 +493,8 @@ NONE
 FINAL:
 Outcome: Implemented the source-backed native mobile scaffold and generated Android/iOS artifacts.
 Verification Evidence: Ran render and validation scripts from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map: scaffold artifacts -> render command and generated/mobile outputs; spec coverage -> docs/spec-coverage.md and validation command; clean committed worktree -> git status command.
 Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
 Go/No-Go: Conditional-Go for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
 Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.

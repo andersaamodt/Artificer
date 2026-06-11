@@ -119,6 +119,16 @@ printf '%s\n' "$verify_output" | grep -q 'Verification Status:' || {
   exit 1
 }
 
+printf '%s\n' "$verify_output" | grep -q 'Command Anchors:.*(ok)' || {
+  printf '%s\n' "VERIFY seed should include command anchors with statuses" >&2
+  exit 1
+}
+
+printf '%s\n' "$verify_output" | grep -q 'Claim-to-Evidence Map:.*->' || {
+  printf '%s\n' "VERIFY seed should include claim-to-evidence map" >&2
+  exit 1
+}
+
 printf '%s\n' "$verify_output" | grep -q 'Go/No-Go:' || {
   printf '%s\n' "VERIFY seed should include fail-closed go/no-go" >&2
   exit 1
