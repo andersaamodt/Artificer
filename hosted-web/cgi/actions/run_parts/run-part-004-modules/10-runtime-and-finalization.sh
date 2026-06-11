@@ -2386,13 +2386,28 @@ EOF
                   state_set "$state_file" "blocking" "design contract incomplete"
                 fi
                 ;;
-              VERIFY)
-                verify_completion_allowed=1
-                if [ "$high_risk_fail_closed_required" -eq 1 ]; then
-                  verify_final_candidate=$(trim "$final_section")
-                  if [ -z "$verify_final_candidate" ] || [ "$verify_final_candidate" = "NONE" ] || ! final_has_high_risk_fail_closed_contract "$verify_final_candidate" "$run_command_success_total"; then
-                    verify_completion_allowed=0
-                  fi
+	              VERIFY)
+	                source_contract_verify_completion_allowed=0
+	                if [ "$active_run_mode" = "programming" ] && \
+	                   [ -s "$contract_file" ] && \
+	                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+	                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+	                  source_contract_verify_final_candidate=$(trim "$final_section")
+	                  if [ -n "$source_contract_verify_final_candidate" ] && \
+	                     [ "$source_contract_verify_final_candidate" != "NONE" ] && \
+	                     final_has_runtime_command_evidence_contract "$source_contract_verify_final_candidate" "$runtime_claim_map_required" && \
+	                     final_has_high_risk_fail_closed_contract "$source_contract_verify_final_candidate" "$run_command_success_total"; then
+	                    source_contract_verify_completion_allowed=1
+	                    done_claim="yes"
+	                    verify_success_signal=1
+	                  fi
+	                fi
+	                verify_completion_allowed=1
+	                if [ "$high_risk_fail_closed_required" -eq 1 ] && [ "$source_contract_verify_completion_allowed" -ne 1 ]; then
+	                  verify_final_candidate=$(trim "$final_section")
+	                  if [ -z "$verify_final_candidate" ] || [ "$verify_final_candidate" = "NONE" ] || ! final_has_high_risk_fail_closed_contract "$verify_final_candidate" "$run_command_success_total"; then
+	                    verify_completion_allowed=0
+	                  fi
                 fi
                 if [ "$verify_completion_allowed" -eq 1 ] && [ "$commands_ok" -eq 1 ] && { [ "$done_claim" = "yes" ] || [ "$verify_success_signal" -eq 1 ]; }; then
                   next_mode="DONE"
