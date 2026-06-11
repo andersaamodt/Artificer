@@ -1752,7 +1752,7 @@ Failed to rewrite service/config.env in place.
         assistant_output=$(printf '%s' "$assistant_output" | cut -c1-3200)
         assistant_output=$(trim "$assistant_output")
       fi
-      if [ "$assay_run_profile" -eq 1 ]; then
+      if [ "$assay_run_profile" -eq 1 ] && [ "$general_chat_prompt" != "1" ] && [ "$run_mode" != "chat" ]; then
         depth_fill_commands='git status --short --untracked-files=no
 git rev-parse --show-toplevel'
         old_ifs=${IFS-}

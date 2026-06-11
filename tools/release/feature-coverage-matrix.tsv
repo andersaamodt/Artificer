@@ -18,6 +18,8 @@ control_plane_runtime_api	Headless control-plane describe, health, projects, ses
 control_plane_session_run_next_runtime	Headless session control-plane clients can dequeue and execute the next queued run through the same backend runtime path the GUI uses, with refreshed session messages, queue state, trace, and accurate idle/busy stream identifiers returned afterward.	test-control-plane-session-run-next-runtime.sh,test-control-plane-session-run-next-idle-busy.sh
 control_plane_attention_workflow	Headless attention surfaces list pending approvals and decisions and can answer them durably back into session state.	test-control-plane-attention-workflow.sh
 control_plane_attention_resume_runtime	Headless clients can hit a real approval gate, answer it through attention surfaces, and resume the same queued session to completion through `session run-next` without the GUI.	test-control-plane-attention-resume-runtime.sh
+control_plane_governed_general_chat_runtime	General chat runs route through governed reasoning without leaking internal trace text or degrading ordinary conversational output.	test-control-plane-governed-general-chat-runtime.sh
+control_plane_governed_general_reasoning_runtime	General reasoning runs engage governed transform structure and preserve humane final output through the control plane runtime.	test-control-plane-governed-general-reasoning-runtime.sh
 control_plane_self_actuation_runtime	Headless self-actuation preview and apply route through the control plane with confirm-token and idempotency behavior preserved.	test-control-plane-self-actuation-runtime.sh
 runtime_lsp_code_context	Headless code-context requests can surface compact LSP diagnostics and symbols through the control plane when a local probe is available.	test-lsp-code-context-runtime.sh
 runtime_tool_hook_and_structured_evidence	Structured runtime evidence and internal tool hooks preserve git/LSP enrichment plus pre/post tool execution records without requiring the GUI.	test-tool-hook-and-structured-evidence.sh
@@ -27,7 +29,13 @@ workspace_add_modal_and_tilde	Add Project supports ~/ expansion and modal action
 workspace_browse_path_population	Browse and directory picker populate folder path and placeholder.	test-workspace-browse-path-population.sh
 workspace_drag_surface	Project rows drag from row surface (not drag-handle controls).	test-workspace-drag-surface-behavior.sh
 automations_layout	Automations appears as left-nav section with right-pane workflow.	test-automations-pane-layout.sh
-voice_builtins	Voice automations dispatch macOS-style built-ins for app switching, numbered grid clicks, notification reading, and dictation mode.	test-voice-builtins.sh
+automation_daemon_safety	Automation daemon calls remain timeout bounded, resident-agent ticks route through the compiled core, launchd uses one long-lived loop, and pause/resume state is durable.	test-automation-daemon-safety.sh
+native_dictation	Native app keeps local dictation controls, microphone capture, and shared voice-recognition backend wiring without exposing removed spoken command automations.	test-native-dictation-contract.sh
+native_backend_core_resolution	Native backend and automation daemon choose the newest usable compiled Artificer core binary while honoring explicit operator overrides.	test-native-backend-core-resolution.sh
+native_macos_bundle_layout	macOS native bundle contains the native executable, compiled core, resource bundle, staged runtime, and accurate permission metadata.	test-macos-native-bundle-layout.sh
+native_linux_artifact_contract	Linux release artifact includes the generated native app, compiled core, resource bundle, staged runtime, and launcher contract.	test-linux-native-artifact-contract.sh
+release_bundle_compiled_core	Release bundle staging includes the compiled Artificer core in the expected runtime location for native app execution.	test-release-bundle-compiled-core.sh
+theurgy_core_runtime	Theurgy-level compiled core commands remain runnable through the release runtime path and expose required structured capabilities.	test-theurgy-core-runtime.sh
 gui_lifecycle_smoke_safari_driver	Safari GUI lifecycle smoke uses safaridriver/WebDriver with Safari session-continue interlock handling instead of deprecated Apple-event page scripting.	test-gui-lifecycle-smoke-safaridriver-contract.sh
 self_reflexive_self_actuation	Permissions include reflexive knowledge plus self-actuation and wire both through run/queue/runtime command gating.	test-self-reflexive-self-actuation-permissions.sh
 self_knowledge_introspection	Reflexive knowledge runtime exposes structured self-knowledge and contributor-level LLM/Ollama teaching surfaces through API and appctl.	test-self-knowledge-introspection-surface.sh

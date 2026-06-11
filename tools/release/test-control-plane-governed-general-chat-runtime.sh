@@ -113,7 +113,57 @@ run_client() {
 run_client_capture() {
   output_file=$1
   shift
-  run_client "$@" > "$output_file"
+  PATH="$bin_dir:$PATH" \
+  OLLAMA_HOST="$ollama_host" \
+  ARTIFICER_API_SCRIPT="$api_path" \
+  WIZARDRY_DIR="$wizardry_dir_real" \
+  HOME="$isolated_home" \
+  XDG_DATA_HOME="$data_home" \
+  XDG_STATE_HOME="$state_home" \
+  ARTIFICER_DATA_ROOT="$data_home/artificer-site" \
+  ARTIFICER_STATE_ROOT="$state_home/artificer" \
+  python3 - "$output_file" "$client" "$@" <<'PY'
+import os
+import signal
+import subprocess
+import sys
+
+output_file = sys.argv[1]
+client = sys.argv[2]
+args = sys.argv[3:]
+timeout = int(os.environ.get("ARTIFICER_TEST_COMMAND_TIMEOUT_SEC", "75"))
+
+with open(output_file, "wb") as out:
+    proc = subprocess.Popen(
+        ["sh", client, *args],
+        stdout=out,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+        env=os.environ.copy(),
+    )
+    try:
+        _, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            _, stderr = proc.communicate(timeout=3)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            _, stderr = proc.communicate()
+        sys.stderr.write(
+            "runtime client timed out after "
+            + str(timeout)
+            + " seconds: "
+            + " ".join(args)
+            + "\n"
+        )
+        if stderr:
+            sys.stderr.buffer.write(stderr)
+        sys.exit(124)
+    if stderr:
+        sys.stderr.buffer.write(stderr)
+    sys.exit(proc.returncode)
+PY
 }
 
 run_prompt_case() {

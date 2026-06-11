@@ -262,7 +262,7 @@ artificer_build_native_macos_bundle() {
 <key>CFBundleName</key><string>$native_app_name</string>
 <key>CFBundleDisplayName</key><string>$native_app_name</string>
 <key>CFBundleIdentifier</key><string>com.artificer.app</string>
-<key>NSMicrophoneUsageDescription</key><string>Artificer uses the microphone for local dictation and voice automation commands.</string>
+<key>NSMicrophoneUsageDescription</key><string>Artificer uses the microphone for local dictation.</string>
 <key>CFBundleVersion</key><string>$bundle_version</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>$native_app_name</string>

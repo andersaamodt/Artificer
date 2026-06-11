@@ -23,6 +23,7 @@
 - Governed capability context should improve the model's general reasoning path without dumping traces or system text into the conversation.
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
+- Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
 - Native preferences should expose typed core capability panels when a capability becomes operational, not just a readiness row.
 - In source checkouts, backend wrappers should prefer the newest local compiled `artificer-core` among `bin/`, debug, and release outputs so native UI calls stay responsive without ignoring fresh development builds. Installed bundles should prefer `bin/artificer-core`.

@@ -23,16 +23,24 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should restore Git policy controls: $file" >&2
     exit 1
   }
-  grep -q 'VoiceControlPreferencesTab(model: model)' "$file" || {
-    printf '%s\n' "Native Settings should expose voice controls in their own tab: $file" >&2
+  if grep -q 'VoiceControlPreferencesTab(model: model)\|PreferencesTabDescriptor(id: "voice-control"' "$file"; then
+    printf '%s\n' "Native Settings should not expose the removed voice-command preferences tab: $file" >&2
+    exit 1
+  fi
+  if grep -q 'VoiceCommandToastController.shared.show\|applyHandledVoiceAutomationStatus' "$file"; then
+    printf '%s\n' "Native app should not retain removed voice-command handling paths: $file" >&2
+    exit 1
+  fi
+  grep -Fq 'Dictate prompt' "$file" || {
+    printf '%s\n' "Native compose surface should keep local dictation entry: $file" >&2
     exit 1
   }
-  grep -q 'VoiceCommandToastController.shared.show' "$file" || {
-    printf '%s\n' "Native voice commands should have a global system toast acknowledgement: $file" >&2
+  grep -Fq 'appendDictationLog' "$file" || {
+    printf '%s\n' "Native dictation should keep its own logging path: $file" >&2
     exit 1
   }
-  grep -q 'applyHandledVoiceAutomationStatus' "$file" || {
-    printf '%s\n' "Native voice prompt handling should refresh the selected thread after backend recognition: $file" >&2
+  grep -Fq 'requestMicrophoneAccess()' "$file" || {
+    printf '%s\n' "Native dictation should request microphone access directly: $file" >&2
     exit 1
   }
   grep -q 'ApprovalRulesPreferencesTab(model: model)' "$file" || {
@@ -55,50 +63,30 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should load command approval rules through the backend: $file" >&2
     exit 1
   }
-  grep -q 'Enable Artificer Mac control commands' "$file" || {
-    printf '%s\n' "Native Settings should expose Artificer Mac control commands without implying Apple speech recognition: $file" >&2
+  if grep -q 'Enable Artificer Mac control commands' "$file"; then
+    printf '%s\n' "Native Settings should not expose removed spoken Mac control commands: $file" >&2
     exit 1
-  }
-  grep -q "Artificer's local voice recognizer maps spoken commands to Mac actions" "$file" || {
-    printf '%s\n' "Native Settings should explain the local recognizer owns Mac control commands: $file" >&2
+  fi
+  if grep -q "Artificer's local voice recognizer maps spoken commands to Mac actions" "$file"; then
+    printf '%s\n' "Native Settings should not describe removed spoken Mac control commands: $file" >&2
     exit 1
-  }
-  grep -q 'VoiceCommandListboxTable(model: model)' "$file" || {
-    printf '%s\n' "Native Settings should show voice commands in a unified listbox table: $file" >&2
+  fi
+  if grep -q 'VoiceCommandListboxTable(model: model)\|VoiceCommandTableHeader\|VoiceCommandTableRowData' "$file"; then
+    printf '%s\n' "Native Settings should not keep removed voice-command tables: $file" >&2
     exit 1
-  }
-  grep -q 'VoiceCommandTableHeader' "$file" || {
-    printf '%s\n' "Native Settings voice command list should include table headers: $file" >&2
+  fi
+  if grep -q 'id: "custom-1"\|id: "custom-2"' "$file"; then
+    printf '%s\n' "Native Settings should not keep removed custom spoken action rows: $file" >&2
     exit 1
-  }
-  grep -q 'VoiceCommandTableRowData' "$file" || {
-    printf '%s\n' "Native Settings voice command list should use structured rows: $file" >&2
-    exit 1
-  }
-  grep -q 'id: "custom-1"' "$file" || {
-    printf '%s\n' "Native Settings voice command table should list custom action 1: $file" >&2
-    exit 1
-  }
-  grep -q 'id: "custom-2"' "$file" || {
-    printf '%s\n' "Native Settings voice command table should list custom action 2: $file" >&2
-    exit 1
-  }
-  grep -q 'Allow dictation into the frontmost app' "$file" || {
-    printf '%s\n' "Native Settings should expose voice dictation into apps: $file" >&2
-    exit 1
-  }
-  if sed -n '/private struct AutomationsPreferencesTab: View/,/private struct VoiceControlPreferencesTab: View/p' "$file" | grep -q 'Voice automations\|Save Local Actions'; then
+  fi
+  if sed -n '/private struct AutomationsPreferencesTab: View/,/private struct GitPreferencesTab: View/p' "$file" | grep -q 'Voice automations\|Save Local Actions'; then
     printf '%s\n' "Native Settings should not bury voice command editing in Automations: $file" >&2
     exit 1
   fi
-  if grep -q 'Save Local Actions\|private struct VoiceLocalActionEditor' "$file"; then
+  if grep -q 'Save Local Actions\|private struct VoiceLocalActionEditor\|VoiceCustomActionEditSheet' "$file"; then
     printf '%s\n' "Native Settings should not duplicate custom voice action editing below the table: $file" >&2
     exit 1
   fi
-  grep -q 'VoiceCustomActionEditSheet' "$file" || {
-    printf '%s\n' "Native Settings should edit custom voice actions from table rows: $file" >&2
-    exit 1
-  }
   grep -q 'Allow self-reschedule' "$file" || {
     printf '%s\n' "Native automation creation should restore self-reschedule control: $file" >&2
     exit 1
