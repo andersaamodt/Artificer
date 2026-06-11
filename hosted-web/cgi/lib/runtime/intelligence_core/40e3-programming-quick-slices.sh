@@ -295,7 +295,7 @@ seed_programming_spec_contract_investigate_output() {
   cat <<EOF
 MODE_UPDATE:
 target=$task_snippet
-blocking=inspect spec contract sources and project layout before design
+blocking=none
 confidence=0.48
 
 COMMANDS:
@@ -316,7 +316,7 @@ PLAN_UPDATE:
 $plan_text
 
 CHECKPOINT:
-- seeded spec-backed investigation from the source contract before design
+- queued spec-backed investigation from the source contract before design
 
 DECISION_REQUEST:
 NONE

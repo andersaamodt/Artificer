@@ -15,6 +15,11 @@ grep -q "sed -n '1,220p' SPEC.md" "$quick_file" || {
   exit 1
 }
 
+grep -q 'blocking=none' "$quick_file" || {
+  printf '%s\n' "spec contract investigate seed should not synthesize a missing-input blocker" >&2
+  exit 1
+}
+
 grep -q "grep -q '^# Source Contract'" "$loop_file" || {
   printf '%s\n' "controller loop should detect seeded source contracts" >&2
   exit 1
