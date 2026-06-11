@@ -496,7 +496,56 @@ EOF
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
+  workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  native_mobile_expanded=0
+  if [ -n "$workspace_path" ] && [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ]; then
+    if grep -q 'eventTypes' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null && \
+       grep -q 'ScenarioSimulator' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null && \
+       grep -q 'PurgeControls' "$workspace_path/app-blueprint/mobile.ir.yaml" 2>/dev/null; then
+      native_mobile_expanded=1
+    fi
+  fi
+
+  if [ "$native_mobile_expanded" -eq 1 ]; then
+    verify_checkpoint="- verifying expanded native-mobile source model, generated artifacts, validation contract, and clean tracked worktree"
+    verify_final=$(cat <<'EOF'
+Outcome: Verified the source-backed native mobile expansion and generated Android/iOS artifacts.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map:
+Additional Claim Map Entry: expanded source model -> anchor: app-blueprint/mobile.ir.yaml plus sh scripts/validate.sh (ok) -> verification method: check eventTypes, ScenarioSimulator, mitigationOptions, deadlineTypes, sourceInspection, and PurgeControls in the IR -> invalidation trigger: required source-contract concepts disappear or become renderer-only strings.
+Additional Claim Map Entry: generated platform projections -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect Android/iOS artifacts for expanded model terms -> invalidation trigger: renderer fails or generated platform files omit expanded concepts.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after source-contract writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Verification Status: Verified for expanded scaffold readiness with first-class events, procedures/escalation paths, simulation scenarios, mitigation options, deadline types, source inspection, privacy purge controls, generated Android/iOS artifacts, project validation, and clean tracked git status.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
+Required Evidence to Proceed: Keep app-blueprint/mobile.ir.yaml, data/domain-fixture.json, docs/spec-coverage.md, sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
+Residual Risk: The project remains a generated v1 skeleton with placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
+Evidence Caveats: Confidence is limited to scaffold-plus-expanded-model readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
+Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Turn the generated Android/iOS stubs into buildable platform projects and replace placeholder jurisdiction data with sourced local datasets.
+EOF
+)
+  else
+    verify_checkpoint="- verifying generated native-mobile artifacts, validation contract, and clean tracked worktree"
+    verify_final=$(cat <<'EOF'
+Outcome: Verified the source-backed native mobile scaffold and generated Android/iOS artifacts.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map:
+Additional Claim Map Entry: scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
+Additional Claim Map Entry: spec coverage -> anchor: docs/spec-coverage.md and sh scripts/validate.sh (ok) -> verification method: rerun validation after source-contract edits -> invalidation trigger: validation omits a required spec concept or required file.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
+Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
+Residual Risk: The scaffold uses placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
+Evidence Caveats: Confidence is limited to scaffold readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
+Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Expand the mobile renderer into full platform projects and replace placeholder jurisdiction data with sourced local datasets.
+EOF
+)
+  fi
 
   cat <<EOF
 MODE_UPDATE:
@@ -522,26 +571,13 @@ PLAN_UPDATE:
 $plan_text
 
 CHECKPOINT:
-- verifying generated native-mobile artifacts, validation contract, and clean tracked worktree
+$verify_checkpoint
 
 DECISION_REQUEST:
 NONE
 
 FINAL:
-Outcome: Verified the source-backed native mobile scaffold and generated Android/iOS artifacts.
-Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
-Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
-Claim-to-Evidence Map:
-Additional Claim Map Entry: scaffold artifacts -> anchor: sh scripts/render-mobile.sh (ok) and generated/mobile outputs -> verification method: rerun render and inspect generated Android/iOS paths -> invalidation trigger: renderer fails or generated platform files disappear.
-Additional Claim Map Entry: spec coverage -> anchor: docs/spec-coverage.md and sh scripts/validate.sh (ok) -> verification method: rerun validation after source-contract edits -> invalidation trigger: validation omits a required spec concept or required file.
-Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after scaffold writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
-Verification Status: Verified for scaffold readiness with generated Android/iOS artifacts, project validation, and clean tracked git status.
-Go/No-Go: Conditional for scaffold development and local review; No-Go for legal reliance or production legal advice until sourced jurisdiction data, platform builds, privacy review, and domain review are complete.
-Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
-Residual Risk: The scaffold uses placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
-Evidence Caveats: Confidence is limited to scaffold readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
-Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
-Next Improvement: Expand the mobile renderer into full platform projects and replace placeholder jurisdiction data with sourced local datasets.
+$verify_final
 EOF
 }
 

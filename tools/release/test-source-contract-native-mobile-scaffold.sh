@@ -332,7 +332,19 @@ final_has_high_risk_fail_closed_contract "$verify_final" 3 || {
   exit 1
 }
 
-grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+expanded_verify_output=$(seed_programming_spec_contract_verify_output 'Implement the next Good Citizen native mobile source-backed slice.' 'Goal:
+- Implement the next source-backed slice' "$workspace")
+printf '%s\n' "$expanded_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile expansion' || {
+  printf '%s\n' "expanded VERIFY seed should describe expanded implementation, not only scaffold verification" >&2
+  exit 1
+}
+
+printf '%s\n' "$expanded_verify_output" | grep -q 'eventTypes, ScenarioSimulator, mitigationOptions, deadlineTypes, sourceInspection, and PurgeControls' || {
+  printf '%s\n' "expanded VERIFY seed should name expanded source-contract concepts" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path"' "$loop_file" || {
   printf '%s\n' "controller loop should seed VERIFY before model calls for source-backed native-mobile contracts" >&2
   exit 1
 }
