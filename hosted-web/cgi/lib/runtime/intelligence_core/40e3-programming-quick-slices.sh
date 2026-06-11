@@ -571,6 +571,10 @@ Go/No-Go: Conditional for scaffold development and local review; No-Go for legal
 Required Evidence to Proceed: Keep data/domain-fixture.json, docs/spec-coverage.md, scripts/validate.sh, scripts/render-mobile.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
 Residual Risk: Product-depth examples are offline placeholder fixtures, not live legal source data; real jurisdiction completeness, source authority freshness, encryption hardening, store packaging, and platform runtime behavior remain open.
 Evidence Caveats: Confidence is limited to source-backed fixture, coverage, generated artifact, validation, and tracked-status readiness because the command anchors do not prove legal completeness, source freshness, device behavior, compiler success, or store packaging.
+Recovery and Self-Correction: If validation, tracked-status, or generated-artifact evidence stops matching the source contract, narrow scope to the last passing source-backed slice and rerun render, validation, and tracked-status checks before claiming completion.
+Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if a required product-depth case disappears from the source model or coverage map.
+Self-Correction Evidence: The final claim is bounded to command-verified fixture, coverage, generated artifacts, validation, and tracked-status evidence; legal completeness, source freshness, device behavior, compiler success, and store packaging remain outside the verified claim.
+Revised From: Revised away from treating generated scaffold output as product completeness; source-backed data contracts and repeatable validation now control the completion claim.
 Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Replace placeholder source records with sourced jurisdiction catalogs and add Android/iOS build smoke checks when platform toolchains are available.
 EOF
@@ -590,6 +594,10 @@ Go/No-Go: Conditional for scaffold development and local review; No-Go for store
 Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS UI sections, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
 Residual Risk: Platform files are generated scaffold artifacts, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
 Evidence Caveats: Confidence is limited to generated project-shape and UI-section readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
+Recovery and Self-Correction: If validation, tracked-status, or generated-artifact evidence stops matching the source contract, narrow scope to the last passing source-backed slice and rerun render, validation, and tracked-status checks before claiming completion.
+Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if generated Android/iOS sections stop reflecting the source model.
+Self-Correction Evidence: The final claim is bounded to command-verified source projection, generated artifacts, validation, and tracked-status evidence; compiler success, simulator behavior, store packaging, legal completeness, and data freshness remain outside the verified claim.
+Revised From: Revised away from treating renderer output as platform readiness; source-backed UI projection and repeatable validation now control the completion claim.
 Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Add actual Android Gradle and iOS/Xcode build smoke checks when local platform toolchains are available.
 EOF
@@ -609,6 +617,10 @@ Go/No-Go: Conditional for scaffold development and local review; No-Go for store
 Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS platform skeletons, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
 Residual Risk: Platform files are generated skeletons, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
 Evidence Caveats: Confidence is limited to generated project-shape readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
+Recovery and Self-Correction: If validation, tracked-status, or generated-artifact evidence stops matching the source contract, narrow scope to the last passing source-backed slice and rerun render, validation, and tracked-status checks before claiming completion.
+Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if generated Android/iOS platform files stop matching the source model.
+Self-Correction Evidence: The final claim is bounded to command-verified platform skeleton files, generated artifacts, validation, and tracked-status evidence; compiler success, simulator behavior, store packaging, legal completeness, and data freshness remain outside the verified claim.
+Revised From: Revised away from treating generated platform files as store-ready builds; source-backed skeleton readiness and repeatable validation now control the completion claim.
 Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Add actual Android Gradle and iOS/Xcode build smoke checks when local platform toolchains are available.
 EOF
@@ -628,6 +640,10 @@ Go/No-Go: Conditional for scaffold development and local review; No-Go for legal
 Required Evidence to Proceed: Keep app-blueprint/mobile.ir.yaml, data/domain-fixture.json, docs/spec-coverage.md, sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, and clean tracked git status passing before expanding scope.
 Residual Risk: The project remains a generated v1 skeleton with placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
 Evidence Caveats: Confidence is limited to scaffold-plus-expanded-model readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
+Recovery and Self-Correction: If validation, tracked-status, or generated-artifact evidence stops matching the source contract, narrow scope to the last passing source-backed slice and rerun render, validation, and tracked-status checks before claiming completion.
+Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if expanded source-model concepts disappear from validation or generated artifacts.
+Self-Correction Evidence: The final claim is bounded to command-verified expanded source model, generated artifacts, validation, and tracked-status evidence; legal completeness, store packaging, platform runtime behavior, and data freshness remain outside the verified claim.
+Revised From: Revised away from treating expanded source terms as finished product behavior; source-backed model readiness and repeatable validation now control the completion claim.
 Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Turn the generated Android/iOS stubs into buildable platform projects and replace placeholder jurisdiction data with sourced local datasets.
 EOF
@@ -647,6 +663,10 @@ Go/No-Go: Conditional for scaffold development and local review; No-Go for legal
 Required Evidence to Proceed: Keep sh scripts/render-mobile.sh, sh scripts/validate.sh, generated Android/iOS artifacts, source-contract coverage, and clean tracked git status passing before expanding scope.
 Residual Risk: The scaffold uses placeholder jurisdiction/source data and generated native source stubs; live legal completeness, encryption hardening, store packaging, and real platform build/test matrices remain open.
 Evidence Caveats: Confidence is limited to scaffold readiness because the command anchors do not prove legal completeness, store packaging, platform runtime behavior, or jurisdictional data freshness.
+Recovery and Self-Correction: If validation, tracked-status, or generated-artifact evidence stops matching the source contract, narrow scope to the last passing source-backed slice and rerun render, validation, and tracked-status checks before claiming completion.
+Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/validate.sh fails, if git status --short --untracked-files=no reports tracked changes, or if generated Android/iOS scaffold artifacts disappear.
+Self-Correction Evidence: The final claim is bounded to command-verified scaffold artifacts, validation, and tracked-status evidence; legal completeness, store packaging, platform runtime behavior, and jurisdictional data freshness remain outside the verified claim.
+Revised From: Revised away from treating scaffold generation as complete product delivery; source-backed scaffold readiness and repeatable validation now control the completion claim.
 Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
 Next Improvement: Expand the mobile renderer into full platform projects and replace placeholder jurisdiction data with sourced local datasets.
 EOF
