@@ -91,6 +91,85 @@ programming_source_contract_native_mobile_scaffold_ready "$workspace" || {
   exit 1
 }
 
+expansion_changed_paths="$tmpdir/expansion-changed-paths.txt"
+expansion_report="$tmpdir/expansion-report.txt"
+programming_apply_source_contract_native_mobile_expansion \
+  "$workspace" \
+  "Implement the next source-backed native mobile slice: deepen events, procedures, simulations, mitigations, deadlines, source inspection, and privacy purge controls." \
+  "$expansion_changed_paths" \
+  "$expansion_report" || {
+    printf '%s\n' "native mobile expansion function failed" >&2
+    sed -n '1,200p' "$expansion_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_expansion_path in \
+  app-blueprint/mobile.ir.yaml \
+  data/domain-fixture.json \
+  docs/spec-coverage.md \
+  scripts/validate.sh \
+  scripts/render-mobile.sh \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt \
+  generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+do
+  grep -q "^$required_expansion_path$" "$expansion_changed_paths" || {
+    printf '%s\n' "expansion did not report changed path: $required_expansion_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "expanded generated scaffold did not validate" >&2
+  exit 1
+}
+
+for required_expansion_term in \
+  DeclarationInterview \
+  ScenarioSimulator \
+  PurgeControls \
+  eventTypes \
+  simulationScenarios \
+  mitigationOptions \
+  deadlineTypes \
+  sourceInspection
+do
+  grep -q "$required_expansion_term" "$workspace/app-blueprint/mobile.ir.yaml" || {
+    printf '%s\n' "expanded IR missing term: $required_expansion_term" >&2
+    exit 1
+  }
+done
+
+grep -q 'simulations' "$workspace/data/domain-fixture.json" || {
+  printf '%s\n' "expanded fixture missing simulations" >&2
+  exit 1
+}
+
+grep -q 'recurring obligations' "$workspace/docs/spec-coverage.md" || {
+  printf '%s\n' "expanded coverage missing recurring obligation mapping" >&2
+  exit 1
+}
+
+grep -q 'ScenarioSimulator' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt" || {
+  printf '%s\n' "expanded Android artifact missing ScenarioSimulator projection" >&2
+  exit 1
+}
+
+grep -q 'PurgeControls' "$workspace/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" || {
+  printf '%s\n' "expanded iOS artifact missing PurgeControls projection" >&2
+  exit 1
+}
+
+grep -q 'Applied source-backed native-mobile expansion' "$expansion_report" || {
+  printf '%s\n' "expansion report missing source-backed expansion status" >&2
+  exit 1
+}
+
+grep -q 'committed source-backed native mobile expansion' "$expansion_report" || {
+  printf '%s\n' "expansion report missing commit status" >&2
+  sed -n '1,200p' "$expansion_report" >&2
+  exit 1
+}
+
 [ "$(autocorrect_readonly_file_command_path "$workspace" "git status --short")" = "git status --short" ] || {
   printf '%s\n' "git status options should not be rewritten as a missing path" >&2
   exit 1
@@ -157,6 +236,11 @@ grep -q 'programming_apply_source_contract_native_mobile_scaffold "$workspace_pa
   exit 1
 }
 
+grep -q 'programming_apply_source_contract_native_mobile_expansion "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should call native-mobile expansion fallback for existing source-backed scaffolds" >&2
+  exit 1
+}
+
 seed_output=$(seed_programming_spec_contract_implement_output 'Build Good Citizen as a native mobile app for Android and iOS.' 'Goal:
 - Build Good Citizen')
 printf '%s\n' "$seed_output" | grep -q 'queued governed source-backed native-mobile scaffold implementation' || {
@@ -164,8 +248,20 @@ printf '%s\n' "$seed_output" | grep -q 'queued governed source-backed native-mob
   exit 1
 }
 
+expand_seed_output=$(seed_programming_spec_contract_expand_output 'Implement the next Good Citizen native mobile source-backed slice.' 'Goal:
+- Implement the next source-backed slice')
+printf '%s\n' "$expand_seed_output" | grep -q 'queued governed source-backed native-mobile implementation expansion' || {
+  printf '%s\n' "IMPLEMENT seed should queue governed native-mobile expansion" >&2
+  exit 1
+}
+
 grep -q 'seed_programming_spec_contract_implement_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
   printf '%s\n' "controller loop should seed IMPLEMENT before model calls for source-backed native-mobile contracts" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_expand_output "$augmented_user_prompt" "$plan_text"' "$loop_file" || {
+  printf '%s\n' "controller loop should seed expansion before model calls for existing source-backed native-mobile contracts" >&2
   exit 1
 }
 
@@ -306,16 +402,22 @@ grep -q 'source_contract_verify_final_output_ok=1' "$loop_file" || {
 }
 
 scaffold_line=$(grep -n 'programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
+expansion_line=$(grep -n 'programming_apply_source_contract_native_mobile_expansion "$workspace_path" "$augmented_user_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
 retry_line=$(grep -n 'implement_retry_prompt=$(cat <<EOF' "$loop_file" | sed -n '1p' | cut -d: -f1)
-case "$scaffold_line:$retry_line" in
+case "$scaffold_line:$expansion_line:$retry_line" in
   *[!0-9:]*|": "*|*":")
-    printf '%s\n' "could not locate scaffold/retry order" >&2
+    printf '%s\n' "could not locate scaffold/expansion/retry order" >&2
     exit 1
     ;;
 esac
 
 if [ "$scaffold_line" -ge "$retry_line" ]; then
   printf '%s\n' "native-mobile scaffold fallback should run before expensive implementation patch retries" >&2
+  exit 1
+fi
+
+if [ "$expansion_line" -ge "$retry_line" ]; then
+  printf '%s\n' "native-mobile expansion fallback should run before expensive implementation patch retries" >&2
   exit 1
 fi
 

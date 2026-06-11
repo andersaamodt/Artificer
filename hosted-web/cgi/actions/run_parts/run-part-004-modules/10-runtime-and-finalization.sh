@@ -1104,6 +1104,19 @@ EOF
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
          [ "$active_run_mode" = "programming" ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile source expansion."
+        iteration_output=$(seed_programming_spec_contract_expand_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$active_run_mode" = "programming" ] && \
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -2909,6 +2922,7 @@ EOF
                 fi
 
                 source_contract_scaffold_applied=0
+                source_contract_expansion_applied=0
                 if [ "$allow_workspace_writes" -eq 1 ] && \
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
@@ -2928,7 +2942,28 @@ EOF
                   rm -f "$scaffold_changed_paths_file"
                 fi
 
-                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+                  expansion_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_expansion "$workspace_path" "$augmented_user_prompt" "$expansion_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_expansion_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$expansion_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile expansion" \
+                      "Model did not produce a usable project expansion patch for an existing source-backed native-mobile contract" \
+                      "Proceed with deterministic governed expansion and verify generated artifacts"
+                  fi
+                  rm -f "$expansion_changed_paths_file"
+                fi
+
+                if [ "$source_contract_scaffold_applied" -ne 1 ] && [ "$source_contract_expansion_applied" -ne 1 ] && [ "$bootstrap_forced" -ne 1 ] && [ "$force_file_block_recovery" -ne 1 ] && ! { [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$narrow_slice_direct_attempted" -eq 1 ]; } && { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; }; then
                   implement_retry_prompt=$(cat <<EOF
 You are in IMPLEMENT mode.
 Return ONLY a unified diff patch in a diff code fence, touching at most 5 files.

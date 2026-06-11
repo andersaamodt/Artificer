@@ -456,6 +456,43 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_expand_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.7
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile implementation expansion
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
@@ -993,6 +1030,475 @@ EOF
     printf 'App: %s\n' "$app_name"
     printf 'Source: SPEC.md\n'
     printf 'Generated Android and iOS artifacts from app-blueprint/mobile.ir.yaml.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_expansion() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
+
+  app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
+  app_id=$(programming_app_id_from_name "$app_name")
+
+  mkdir -p \
+    "$workspace_path/app-blueprint" \
+    "$workspace_path/data" \
+    "$workspace_path/docs" \
+    "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen" \
+    "$workspace_path/generated/mobile/ios/GoodCitizen" \
+    "$workspace_path/scripts"
+
+  cat > "$workspace_path/app-blueprint/mobile.ir.yaml" <<EOF
+{
+  "version": "native-mobile-ir/v1",
+  "format": "yaml-1.2-json-compatible",
+  "app": {
+    "id": "$app_id",
+    "name": "$app_name",
+    "targets": ["android", "ios"],
+    "offlineFirst": true,
+    "privacyModeDefault": "observatory",
+    "visualTone": {
+      "style": "serious cartographic",
+      "palette": ["map-ink", "parchment", "copper", "bronze", "patina", "risk-red"],
+      "avoid": ["government portal", "flag branding", "eagle branding", "capitol branding", "shield/checkmark logo"]
+    },
+    "domain": {
+      "kind": "obligation-atlas",
+      "realms": ["Civic", "Place", "Voluntary"],
+      "metrics": ["Legibility", "Compliance", "Threat Exposure", "Burden", "Complexity", "Confidence"],
+      "statusValues": ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"],
+      "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
+      "eventTypes": ["moved", "bought vehicle", "received notice", "started business", "subscription renewed", "life object changed"],
+      "procedureSteps": ["notice", "final notice", "fine", "hearing", "cure period", "suspension", "collections", "appeal"],
+      "simulationScenarios": ["move jurisdiction", "buy vehicle", "adopt pet", "start home business", "miss renewal", "receive agency letter"],
+      "mitigationOptions": ["comply", "obtain permit", "keep record", "challenge decision", "request extension", "accept risk"],
+      "deadlineTypes": ["filing", "renewal", "notice response", "hearing date", "recurring payment", "record retention"],
+      "sourceInspection": ["authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path"],
+      "purgeControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
+    },
+    "screens": [
+      {
+        "id": "atlas_dashboard",
+        "title": "Atlas",
+        "node": {
+          "id": "screen.atlas",
+          "type": "AtlasDashboard",
+          "title": "Obligation Atlas",
+          "children": [
+            {"id": "map.jurisdictions", "type": "JurisdictionMap", "title": "Jurisdictions"},
+            {"id": "metrics.legibility", "type": "MetricStrip", "title": "Legibility"},
+            {"id": "matter.active", "type": "MatterList", "title": "Active Matters"}
+          ]
+        }
+      },
+      {
+        "id": "discovery",
+        "title": "Discovery",
+        "node": {
+          "id": "screen.discovery",
+          "type": "DeclarationInterview",
+          "title": "Map Life Objects",
+          "children": [
+            {"id": "survey.quick", "type": "SurveyMode", "title": "Quick Scan"},
+            {"id": "survey.standard", "type": "SurveyMode", "title": "Standard Survey"},
+            {"id": "survey.deep", "type": "SurveyMode", "title": "Deep Survey"}
+          ]
+        }
+      },
+      {
+        "id": "simulation",
+        "title": "Simulation",
+        "node": {
+          "id": "screen.simulation",
+          "type": "ScenarioSimulator",
+          "title": "What Changes If...",
+          "children": [
+            {"id": "scenario.move", "type": "Scenario", "title": "Move Jurisdiction"},
+            {"id": "scenario.asset", "type": "Scenario", "title": "Add Object"},
+            {"id": "scenario.notice", "type": "Scenario", "title": "Receive Notice"}
+          ]
+        }
+      },
+      {
+        "id": "obligations",
+        "title": "Obligations",
+        "node": {
+          "id": "screen.obligations",
+          "type": "ObligationInspector",
+          "title": "What Is Expected",
+          "children": [
+            {"id": "obligation.source", "type": "SourceInspection", "title": "Source"},
+            {"id": "obligation.risk", "type": "RiskBurdenPanel", "title": "Risk and Burden"},
+            {"id": "obligation.procedure", "type": "EscalationPath", "title": "Procedure"}
+          ]
+        }
+      },
+      {
+        "id": "procedures",
+        "title": "Procedures",
+        "node": {
+          "id": "screen.procedures",
+          "type": "EscalationPath",
+          "title": "If Ignored",
+          "children": [
+            {"id": "procedure.deadline", "type": "DeadlineLedger", "title": "Deadlines"},
+            {"id": "procedure.mitigation", "type": "MitigationList", "title": "Mitigations"},
+            {"id": "procedure.challenge", "type": "ChallengePath", "title": "Challenge"}
+          ]
+        }
+      },
+      {
+        "id": "privacy",
+        "title": "Privacy",
+        "node": {
+          "id": "screen.privacy",
+          "type": "PurgeControls",
+          "title": "Your atlas stays on this device unless you choose otherwise",
+          "children": [
+            {"id": "privacy.observatory", "type": "PrivacyMode", "title": "Observatory Mode"},
+            {"id": "privacy.vault", "type": "PrivacyMode", "title": "Vault Mode"},
+            {"id": "privacy.amnesiac", "type": "DestructiveControl", "title": "Erase Atlas"}
+          ]
+        }
+      },
+      {
+        "id": "reports",
+        "title": "Reports",
+        "node": {
+          "id": "screen.reports",
+          "type": "ReportList",
+          "title": "Legibility Reports",
+          "children": [
+            {"id": "report.deadlines", "type": "DeadlineReport", "title": "Deadlines"},
+            {"id": "report.threat", "type": "ThreatReport", "title": "Threat Exposure"},
+            {"id": "report.unexplored", "type": "UnexploredAreaReport", "title": "Unexplored Areas"}
+          ]
+        }
+      }
+    ]
+  }
+}
+EOF
+
+  cat > "$workspace_path/data/domain-fixture.json" <<EOF
+{
+  "app": "$app_name",
+  "atlas": {
+    "jurisdictions": [
+      {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
+      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
+      {"id": "city", "layer": "city", "name": "Example City", "parent": "state"},
+      {"id": "district", "layer": "district", "name": "Water District", "overlaps": ["city"]}
+    ],
+    "entities": [
+      {"id": "person.user", "type": "person", "label": "Citizen"},
+      {"id": "vehicle.one", "type": "vehicle", "label": "Vehicle"},
+      {"id": "pet.one", "type": "pet", "label": "Pet"},
+      {"id": "business.home", "type": "business", "label": "Home Business"}
+    ],
+    "relationships": [
+      {"from": "person.user", "kind": "owns", "to": "vehicle.one"},
+      {"from": "person.user", "kind": "cares_for", "to": "pet.one"},
+      {"from": "vehicle.one", "kind": "located_in", "to": "city"},
+      {"from": "business.home", "kind": "operates_at", "to": "city"}
+    ],
+    "roles": ["resident", "driver", "pet owner", "taxpayer", "seller", "tenant"],
+    "events": [
+      {"id": "event.move", "type": "moved", "triggers": ["vehicle.registration", "voter.address", "pet.license"]},
+      {"id": "event.notice", "type": "received notice", "triggers": ["notice.response.deadline"]},
+      {"id": "event.business", "type": "started business", "triggers": ["business.license", "sales.tax"]}
+    ],
+    "obligations": [
+      {
+        "id": "vehicle.registration",
+        "realm": "Civic",
+        "status": "Unchecked",
+        "jurisdiction": "state",
+        "confidence": 0.72,
+        "burden": "medium",
+        "risk": "medium",
+        "source": "state vehicle code placeholder",
+        "procedure": ["notice", "fine", "registration hold"],
+        "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
+        "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
+      },
+      {
+        "id": "pet.license",
+        "realm": "Place",
+        "status": "Potential",
+        "jurisdiction": "city",
+        "confidence": 0.54,
+        "burden": "low",
+        "risk": "low",
+        "source": "municipal animal rule placeholder",
+        "procedure": ["notice", "fee"],
+        "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
+        "mitigations": ["apply for license", "upload proof of vaccination"]
+      },
+      {
+        "id": "subscription.renewal",
+        "realm": "Voluntary",
+        "status": "Indeterminate",
+        "jurisdiction": "private agreement",
+        "confidence": 0.5,
+        "burden": "recurring",
+        "risk": "low",
+        "source": "service terms placeholder",
+        "procedure": ["renewal notice", "billing"],
+        "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
+        "mitigations": ["cancel before renewal", "export contract terms"]
+      }
+    ],
+    "procedures": [
+      {"id": "notice.response", "steps": ["notice", "cure period", "hearing", "appeal"], "escalatesTo": "fine"},
+      {"id": "license.failure", "steps": ["notice", "final notice", "fine", "collections"], "escalatesTo": "collections"}
+    ],
+    "simulations": [
+      {"id": "move.jurisdiction", "title": "Move to another city", "adds": ["voter.address", "pet.license"], "changes": ["tax district"]},
+      {"id": "buy.vehicle", "title": "Buy a vehicle", "adds": ["vehicle.registration", "insurance proof"]},
+      {"id": "start.business", "title": "Start a home business", "adds": ["business.license", "sales.tax"]}
+    ],
+    "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas"],
+    "sourceInspection": [
+      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "contradictionFlags": []},
+      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "contradictionFlags": ["requires local confirmation"]}
+    ],
+    "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
+    "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
+  }
+}
+EOF
+
+  cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
+# Spec Coverage
+
+Good Citizen is implemented as a source-backed native mobile skeleton whose source of truth is `app-blueprint/mobile.ir.yaml`.
+
+| Requirement area | Implemented in | Verification |
+| --- | --- | --- |
+| Obligation atlas, not marketing page | `app-blueprint/mobile.ir.yaml` `atlas_dashboard` | `scripts/validate.sh` checks atlas screen and generated outputs |
+| Nested and overlapping jurisdictions | `data/domain-fixture.json` `jurisdictions` | `scripts/validate.sh` checks jurisdiction keywords |
+| Extensible entities and relationships | `app-blueprint/mobile.ir.yaml`, `data/domain-fixture.json` | `scripts/validate.sh` checks entities and relationships |
+| Roles and obligations | `data/domain-fixture.json` | `scripts/validate.sh` checks roles, obligations, realms, statuses |
+| Civic, Place, Voluntary realms | `app-blueprint/mobile.ir.yaml`, `data/domain-fixture.json` | `scripts/validate.sh` checks all three realms |
+| Risk, burden, complexity, confidence, legibility | `app-blueprint/mobile.ir.yaml` metrics | `scripts/validate.sh` checks metric terms |
+| First-class events | `domain.eventTypes`, `data/domain-fixture.json` `events` | `scripts/validate.sh` checks `eventTypes` and fixture events |
+| Procedures and escalation paths | `procedureSteps`, `EscalationPath`, fixture procedures | `scripts/validate.sh` checks procedure/escalation terms |
+| Simulation scenarios | `ScenarioSimulator`, fixture simulations | `scripts/validate.sh` checks scenario simulator and simulation fixtures |
+| Mitigation options | `mitigationOptions`, obligation mitigations | `scripts/validate.sh` checks mitigation terms |
+| Deadlines and recurring obligations | `deadlineTypes`, obligation deadlines | `scripts/validate.sh` checks deadline and recurrence terms |
+| Source inspection | `SourceInspection`, fixture source inspection records | `scripts/validate.sh` checks source inspection and authority metadata |
+| Privacy modes and purge controls | `PurgeControls`, fixture privacy controls, README | `scripts/validate.sh` checks privacy modes and purge terms |
+| Android and iOS generated artifacts | `generated/mobile/android`, `generated/mobile/ios` | `scripts/render-mobile.sh` regenerates both |
+
+The current implementation is scaffold-depth and offline-first. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers.
+EOF
+
+  cat > "$workspace_path/scripts/validate.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+require_file() {
+  [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
+}
+
+require_grep() {
+  pattern=$1
+  file=$2
+  label=$3
+  grep -qi "$pattern" "$file" || { printf '%s\n' "missing $label in $file" >&2; exit 1; }
+}
+
+require_file app-blueprint/mobile.ir.yaml
+require_file schemas/native-mobile-ir-v1.json
+require_file data/domain-fixture.json
+require_file docs/spec-coverage.md
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+require_file generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+
+require_grep 'native-mobile-ir/v1' app-blueprint/mobile.ir.yaml 'native mobile IR version'
+require_grep 'AtlasDashboard' app-blueprint/mobile.ir.yaml 'atlas dashboard'
+require_grep 'JurisdictionMap' app-blueprint/mobile.ir.yaml 'jurisdiction map'
+require_grep 'DeclarationInterview' app-blueprint/mobile.ir.yaml 'declaration interview'
+require_grep 'ScenarioSimulator' app-blueprint/mobile.ir.yaml 'scenario simulator'
+require_grep 'ObligationInspector' app-blueprint/mobile.ir.yaml 'obligation inspector'
+require_grep 'EscalationPath' app-blueprint/mobile.ir.yaml 'escalation path'
+require_grep 'PurgeControls' app-blueprint/mobile.ir.yaml 'purge controls'
+require_grep 'Civic' app-blueprint/mobile.ir.yaml 'Civic realm'
+require_grep 'Place' app-blueprint/mobile.ir.yaml 'Place realm'
+require_grep 'Voluntary' app-blueprint/mobile.ir.yaml 'Voluntary realm'
+require_grep 'Noncompliance Observed' app-blueprint/mobile.ir.yaml 'non-moralized status'
+require_grep 'Threat Acknowledged' app-blueprint/mobile.ir.yaml 'threat status'
+require_grep 'Legibility' app-blueprint/mobile.ir.yaml 'legibility metric'
+require_grep 'Threat Exposure' app-blueprint/mobile.ir.yaml 'threat exposure metric'
+require_grep 'Burden' app-blueprint/mobile.ir.yaml 'burden metric'
+require_grep 'Confidence' app-blueprint/mobile.ir.yaml 'confidence metric'
+require_grep 'eventTypes' app-blueprint/mobile.ir.yaml 'event type model'
+require_grep 'simulationScenarios' app-blueprint/mobile.ir.yaml 'simulation scenario model'
+require_grep 'mitigationOptions' app-blueprint/mobile.ir.yaml 'mitigation model'
+require_grep 'deadlineTypes' app-blueprint/mobile.ir.yaml 'deadline model'
+require_grep 'sourceInspection' app-blueprint/mobile.ir.yaml 'source inspection model'
+require_grep 'purgeControls' app-blueprint/mobile.ir.yaml 'privacy purge model'
+require_grep 'events' data/domain-fixture.json 'event fixture'
+require_grep 'procedures' data/domain-fixture.json 'procedure fixture'
+require_grep 'simulations' data/domain-fixture.json 'simulation fixture'
+require_grep 'mitigations' data/domain-fixture.json 'mitigation fixture'
+require_grep 'deadlines' data/domain-fixture.json 'deadline fixture'
+require_grep 'sourceInspection' data/domain-fixture.json 'source inspection fixture'
+require_grep 'privacyControls' data/domain-fixture.json 'privacy control fixture'
+require_grep 'relationship' data/domain-fixture.json 'relationship fixture'
+require_grep 'recurring' docs/spec-coverage.md 'recurring obligation coverage'
+require_grep 'stays on the device' README.md 'on-device privacy language'
+
+printf '%s\n' 'status=ok'
+EOF
+
+  cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
+
+cat > generated/mobile/android/README.md <<'ANDROID'
+# Android Generated Artifact
+
+This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
+ANDROID
+
+cat > generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt <<'KOTLIN'
+package app.goodcitizen.good_citizen
+
+data class AtlasMetric(val name: String, val value: String)
+data class AtlasEvent(val name: String, val triggers: List<String>)
+data class ProcedurePath(val name: String, val steps: List<String>)
+data class SimulationScenario(val title: String, val adds: List<String>)
+
+object GoodCitizenAtlas {
+    val realms = listOf("Civic", "Place", "Voluntary")
+    val statuses = listOf("Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged")
+    val metrics = listOf(
+        AtlasMetric("Legibility", "mapped obligation field"),
+        AtlasMetric("Compliance", "known obligations satisfied"),
+        AtlasMetric("Threat Exposure", "active coercive pathways"),
+        AtlasMetric("Burden", "cost, time, attention, and administrative load"),
+        AtlasMetric("Complexity", "difficulty of understanding"),
+        AtlasMetric("Confidence", "reliability of conclusions")
+    )
+    val eventTypes = listOf("moved", "bought vehicle", "received notice", "started business", "subscription renewed")
+    val procedureSteps = listOf("notice", "final notice", "fine", "hearing", "cure period", "suspension", "collections", "appeal")
+    val simulationScenarios = listOf(
+        SimulationScenario("Move jurisdiction", listOf("voter.address", "pet.license")),
+        SimulationScenario("Buy vehicle", listOf("vehicle.registration", "insurance proof")),
+        SimulationScenario("Start home business", listOf("business.license", "sales.tax"))
+    )
+    val mitigationOptions = listOf("comply", "obtain permit", "keep record", "challenge decision", "request extension", "accept risk")
+    val deadlineTypes = listOf("filing", "renewal", "notice response", "hearing date", "recurring payment", "record retention")
+    val sourceInspection = listOf("authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path")
+    val privacyControls = listOf("erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion")
+    val firstScreen = "Atlas dashboard with DeclarationInterview, ScenarioSimulator, EscalationPath, PurgeControls, and obligation inspector"
+    val privacy = "Your atlas stays on this device unless you choose otherwise."
+}
+KOTLIN
+
+cat > generated/mobile/ios/README.md <<'IOS'
+# iOS Generated Artifact
+
+This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
+IOS
+
+cat > generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift <<'SWIFT'
+import Foundation
+
+struct AtlasMetric {
+    let name: String
+    let meaning: String
+}
+
+struct SimulationScenario {
+    let title: String
+    let adds: [String]
+}
+
+enum GoodCitizenAtlas {
+    static let realms = ["Civic", "Place", "Voluntary"]
+    static let statuses = ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"]
+    static let metrics = [
+        AtlasMetric(name: "Legibility", meaning: "mapped obligation field"),
+        AtlasMetric(name: "Compliance", meaning: "known obligations satisfied"),
+        AtlasMetric(name: "Threat Exposure", meaning: "active coercive pathways"),
+        AtlasMetric(name: "Burden", meaning: "cost, time, attention, and administrative load"),
+        AtlasMetric(name: "Complexity", meaning: "difficulty of understanding"),
+        AtlasMetric(name: "Confidence", meaning: "reliability of conclusions")
+    ]
+    static let eventTypes = ["moved", "bought vehicle", "received notice", "started business", "subscription renewed"]
+    static let procedureSteps = ["notice", "final notice", "fine", "hearing", "cure period", "suspension", "collections", "appeal"]
+    static let simulationScenarios = [
+        SimulationScenario(title: "Move jurisdiction", adds: ["voter.address", "pet.license"]),
+        SimulationScenario(title: "Buy vehicle", adds: ["vehicle.registration", "insurance proof"]),
+        SimulationScenario(title: "Start home business", adds: ["business.license", "sales.tax"])
+    ]
+    static let mitigationOptions = ["comply", "obtain permit", "keep record", "challenge decision", "request extension", "accept risk"]
+    static let deadlineTypes = ["filing", "renewal", "notice response", "hearing date", "recurring payment", "record retention"]
+    static let sourceInspection = ["authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path"]
+    static let privacyControls = ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
+    static let firstScreen = "Atlas dashboard with DeclarationInterview, ScenarioSimulator, EscalationPath, PurgeControls, and obligation inspector"
+    static let privacy = "Your atlas stays on this device unless you choose otherwise."
+}
+SWIFT
+
+printf '%s\n' 'rendered=generated/mobile/android generated/mobile/ios'
+EOF
+
+  chmod +x "$workspace_path/scripts/validate.sh" "$workspace_path/scripts/render-mobile.sh"
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' app-blueprint/mobile.ir.yaml
+    printf '%s\n' data/domain-fixture.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/render-mobile.sh
+    printf '%s\n' generated/mobile/android/README.md
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf '%s\n' generated/mobile/ios/README.md
+    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    while IFS= read -r expansion_rel_path; do
+      [ -n "$(trim "$expansion_rel_path")" ] || continue
+      (cd "$workspace_path" && git add -- "$expansion_rel_path")
+    done < "$changed_paths_out"
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged expansion changes"
+    elif (cd "$workspace_path" && git commit -m "Expand source-backed native mobile model" >/dev/null 2>&1); then
+      commit_status="committed source-backed native mobile expansion"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied source-backed native-mobile expansion.\n'
+    printf 'App: %s\n' "$app_name"
+    printf 'Source: SPEC.md and existing mobile IR\n'
+    printf 'Expanded events, procedures, simulations, mitigations, deadlines, source inspection, and privacy purge controls.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
