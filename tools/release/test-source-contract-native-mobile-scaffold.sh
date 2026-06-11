@@ -169,6 +169,11 @@ grep -q 'seed_programming_spec_contract_implement_output "$augmented_user_prompt
   exit 1
 }
 
+grep -q '! programming_source_contract_native_mobile_scaffold_ready "$workspace_path"' "$loop_file" || {
+  printf '%s\n' "native-mobile scaffold fallback should only bootstrap missing scaffolds, not overwrite existing source-backed implementation slices" >&2
+  exit 1
+}
+
 verify_output=$(seed_programming_spec_contract_verify_output 'Build Good Citizen as a native mobile app for Android and iOS.' 'Goal:
 - Build Good Citizen')
 verify_final=$(printf '%s\n' "$verify_output" | awk '

@@ -1095,7 +1095,8 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+         ! programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
         stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile scaffold."
         iteration_output=$(seed_programming_spec_contract_implement_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
@@ -2912,7 +2913,8 @@ EOF
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
                    { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
-                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+                   programming_prompt_requests_native_mobile_contract "$augmented_user_prompt" && \
+                   ! programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
                   scaffold_changed_paths_file=$(mktemp)
                   if programming_apply_source_contract_native_mobile_scaffold "$workspace_path" "$augmented_user_prompt" "$scaffold_changed_paths_file" "$patch_report_file"; then
                     patch_success=1
