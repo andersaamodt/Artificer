@@ -157,6 +157,10 @@
       programmer_review_enabled=0
       programmer_review_max_rounds=0
     fi
+    if [ "$run_mode" = "programming" ] && { [ "$compute_budget" = "until-complete" ] || [ "$force_agent_execution" = "1" ] || prompt_requires_code_implementation "$user_prompt"; }; then
+      quick_mode=0
+      force_agent_execution=1
+    fi
     if [ -n "$inline_mode_tag" ]; then
       stream_emit_line "$stream_output_file" "Inline mode directive detected: $inline_mode_tag -> $run_mode"
     fi
