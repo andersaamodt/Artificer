@@ -28,13 +28,22 @@ Actions:
   memory-propose TEXT [SCOPE] [SOURCE]
   memory-commit TEXT [SCOPE] [SOURCE]
   memory-forget MEMORY_ID
+  memory-list
+  memory-review
   memory-audit
   image-generation-status
   image-generate PROMPT [SIZE]
+  image-inspect IMAGE_ID
   image-list
   macos-control-status
   macos-control-snapshot
+  macos-control-open-url URL
+  macos-control-open-app NAME
+  macos-control-reveal-path PATH
+  macos-control-type-text TEXT
+  macos-control-keystroke KEY
   background-agents-state
+  background-agents-list
   background-agent-upsert RESIDENT_ID [MANDATE] [ENABLED]
   background-agents-tick
   background-agents-audit
@@ -506,8 +515,8 @@ resolve_artificer_core_binary() {
   fi
   for candidate in \
     "$project_dir/bin/artificer-core" \
-    "$project_dir/target/release/artificer-core" \
-    "$project_dir/target/debug/artificer-core"; do
+    "$project_dir/target/debug/artificer-core" \
+    "$project_dir/target/release/artificer-core"; do
     [ -n "$candidate" ] || continue
     [ -x "$candidate" ] || continue
     printf '%s\n' "$candidate"
@@ -516,8 +525,8 @@ resolve_artificer_core_binary() {
   if [ -n "$core_root" ]; then
     for candidate in \
       "$core_root/bin/artificer-core" \
-      "$core_root/target/release/artificer-core" \
-      "$core_root/target/debug/artificer-core"; do
+      "$core_root/target/debug/artificer-core" \
+      "$core_root/target/release/artificer-core"; do
       [ -x "$candidate" ] || continue
       printf '%s\n' "$candidate"
       return 0
@@ -808,6 +817,12 @@ case "$action" in
     memory_id=${1-}
     run_artificer_core memory forget --id "$memory_id"
     ;;
+  memory-list)
+    run_artificer_core memory list
+    ;;
+  memory-review)
+    run_artificer_core memory review
+    ;;
   memory-audit)
     run_artificer_core memory audit
     ;;
@@ -822,14 +837,41 @@ case "$action" in
   image-list)
     run_artificer_core image list
     ;;
+  image-inspect)
+    image_id=${1-}
+    run_artificer_core image inspect --id "$image_id"
+    ;;
   macos-control-status)
     run_artificer_core macos-control status
     ;;
   macos-control-snapshot)
     run_artificer_core macos-control snapshot
     ;;
+  macos-control-open-url)
+    url=${1-}
+    run_artificer_core macos-control open-url --url "$url"
+    ;;
+  macos-control-open-app)
+    app_name=${1-}
+    run_artificer_core macos-control open-app --name "$app_name"
+    ;;
+  macos-control-reveal-path)
+    path_value=${1-}
+    run_artificer_core macos-control reveal-path --path "$path_value"
+    ;;
+  macos-control-type-text)
+    text_value=${1-}
+    run_artificer_core macos-control type-text --text "$text_value"
+    ;;
+  macos-control-keystroke)
+    key_value=${1-}
+    run_artificer_core macos-control keystroke --key "$key_value"
+    ;;
   background-agents-state)
     run_artificer_core background-agents state
+    ;;
+  background-agents-list)
+    run_artificer_core background-agents list
     ;;
   background-agent-upsert)
     resident_id=${1-}

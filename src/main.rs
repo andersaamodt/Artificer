@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::error::Error;
 use std::ffi::OsStr;
@@ -83,7 +84,7 @@ fn capabilities() -> Result<()> {
 {{\"id\":\"persistent_memory\",\"status\":\"available\",\"scope\":\"user,workspace,conversation,agent\",\"governed\":true}},\
 {{\"id\":\"background_agents\",\"status\":\"available\",\"scope\":\"resident-workers\",\"governed\":true}},\
 {{\"id\":\"image_generation\",\"status\":\"configured-or-adapter-required\",\"scope\":\"artifact-store\",\"governed\":true}},\
-{{\"id\":\"macos_control\",\"status\":\"observation-ready\",\"scope\":\"native-desktop-control\",\"governed\":true}},\
+{{\"id\":\"macos_control\",\"status\":\"structured-control-ready\",\"scope\":\"native-desktop-control\",\"governed\":true}},\
 {{\"id\":\"desktop_state\",\"status\":\"available\",\"scope\":\"fast-snapshot\",\"governed\":true}}\
 ]}}"
     );
@@ -128,6 +129,8 @@ fn memory(args: &[String]) -> Result<()> {
             let id = require_arg(args, "--id")?;
             append_memory_record("forgotten", "memory", "operator", &id)
         }
+        "review" => memory_review(),
+        "list" => memory_list(),
         "audit" => print_file_as_json_lines(&memory_file(), "memory_events"),
         other => Err(CoreError::new(format!("unsupported memory command: {other}")).into()),
     }
@@ -135,29 +138,122 @@ fn memory(args: &[String]) -> Result<()> {
 
 fn memory_state() -> Result<()> {
     let file = memory_file();
+    let records = load_memory_records();
+    let active = active_memory_records(&records);
+    let proposed = records
+        .iter()
+        .filter(|record| record.status == "proposed")
+        .count();
     println!(
-        "{{\"success\":true,\"path\":{},\"records\":{},\"scope_model\":[\"global\",\"workspace\",\"conversation\",\"agent\"],\"write_policy\":\"propose-then-commit-for-sensitive-facts\"}}",
+        "{{\"success\":true,\"path\":{},\"records\":{},\"active_records\":{},\"proposed_records\":{},\"scope_model\":[\"global\",\"workspace\",\"conversation\",\"agent\"],\"write_policy\":\"propose-then-commit-for-sensitive-facts\"}}",
         json_string_path(&file),
-        count_lines(&file)
+        records.len(),
+        active.len(),
+        proposed
     );
     Ok(())
 }
 
 fn memory_search(query: &str) -> Result<()> {
-    let file = memory_file();
-    let mut matches = Vec::new();
-    if let Ok(contents) = fs::read_to_string(&file) {
-        let query_lower = query.to_ascii_lowercase();
-        for line in contents.lines().rev().take(500) {
-            if query.is_empty() || line.to_ascii_lowercase().contains(&query_lower) {
-                matches.push(line.to_string());
-            }
-            if matches.len() >= 20 {
-                break;
-            }
-        }
-    }
+    let query_lower = query.to_ascii_lowercase();
+    let mut matches = active_memory_records(&load_memory_records())
+        .into_iter()
+        .rev()
+        .filter(|record| {
+            query.is_empty()
+                || record.text.to_ascii_lowercase().contains(&query_lower)
+                || record.scope.to_ascii_lowercase().contains(&query_lower)
+                || record.source.to_ascii_lowercase().contains(&query_lower)
+        })
+        .take(20)
+        .map(|record| record.to_json())
+        .collect::<Vec<_>>();
+    matches.reverse();
     print_json_line_array("matches", &matches)
+}
+
+fn memory_review() -> Result<()> {
+    let forgotten = forgotten_memory_ids(&load_memory_records());
+    let records = load_memory_records()
+        .into_iter()
+        .filter(|record| record.status == "proposed" && !forgotten.contains(&record.id))
+        .map(|record| record.to_json())
+        .collect::<Vec<_>>();
+    print_json_line_array("proposals", &records)
+}
+
+fn memory_list() -> Result<()> {
+    let records = active_memory_records(&load_memory_records())
+        .into_iter()
+        .map(|record| record.to_json())
+        .collect::<Vec<_>>();
+    print_json_line_array("memories", &records)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct MemoryRecord {
+    id: String,
+    status: String,
+    scope: String,
+    source: String,
+    text: String,
+    created_at: String,
+}
+
+impl MemoryRecord {
+    fn from_json_line(line: &str) -> Option<Self> {
+        if json_field(line, "kind").as_deref() != Some("memory") {
+            return None;
+        }
+        Some(Self {
+            id: json_field(line, "id")?,
+            status: json_field(line, "status").unwrap_or_default(),
+            scope: json_field(line, "scope").unwrap_or_default(),
+            source: json_field(line, "source").unwrap_or_default(),
+            text: json_field(line, "text").unwrap_or_default(),
+            created_at: json_field(line, "created_at").unwrap_or_default(),
+        })
+    }
+
+    fn to_json(&self) -> String {
+        format!(
+            "{{\"id\":{},\"kind\":\"memory\",\"status\":{},\"scope\":{},\"source\":{},\"text\":{},\"created_at\":{}}}",
+            json_string(&self.id),
+            json_string(&self.status),
+            json_string(&self.scope),
+            json_string(&self.source),
+            json_string(&self.text),
+            json_string(&self.created_at)
+        )
+    }
+}
+
+fn load_memory_records() -> Vec<MemoryRecord> {
+    fs::read_to_string(memory_file())
+        .map(|contents| {
+            contents
+                .lines()
+                .filter_map(MemoryRecord::from_json_line)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn forgotten_memory_ids(records: &[MemoryRecord]) -> HashSet<String> {
+    records
+        .iter()
+        .filter(|record| record.status == "forgotten")
+        .map(|record| record.text.clone())
+        .collect()
+}
+
+fn active_memory_records(records: &[MemoryRecord]) -> Vec<MemoryRecord> {
+    let forgotten = forgotten_memory_ids(records);
+    records
+        .iter()
+        .filter(|record| record.status == "accepted" && !forgotten.contains(&record.id))
+        .cloned()
+        .collect()
 }
 
 fn append_memory_record(status: &str, scope: &str, source: &str, text: &str) -> Result<()> {
@@ -188,6 +284,10 @@ fn image(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str).unwrap_or("status") {
         "status" => image_status(),
         "list" => print_file_as_json_lines(&artifact_index_file(), "artifacts"),
+        "inspect" => {
+            let id = require_arg(args, "--id")?;
+            image_inspect(&id)
+        }
         "generate" => {
             let prompt = require_arg(args, "--prompt")?;
             let size = arg_value(args, "--size").unwrap_or_else(|| "1024x1024".to_string());
@@ -195,6 +295,21 @@ fn image(args: &[String]) -> Result<()> {
         }
         other => Err(CoreError::new(format!("unsupported image command: {other}")).into()),
     }
+}
+
+fn image_inspect(id: &str) -> Result<()> {
+    let artifacts = fs::read_to_string(artifact_index_file()).unwrap_or_default();
+    for line in artifacts.lines() {
+        if json_field(line, "id").as_deref() == Some(id) {
+            println!("{{\"success\":true,\"artifact\":{line}}}");
+            return Ok(());
+        }
+    }
+    println!(
+        "{{\"success\":false,\"error\":\"image artifact not found\",\"id\":{}}}",
+        json_string(id)
+    );
+    Ok(())
 }
 
 fn image_status() -> Result<()> {
@@ -249,6 +364,26 @@ fn macos_control(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str).unwrap_or("status") {
         "status" => macos_control_status(),
         "snapshot" => desktop_screen_snapshot(),
+        "open-url" => {
+            let url = require_arg(args, "--url")?;
+            desktop_open_url(&url)
+        }
+        "open-app" => {
+            let name = require_arg(args, "--name")?;
+            desktop_open_app(&name)
+        }
+        "reveal-path" => {
+            let path = require_arg(args, "--path")?;
+            desktop_reveal_path(&path)
+        }
+        "type-text" => {
+            let text = require_arg(args, "--text")?;
+            desktop_type_text(&text)
+        }
+        "keystroke" => {
+            let key = require_arg(args, "--key")?;
+            desktop_keystroke(&key)
+        }
         other => Err(CoreError::new(format!("unsupported macOS control command: {other}")).into()),
     }
 }
@@ -256,10 +391,131 @@ fn macos_control(args: &[String]) -> Result<()> {
 fn macos_control_status() -> Result<()> {
     let os = env::consts::OS;
     println!(
-        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\"],\"write_actions\":\"permission-gated-follow-up\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"]}}",
+        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"]}}",
         if os == "macos" { "true" } else { "false" },
         json_string(os)
     );
+    Ok(())
+}
+
+fn desktop_open_url(url: &str) -> Result<()> {
+    reject_control_value(url, "url")?;
+    let success = if env::consts::OS == "macos" {
+        command_status("open", [OsStr::new(url)])?
+    } else {
+        command_status("xdg-open", [OsStr::new(url)])?
+    };
+    record_desktop_control("open-url", &format!("url={url}"), success)?;
+    print_control_result("open-url", success)
+}
+
+fn desktop_open_app(name: &str) -> Result<()> {
+    reject_control_value(name, "application name")?;
+    let success = if env::consts::OS == "macos" {
+        command_status("open", [OsStr::new("-a"), OsStr::new(name)])?
+    } else {
+        command_status(name, std::iter::empty::<&OsStr>())?
+    };
+    record_desktop_control("open-app", &format!("name={name}"), success)?;
+    print_control_result("open-app", success)
+}
+
+fn desktop_reveal_path(path: &str) -> Result<()> {
+    reject_control_value(path, "path")?;
+    let success = if env::consts::OS == "macos" {
+        command_status("open", [OsStr::new("-R"), OsStr::new(path)])?
+    } else {
+        let target = Path::new(path);
+        let dir = if target.is_dir() {
+            target
+        } else {
+            target.parent().unwrap_or_else(|| Path::new(path))
+        };
+        command_status("xdg-open", [dir.as_os_str()])?
+    };
+    record_desktop_control("reveal-path", &format!("path={path}"), success)?;
+    print_control_result("reveal-path", success)
+}
+
+fn desktop_type_text(text: &str) -> Result<()> {
+    reject_control_value(text, "text")?;
+    let success = if env::consts::OS == "macos" {
+        run_osascript(&[
+            "-e",
+            "tell application \"System Events\" to keystroke (system attribute \"ARTIFICER_DESKTOP_TEXT\")",
+        ], &[("ARTIFICER_DESKTOP_TEXT", text)])?
+    } else {
+        command_status(
+            "xdotool",
+            [
+                OsStr::new("type"),
+                OsStr::new("--clearmodifiers"),
+                OsStr::new(text),
+            ],
+        )?
+    };
+    record_desktop_control("type-text", "text=<redacted>", success)?;
+    print_control_result("type-text", success)
+}
+
+fn desktop_keystroke(key: &str) -> Result<()> {
+    reject_control_value(key, "key")?;
+    let success = if env::consts::OS == "macos" {
+        run_osascript(
+            &[
+                "-e",
+                "tell application \"System Events\" to key code (system attribute \"ARTIFICER_DESKTOP_KEY\")",
+            ],
+            &[("ARTIFICER_DESKTOP_KEY", key)],
+        )?
+    } else {
+        command_status("xdotool", [OsStr::new("key"), OsStr::new(key)])?
+    };
+    record_desktop_control("keystroke", &format!("key={key}"), success)?;
+    print_control_result("keystroke", success)
+}
+
+fn run_osascript(args: &[&str], envs: &[(&str, &str)]) -> Result<bool> {
+    let mut command = Command::new("osascript");
+    command.args(args).stdin(Stdio::null());
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    match command.status() {
+        Ok(status) => Ok(status.success()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn print_control_result(action: &str, success: bool) -> Result<()> {
+    println!(
+        "{{\"success\":{},\"action\":{}}}",
+        if success { "true" } else { "false" },
+        json_string(action)
+    );
+    Ok(())
+}
+
+fn record_desktop_control(action: &str, detail: &str, success: bool) -> Result<()> {
+    append_jsonl(
+        &state_root().join("desktop-control.jsonl"),
+        &format!(
+            "{{\"id\":{},\"kind\":\"desktop-control\",\"action\":{},\"detail\":{},\"success\":{},\"created_at\":{}}}",
+            json_string(&new_id("desktop")),
+            json_string(action),
+            json_string(detail),
+            if success { "true" } else { "false" },
+            json_string(&timestamp_string())
+        ),
+    )
+}
+
+fn reject_control_value(value: &str, label: &str) -> Result<()> {
+    if value.trim().is_empty() || value.contains('\n') || value.contains('\r') || value.len() > 4096
+    {
+        return Err(CoreError::new(format!("invalid desktop control {label}")).into());
+    }
     Ok(())
 }
 
@@ -308,6 +564,7 @@ fn desktop_screen_snapshot() -> Result<()> {
 fn background_agents(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str).unwrap_or("state") {
         "state" => background_agents_state(),
+        "list" => background_agents_list(),
         "upsert" => {
             let id = require_arg(args, "--id")?;
             let mandate = arg_value(args, "--mandate")
@@ -325,10 +582,14 @@ fn background_agents(args: &[String]) -> Result<()> {
 
 fn background_agents_state() -> Result<()> {
     let file = agents_file();
+    let agents = active_agent_records();
+    let enabled = agents.iter().filter(|agent| agent.enabled).count();
     println!(
-        "{{\"success\":true,\"path\":{},\"events\":{},\"worker_model\":\"resident-agents-with-durable-event-log\",\"tick_action\":\"background-agents tick\"}}",
+        "{{\"success\":true,\"path\":{},\"events\":{},\"agents\":{},\"enabled_agents\":{},\"worker_model\":\"resident-agents-with-durable-event-log\",\"tick_action\":\"background-agents tick\"}}",
         json_string_path(&file),
-        count_lines(&file)
+        count_lines(&file),
+        agents.len(),
+        enabled
     );
     Ok(())
 }
@@ -354,8 +615,13 @@ fn append_agent_record(id: &str, mandate: &str, enabled: &str) -> Result<()> {
 }
 
 fn background_agents_tick() -> Result<()> {
-    let file = agents_file();
-    let events = count_lines(&file);
+    let agents = active_agent_records();
+    let enabled_agents = agents
+        .iter()
+        .filter(|agent| agent.enabled)
+        .map(|agent| agent.to_json())
+        .collect::<Vec<_>>();
+    let events = count_lines(&agents_file());
     let tick_file = state_root().join("background-agent-ticks.jsonl");
     let tick_id = new_id("tick");
     append_jsonl(
@@ -368,11 +634,65 @@ fn background_agents_tick() -> Result<()> {
         ),
     )?;
     println!(
-        "{{\"success\":true,\"tick_id\":{},\"checked_events\":{},\"processed\":0,\"message\":\"Resident worker tick completed; no autonomous LLM work was due.\"}}",
+        "{{\"success\":true,\"tick_id\":{},\"checked_events\":{},\"processed\":{},\"message\":\"Resident worker tick completed.\",\"enabled_agents\":[{}]}}",
         json_string(&tick_id),
-        events
+        events,
+        enabled_agents.len(),
+        enabled_agents.join(",")
     );
     Ok(())
+}
+
+fn background_agents_list() -> Result<()> {
+    let agents = active_agent_records()
+        .into_iter()
+        .map(|agent| agent.to_json())
+        .collect::<Vec<_>>();
+    print_json_line_array("agents", &agents)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct AgentRecord {
+    id: String,
+    enabled: bool,
+    mandate: String,
+    updated_at: String,
+}
+
+impl AgentRecord {
+    fn from_json_line(line: &str) -> Option<Self> {
+        if json_field(line, "kind").as_deref() != Some("resident-agent") {
+            return None;
+        }
+        Some(Self {
+            id: json_field(line, "id")?,
+            enabled: json_bool_field(line, "enabled"),
+            mandate: json_field(line, "mandate").unwrap_or_default(),
+            updated_at: json_field(line, "updated_at").unwrap_or_default(),
+        })
+    }
+
+    fn to_json(&self) -> String {
+        format!(
+            "{{\"id\":{},\"kind\":\"resident-agent\",\"enabled\":{},\"mandate\":{},\"updated_at\":{}}}",
+            json_string(&self.id),
+            if self.enabled { "true" } else { "false" },
+            json_string(&self.mandate),
+            json_string(&self.updated_at)
+        )
+    }
+}
+
+fn active_agent_records() -> Vec<AgentRecord> {
+    let mut by_id = HashMap::<String, AgentRecord>::new();
+    if let Ok(contents) = fs::read_to_string(agents_file()) {
+        for record in contents.lines().filter_map(AgentRecord::from_json_line) {
+            by_id.insert(record.id.clone(), record);
+        }
+    }
+    let mut records = by_id.into_values().collect::<Vec<_>>();
+    records.sort_by(|left, right| left.id.cmp(&right.id));
+    records
 }
 
 fn state_root() -> PathBuf {
@@ -534,6 +854,47 @@ fn json_string_path(path: &Path) -> String {
     json_string(&path.display().to_string())
 }
 
+fn json_field(line: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\":");
+    let start = line.find(&needle)? + needle.len();
+    let rest = line[start..].trim_start();
+    let mut chars = rest.chars();
+    if chars.next()? != '"' {
+        return None;
+    }
+    let mut value = String::new();
+    let mut escaped = false;
+    for ch in chars {
+        if escaped {
+            match ch {
+                '"' => value.push('"'),
+                '\\' => value.push('\\'),
+                '/' => value.push('/'),
+                'n' => value.push('\n'),
+                'r' => value.push('\r'),
+                't' => value.push('\t'),
+                other => value.push(other),
+            }
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            return Some(value);
+        } else {
+            value.push(ch);
+        }
+    }
+    None
+}
+
+fn json_bool_field(line: &str, key: &str) -> bool {
+    let needle = format!("\"{key}\":");
+    let Some(start) = line.find(&needle).map(|index| index + needle.len()) else {
+        return false;
+    };
+    line[start..].trim_start().starts_with("true")
+}
+
 fn json_string(value: &str) -> String {
     let mut output = String::with_capacity(value.len() + 2);
     output.push('"');
@@ -613,5 +974,15 @@ mod tests {
         assert!(svg.contains("width=\"320\""));
         assert!(svg.contains("height=\"240\""));
         assert!(svg.contains("&lt;chat&gt;"));
+    }
+
+    #[test]
+    fn reads_flat_json_fields_used_by_jsonl_records() {
+        let line =
+            "{\"id\":\"mem-1\",\"kind\":\"memory\",\"enabled\":true,\"text\":\"a\\\"b\\\\c\\n\"}";
+        assert_eq!(json_field(line, "id").as_deref(), Some("mem-1"));
+        assert_eq!(json_field(line, "kind").as_deref(), Some("memory"));
+        assert_eq!(json_field(line, "text").as_deref(), Some("a\"b\\c\n"));
+        assert!(json_bool_field(line, "enabled"));
     }
 }

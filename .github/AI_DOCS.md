@@ -18,6 +18,9 @@
 - Persistent memory, background agents, image generation, desktop control, command execution, and governed transforms should all be represented as governed capabilities rather than unrelated special cases.
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
+- Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
+- In source checkouts, backend wrappers should prefer the freshly built debug `artificer-core` over a stale release binary. Installed bundles should prefer `bin/artificer-core`.
+- Desktop control actions must stay structured and audited. Do not add a pass-through AppleScript, shell, or freeform automation endpoint.
 
 ## Verification
 
