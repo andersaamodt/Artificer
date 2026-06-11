@@ -96,26 +96,6 @@ done
 client_capture() {
   output_file=$1
   shift
-  timeout_bin=""
-  if command -v gtimeout >/dev/null 2>&1; then
-    timeout_bin=$(command -v gtimeout)
-  elif command -v timeout >/dev/null 2>&1; then
-    timeout_bin=$(command -v timeout)
-  fi
-  if [ -n "$timeout_bin" ]; then
-    PATH="$bin_dir:$PATH" \
-    OLLAMA_HOST="$ollama_host" \
-    ARTIFICER_API_SCRIPT="$api_path" \
-    ARTIFICER_CODEX_WORK_CHECK_COMMAND="$codex_work_check_command" \
-    WIZARDRY_DIR="$wizardry_dir_real" \
-    HOME="$isolated_home" \
-    XDG_DATA_HOME="$data_home" \
-    XDG_STATE_HOME="$state_home" \
-    ARTIFICER_DATA_ROOT="$data_home/artificer-site" \
-    ARTIFICER_STATE_ROOT="$state_home/artificer" \
-    "$timeout_bin" 75s sh "$client" "$@" >"$output_file"
-    return $?
-  fi
   PATH="$bin_dir:$PATH" \
   OLLAMA_HOST="$ollama_host" \
   ARTIFICER_API_SCRIPT="$api_path" \
