@@ -1273,6 +1273,34 @@
     });
   }
 
+  function modeRuntimeCreateImprovementProposalFromCodexCheck(check) {
+    var source = check && typeof check === "object" ? check : {};
+    var upgrade = source.upgrade && typeof source.upgrade === "object" ? source.upgrade : {};
+    var title = trim(String(upgrade.title || ""));
+    var proposedChange = trim(String(upgrade.proposed_change || ""));
+    if (!title || !proposedChange) {
+      return Promise.reject(new Error("Codex check did not include an implementable upgrade"));
+    }
+    return apiPost("improvement_proposal_create", {
+      title: title,
+      rationale: trim(String(upgrade.rationale || source.summary || "")),
+      proposed_change: proposedChange,
+      scope: trim(String(upgrade.scope || "verification")),
+      risk_level: trim(String(upgrade.risk_level || "medium"))
+    }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Could not create improvement proposal");
+      }
+      if (response.mode_runtime) {
+        state.modeRuntime = normalizeModeRuntime(response.mode_runtime);
+        reconcileAssistantModeId();
+        state.modeRuntimeError = "";
+        renderModeRuntimeSettings();
+      }
+      return response;
+    });
+  }
+
   function modeRuntimeDecideImprovementProposal(proposalId, decision, noteText) {
     var safeId = trim(String(proposalId || ""));
     var safeDecision = trim(String(decision || "")).toLowerCase();

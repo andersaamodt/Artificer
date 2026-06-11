@@ -373,6 +373,27 @@
     if (capabilityGuidance && capabilityGuidance.items && capabilityGuidance.items.length) {
       cleaned.capability_guidance = capabilityGuidance;
     }
+    if (event.codex_work_check && typeof event.codex_work_check === "object") {
+      var codexCheck = event.codex_work_check;
+      var codexUpgrade = codexCheck.upgrade && typeof codexCheck.upgrade === "object" ? codexCheck.upgrade : {};
+      cleaned.codex_work_check = {
+        status: clipTextForStorage(codexCheck.status || "", 40),
+        summary: clipTextForStorage(codexCheck.summary || "", 600),
+        reviewer: clipTextForStorage(codexCheck.reviewer || "", 80),
+        report_path: clipTextForStorage(codexCheck.report_path || "", 1000),
+        verdict_path: clipTextForStorage(codexCheck.verdict_path || "", 1000),
+        findings: Array.isArray(codexCheck.findings) ? codexCheck.findings.slice(0, 6).map(function (item) {
+          return clipTextForStorage(item || "", 420);
+        }).filter(Boolean) : [],
+        upgrade: {
+          title: clipTextForStorage(codexUpgrade.title || "", 240),
+          rationale: clipTextForStorage(codexUpgrade.rationale || "", 900),
+          proposed_change: clipTextForStorage(codexUpgrade.proposed_change || "", 900),
+          scope: clipTextForStorage(codexUpgrade.scope || "other", 80),
+          risk_level: clipTextForStorage(codexUpgrade.risk_level || "medium", 40)
+        }
+      };
+    }
     var commands = Array.isArray(event.commands) ? event.commands : [];
     if (commands.length) {
       cleaned.commands = [];

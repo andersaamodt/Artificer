@@ -1293,6 +1293,26 @@
         }, { spinner: false }).catch(showError);
         return;
       }
+      var codexCheckImplementBtn = event.target && event.target.closest
+        ? event.target.closest("button[data-action='codex-work-check-implement'][data-event-id]")
+        : null;
+      if (codexCheckImplementBtn) {
+        var codexEventId = trim(String(codexCheckImplementBtn.getAttribute("data-event-id") || ""));
+        var codexEvents = state.runEventsByConversation[String(state.activeConversationId || "")] || [];
+        var codexCheck = null;
+        for (var ci = 0; ci < codexEvents.length; ci += 1) {
+          if (String((codexEvents[ci] && codexEvents[ci].id) || "") === codexEventId) {
+            codexCheck = codexEvents[ci].codex_work_check || null;
+            break;
+          }
+        }
+        runWithControlPending(codexCheckImplementBtn, function () {
+          return modeRuntimeCreateImprovementProposalFromCodexCheck(codexCheck).then(function () {
+            showTransientNotice("Improvement proposal created");
+          });
+        }, { spinner: false }).catch(showError);
+        return;
+      }
       var controllerPromoteBtn = event.target && event.target.closest
         ? event.target.closest("button[data-action='mode-runtime-controller-promote'][data-variant-id]")
         : null;

@@ -7,3 +7,4 @@ set -eu
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/intelligence_core/40e4-policy-doc-vision-reasoning.sh"
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/intelligence_core/40e5-tool-hooks.sh"
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/intelligence_core/40e6-lsp-context.sh"
+. "$ARTIFICER_SCRIPT_DIR/lib/runtime/intelligence_core/40e7-codex-work-checks.sh"

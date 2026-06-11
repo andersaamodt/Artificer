@@ -130,6 +130,9 @@
     if (!merged.capability_guidance && fallback.capability_guidance) {
       merged.capability_guidance = fallback.capability_guidance;
     }
+    if (!merged.codex_work_check && fallback.codex_work_check) {
+      merged.codex_work_check = fallback.codex_work_check;
+    }
     if ((!Array.isArray(merged.commands) || !merged.commands.length) && Array.isArray(fallback.commands) && fallback.commands.length) {
       merged.commands = fallback.commands.slice(0, 12);
     }

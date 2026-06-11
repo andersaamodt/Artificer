@@ -804,6 +804,16 @@ grep -q 'source_contract_verify_preserved_final=' "$loop_file" || {
   exit 1
 }
 
+grep -q 'Restored governed source-contract verification final after programming summary normalization' "$loop_file" || {
+  printf '%s\n' "finalizer should restore verified governed finals after generic programming summary normalization" >&2
+  exit 1
+}
+
+grep -q 'seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path"' "$loop_file" || {
+  printf '%s\n' "finalizer should be able to regenerate deterministic source-contract VERIFY finals when late summaries erase them" >&2
+  exit 1
+}
+
 grep -q '\[ "$active_run_mode" = "programming" \]' "$loop_file" || {
   printf '%s\n' "source-contract finalization should respect queue-locked active programming mode" >&2
   exit 1

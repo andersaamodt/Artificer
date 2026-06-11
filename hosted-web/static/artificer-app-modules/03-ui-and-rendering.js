@@ -1402,9 +1402,12 @@
     if (!hasLatestQueueStatusLine && !shouldShowFinalizingLine) {
       completedSummaryLine = trim(runTraceSummaryLabel(event, false));
     }
+    var codexWorkCheckLine = formatCodexWorkCheckLine(event);
     var changesCard = formatRunChangesCard(event);
     if (!hasLatestQueueStatusLine && !shouldShowFinalizingLine && !changesCard) {
-      return "";
+      if (!codexWorkCheckLine) {
+        return "";
+      }
     }
     html = "<article class='" + runClass + " run-narrative'>";
     if (shouldShowQueueProgressLine) {
@@ -1430,9 +1433,51 @@
       html += formatRunTrace(event, { defaultOpen: defaultCompletedTraceOpen });
     }
     if (!hasLatestQueueStatusLine) {
+      html += codexWorkCheckLine;
       html += changesCard;
     }
     html += "</article>";
+    return html;
+  }
+
+  function formatCodexWorkCheckLine(event) {
+    var check = event && event.codex_work_check && typeof event.codex_work_check === "object" ? event.codex_work_check : null;
+    if (!check) {
+      return "";
+    }
+    var status = trim(String(check.status || "needs_review")).toLowerCase();
+    var label = "Codex check";
+    var statusText = "needs review";
+    var statusClass = "needs-review";
+    if (status === "passed") {
+      statusText = "passed";
+      statusClass = "passed";
+    } else if (status === "failed") {
+      statusText = "failed";
+      statusClass = "failed";
+    }
+    var summary = trim(String(check.summary || ""));
+    var html = "<div class='codex-work-check codex-work-check-" + escAttr(statusClass) + "'>";
+    html += "<p class='run-line subtle codex-work-check-line'><span class='codex-work-check-label'>" + escHtml(label) + ":</span> <span class='codex-work-check-status'>" + escHtml(statusText) + "</span>";
+    if (summary) {
+      html += " <span class='codex-work-check-summary'>" + escHtml(summary) + "</span>";
+    }
+    var upgrade = check.upgrade && typeof check.upgrade === "object" ? check.upgrade : {};
+    var hasUpgrade = status !== "passed" && trim(String(upgrade.title || "")) && trim(String(upgrade.proposed_change || ""));
+    if (hasUpgrade) {
+      html += " <button type='button' class='codex-work-check-implement' data-action='codex-work-check-implement' data-event-id='" + escAttr(event.id || "") + "'>Implement</button>";
+    }
+    html += "</p>";
+    if (hasUpgrade) {
+      html += "<details class='codex-work-check-details'><summary>Proposed Artificer upgrade</summary>";
+      html += "<p class='settings-hint'><strong>" + escHtml(String(upgrade.title || "")) + "</strong></p>";
+      if (trim(String(upgrade.rationale || ""))) {
+        html += "<p class='settings-hint'>" + escHtml(String(upgrade.rationale || "")) + "</p>";
+      }
+      html += "<p class='settings-hint'>" + escHtml(String(upgrade.proposed_change || "")) + "</p>";
+      html += "</details>";
+    }
+    html += "</div>";
     return html;
   }
 

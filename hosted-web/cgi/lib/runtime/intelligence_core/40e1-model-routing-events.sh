@@ -1870,6 +1870,7 @@ build_run_event_json() {
   assay_task_id_override=${18}
   assistant_text=${19-}
   capability_guidance_json_override=${20-}
+  codex_work_check_json_override=${21-}
 
   safe_plan=$(clip_for_run_event "$plan_text" 220 9000)
   safe_stream=$(clip_for_run_event "$stream_text" 260 9000)
@@ -1890,6 +1891,17 @@ build_run_event_json() {
       ;;
     *)
       capability_guidance_json='{"summary":"","items":[],"count":0}'
+      ;;
+  esac
+  codex_work_check_json=$(trim "$codex_work_check_json_override")
+  if [ -z "$codex_work_check_json" ]; then
+    codex_work_check_json='null'
+  fi
+  case "$codex_work_check_json" in
+    \{*\}|null)
+      ;;
+    *)
+      codex_work_check_json='null'
       ;;
   esac
   task_status_json=$(trim "$task_status_json_override")
@@ -1937,8 +1949,8 @@ build_run_event_json() {
   hint_json=$(json_escape "$safe_hint")
   assistant_json=$(json_escape "$safe_assistant")
 
-  printf '{"id":"%s","status":"%s","started_at":"%s","finished_at":"%s","model":"%s","plan":"%s","assistant":"%s","commands":%s,"stream_text":"%s","failures":"%s","session_log":"%s","state":"%s","git_status":"%s","git_diff":"%s","error":"%s","decision_hint":"%s","capability_guidance":%s%s,"task_status":%s}' \
-    "$event_id_json" "$status_json" "$started_json" "$finished_json" "$model_json" "$plan_json" "$assistant_json" "$commands_json" "$stream_json" "$failures_json" "$session_json" "$state_json" "$git_status_json" "$git_diff_json" "$error_json" "$hint_json" "$capability_guidance_json" "$message_anchor_json" "$task_status_json"
+  printf '{"id":"%s","status":"%s","started_at":"%s","finished_at":"%s","model":"%s","plan":"%s","assistant":"%s","commands":%s,"stream_text":"%s","failures":"%s","session_log":"%s","state":"%s","git_status":"%s","git_diff":"%s","error":"%s","decision_hint":"%s","capability_guidance":%s,"codex_work_check":%s%s,"task_status":%s}' \
+    "$event_id_json" "$status_json" "$started_json" "$finished_json" "$model_json" "$plan_json" "$assistant_json" "$commands_json" "$stream_json" "$failures_json" "$session_json" "$state_json" "$git_status_json" "$git_diff_json" "$error_json" "$hint_json" "$capability_guidance_json" "$codex_work_check_json" "$message_anchor_json" "$task_status_json"
 }
 
 append_run_event_json() {

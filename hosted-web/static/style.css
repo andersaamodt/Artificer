@@ -2394,6 +2394,49 @@ button:disabled,
   font-weight: 600;
 }
 
+.codex-work-check {
+  margin-top: 6px;
+  display: grid;
+  gap: 5px;
+}
+
+.codex-work-check-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.codex-work-check-status {
+  color: var(--text);
+}
+
+.codex-work-check-passed .codex-work-check-status {
+  color: var(--accent-strong);
+}
+
+.codex-work-check-failed .codex-work-check-status {
+  color: var(--danger);
+}
+
+.codex-work-check-implement {
+  width: fit-content;
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--btn-text);
+  padding: 3px 8px;
+}
+
+.codex-work-check-details {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.codex-work-check-details > summary {
+  cursor: pointer;
+}
+
 .run-inline-feed {
   margin-top: 6px;
   display: grid;

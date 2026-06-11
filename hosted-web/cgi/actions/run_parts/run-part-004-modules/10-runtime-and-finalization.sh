@@ -4674,6 +4674,37 @@ EOF
       stream_emit_line "$stream_output_file" "Programming final-output normalizer replaced verbose or generic summary with concise implementation summary."
     fi
 
+    source_contract_verified_final_after_programming=$(trim "${source_contract_verify_preserved_final-}")
+    if [ -z "$source_contract_verified_final_after_programming" ] && \
+       [ "$final_state_mode" = "DONE" ] && \
+       [ "$active_run_mode" = "programming" ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"; }; then
+      source_contract_seeded_verify_output=$(seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path" || true)
+      source_contract_seeded_verify_final=$(extract_section "FINAL" "$source_contract_seeded_verify_output")
+      source_contract_seeded_verify_final=$(trim "$source_contract_seeded_verify_final")
+      if [ -n "$source_contract_seeded_verify_final" ] && \
+         [ "$source_contract_seeded_verify_final" != "NONE" ] && \
+         final_has_runtime_command_evidence_contract "$source_contract_seeded_verify_final" "1" && \
+         final_has_claim_evidence_completeness_contract "$source_contract_seeded_verify_final" && \
+         final_has_high_risk_fail_closed_contract "$source_contract_seeded_verify_final" "$run_command_success_total"; then
+        source_contract_verified_final_after_programming=$source_contract_seeded_verify_final
+      fi
+    fi
+    if [ -n "$source_contract_verified_final_after_programming" ] && \
+       [ "$final_state_mode" = "DONE" ] && \
+       [ "$active_run_mode" = "programming" ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"; }; then
+      assistant_output=$source_contract_verified_final_after_programming
+      source_contract_verify_final_output_ok=1
+      stream_emit_line "$stream_output_file" "Restored governed source-contract verification final after programming summary normalization."
+    fi
+
     decision_request_json=$(decision_request_json_for_conversation "$conv_dir")
     if [ "$decision_request_json" != "null" ]; then
       decision_summary_text=$(decision_request_summary_text_from_json "$decision_request_json")
@@ -4875,6 +4906,36 @@ EOF
     if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_finalize >/dev/null 2>&1; then
       governed_work_finalize "$ARTIFICER_GOVERNED_RECORD_DIR" "$queue_status_from_run" "$assistant_output" "$git_status" "$git_diff" "$run_error_text"
     fi
+    codex_work_check_json="null"
+    if [ "$queue_status_from_run" = "done" ] && command -v codex_work_check_enabled >/dev/null 2>&1 && codex_work_check_enabled; then
+      stream_emit_line "$stream_output_file" "Codex work check: preparing report."
+      if command -v codex_work_check_for_run_json >/dev/null 2>&1; then
+        codex_work_check_json=$(codex_work_check_for_run_json \
+          "$workspace_id" \
+          "$conversation_id" \
+          "$run_event_id" \
+          "$active_run_mode" \
+          "$model" \
+          "$queue_status_from_run" \
+          "$user_prompt" \
+          "$assistant_output" \
+          "$plan_text" \
+          "$commands_array_json" \
+          "$failures_tail" \
+          "$git_status" \
+          "$git_diff" 2>/dev/null || printf 'null')
+        case "$codex_work_check_json" in
+          \{*\})
+            codex_work_check_status=$(printf '%s' "$codex_work_check_json" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or "needs_review"))' 2>/dev/null || printf 'needs_review')
+            stream_emit_line "$stream_output_file" "Codex work check: $codex_work_check_status."
+            ;;
+          *)
+            codex_work_check_json="null"
+            stream_emit_line "$stream_output_file" "Codex work check: unavailable."
+            ;;
+        esac
+      fi
+    fi
     controller_variant_event_hint=""
     if [ -n "$controller_variant_id" ]; then
       controller_variant_event_hint="controller_variant=$controller_variant_id"
@@ -4902,7 +4963,8 @@ EOF
       "$run_message_anchor" \
       "$assay_task_id" \
       "$assistant_output" \
-      "$run_capability_guidance_trace_json")
+      "$run_capability_guidance_trace_json" \
+      "$codex_work_check_json")
     append_run_event_json "$conv_dir" "$agent_event_json"
     run_runtime_mark_finalized
 
