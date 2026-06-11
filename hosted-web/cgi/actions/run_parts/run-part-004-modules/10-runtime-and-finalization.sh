@@ -1120,24 +1120,30 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_platform_renderer "$augmented_user_prompt" && \
-         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
-         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
-        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile platform renderer."
-        iteration_output=$(seed_programming_spec_contract_platform_renderer_output "$augmented_user_prompt" "$plan_text")
-        use_seeded_programming_controller=1
-      fi
+	         programming_prompt_requests_native_mobile_platform_renderer "$augmented_user_prompt" && \
+	         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+	         programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
+	        if programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile UI section renderer."
+	        else
+	          stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile platform renderer."
+	        fi
+	        iteration_output=$(seed_programming_spec_contract_platform_renderer_output "$augmented_user_prompt" "$plan_text")
+	        use_seeded_programming_controller=1
+	      fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
          [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
          [ "$active_run_mode" = "programming" ] && \
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
-         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
-        if programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
-          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile platform skeletons."
-        elif programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
-          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source expansion."
+	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+	         programming_prompt_requests_native_mobile_contract "$augmented_user_prompt"; then
+	        if programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile UI sections."
+	        elif programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile platform skeletons."
+	        elif programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
+	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source expansion."
         else
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile scaffold."
         fi
@@ -2996,13 +3002,20 @@ EOF
                   if programming_apply_source_contract_native_mobile_platform_renderer "$workspace_path" "$augmented_user_prompt" "$platform_changed_paths_file" "$patch_report_file"; then
                     patch_success=1
                     source_contract_scaffold_applied=1
-                    source_contract_platform_renderer_applied=1
-                    programming_record_changed_paths "$changed_paths_file" "$platform_changed_paths_file"
-                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
-                      "Applied source-contract native-mobile platform renderer" \
-                      "Model did not produce a usable project patch for a source-backed native-mobile renderer upgrade" \
-                      "Proceed with deterministic governed renderer upgrade and verify generated platform skeletons"
-                  fi
+	                    source_contract_platform_renderer_applied=1
+	                    programming_record_changed_paths "$changed_paths_file" "$platform_changed_paths_file"
+	                    if programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt"; then
+	                      append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+	                        "Applied source-contract native-mobile UI section renderer" \
+	                        "Model did not produce a usable project patch for a source-backed native-mobile UI renderer upgrade" \
+	                        "Proceed with deterministic governed UI section renderer upgrade and verify generated atlas sections"
+	                    else
+	                      append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+	                        "Applied source-contract native-mobile platform renderer" \
+	                        "Model did not produce a usable project patch for a source-backed native-mobile renderer upgrade" \
+	                        "Proceed with deterministic governed renderer upgrade and verify generated platform skeletons"
+	                    fi
+	                  fi
                   rm -f "$platform_changed_paths_file"
                 fi
 

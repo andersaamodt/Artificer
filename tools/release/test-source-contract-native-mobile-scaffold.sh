@@ -106,6 +106,16 @@ if programming_prompt_requests_native_mobile_platform_renderer 'Improve the nati
   exit 1
 fi
 
+programming_prompt_requests_native_mobile_ui_sections 'Implement the next UI quality slice: improve scripts/render-mobile.sh so generated Android MainActivity.java and iOS Host/ContentView.swift render source-backed IR primitives as real atlas sections rather than a flat list.' || {
+  printf '%s\n' "explicit generated UI-section prompt should be detected for UI section renderer fallback" >&2
+  exit 1
+}
+
+if programming_prompt_requests_native_mobile_ui_sections 'Improve the native mobile renderer so IR primitives become richer screen sections.'; then
+  printf '%s\n' "generic UI renderer prompts should stay model-led unless generated platform files are explicit" >&2
+  exit 1
+fi
+
 if programming_prompt_primary_action_is_implementation 'Verify that the scaffold satisfies SPEC.md; if anything is missing, fix it.'; then
   printf '%s\n' "verify-first prompts should remain verification audits even when they include fallback fix language" >&2
   exit 1
@@ -443,7 +453,10 @@ for required_ui_section in \
   'SECTION: Atlas' \
   'SECTION: Discovery' \
   'SECTION: Simulation' \
+  'SECTION: Events' \
   'SECTION: Procedures' \
+  'SECTION: Deadlines' \
+  'SECTION: Mitigations' \
   'SECTION: Privacy' \
   'SECTION: Reports' \
   'SECTION: Source Inspection'
@@ -464,6 +477,11 @@ grep -q 'Section("Source Inspection")' "$workspace/generated/mobile/ios/Host/Con
   exit 1
 }
 
+programming_source_contract_native_mobile_ui_sections_ready "$workspace" || {
+  printf '%s\n' "UI section renderer readiness should detect generated Android/iOS sectioned projections" >&2
+  exit 1
+}
+
 grep -q 'committed source-backed native mobile platform renderer' "$platform_report" || {
   printf '%s\n' "platform renderer report missing commit status" >&2
   sed -n '1,220p' "$platform_report" >&2
@@ -474,6 +492,13 @@ platform_verify_output=$(seed_programming_spec_contract_verify_output 'Upgrade g
 - Upgrade platform skeletons' "$workspace")
 printf '%s\n' "$platform_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile platform skeletons' || {
   printf '%s\n' "platform VERIFY seed should describe platform skeleton verification" >&2
+  exit 1
+}
+
+ui_verify_output=$(seed_programming_spec_contract_verify_output 'Implement the next UI quality slice: improve scripts/render-mobile.sh so generated Android MainActivity.java and iOS Host/ContentView.swift render source-backed IR primitives as real atlas sections rather than a flat list.' 'Goal:
+- Render UI sections' "$workspace")
+printf '%s\n' "$ui_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile UI sections' || {
+  printf '%s\n' "UI-section VERIFY seed should describe UI section verification" >&2
   exit 1
 }
 
@@ -489,6 +514,11 @@ grep -q 'verifying governed native-mobile source expansion' "$loop_file" || {
 
 grep -q 'verifying governed native-mobile platform skeletons' "$loop_file" || {
   printf '%s\n' "controller loop should name platform native-mobile verification in stream output" >&2
+  exit 1
+}
+
+grep -q 'verifying governed native-mobile UI sections' "$loop_file" || {
+  printf '%s\n' "controller loop should name UI-section native-mobile verification in stream output" >&2
   exit 1
 }
 

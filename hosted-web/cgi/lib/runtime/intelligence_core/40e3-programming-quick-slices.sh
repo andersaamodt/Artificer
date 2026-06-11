@@ -497,6 +497,10 @@ seed_programming_spec_contract_platform_renderer_output() {
   prompt_text=$1
   plan_text=$2
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  renderer_label="platform renderer"
+  if programming_prompt_requests_native_mobile_ui_sections "$prompt_text"; then
+    renderer_label="UI section renderer"
+  fi
 
   cat <<EOF
 MODE_UPDATE:
@@ -520,7 +524,7 @@ PLAN_UPDATE:
 $plan_text
 
 CHECKPOINT:
-- queued governed source-backed native-mobile platform renderer upgrade
+- queued governed source-backed native-mobile $renderer_label upgrade
 
 DECISION_REQUEST:
 NONE
@@ -535,8 +539,12 @@ seed_programming_spec_contract_verify_output() {
   plan_text=$2
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  native_mobile_ui_sections=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_ui_sections "$prompt_text" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+    native_mobile_ui_sections=1
+  fi
   if [ -n "$workspace_path" ] && programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
     native_mobile_platform=1
   fi
@@ -544,7 +552,26 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_platform" -eq 1 ]; then
+  if [ "$native_mobile_ui_sections" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed native-mobile UI sections, generated artifacts, validation contract, and clean tracked worktree"
+    verify_final=$(cat <<'EOF'
+Outcome: Verified the source-backed native mobile UI sections and generated Android/iOS artifacts.
+Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
+Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
+Claim-to-Evidence Map:
+Additional Claim Map Entry: Android sectioned UI -> anchor: generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java plus sh scripts/validate.sh (ok) -> verification method: rerun render and validate Atlas, Discovery, Simulation, Events, Procedures, Deadlines, Mitigations, Privacy, Reports, and Source Inspection sections -> invalidation trigger: generated Android output collapses back to a flat list or omits a required section.
+Additional Claim Map Entry: iOS sectioned UI -> anchor: generated/mobile/ios/Host/ContentView.swift plus sh scripts/validate.sh (ok) -> verification method: rerun render and validate workflow, events, deadlines, mitigations, and source-inspection sections -> invalidation trigger: SwiftUI projection omits the source-backed sections.
+Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after renderer writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
+Verification Status: Verified for source-backed UI-section projection readiness over generated Android and iOS artifacts.
+Go/No-Go: Conditional for scaffold development and local review; No-Go for store release until real Android/iOS builds, signing, device/simulator smoke tests, privacy review, and source-data review complete.
+Required Evidence to Proceed: Keep scripts/render-mobile.sh, scripts/validate.sh, generated Android/iOS UI sections, app-blueprint/mobile.ir.yaml, data/domain-fixture.json, and clean tracked git status passing before expanding scope.
+Residual Risk: Platform files are generated scaffold artifacts, not proven store-ready builds; live legal completeness, sourced jurisdiction data, signing, packaging, and device QA remain open.
+Evidence Caveats: Confidence is limited to generated project-shape and UI-section readiness because the command anchors do not prove compiler success, simulator behavior, store packaging, legal completeness, or jurisdictional data freshness.
+Risks: This is a generated v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Add actual Android Gradle and iOS/Xcode build smoke checks when local platform toolchains are available.
+EOF
+)
+  elif [ "$native_mobile_platform" -eq 1 ]; then
     verify_checkpoint="- verifying buildable native-mobile platform skeletons, generated artifacts, validation contract, and clean tracked worktree"
     verify_final=$(cat <<'EOF'
 Outcome: Verified the source-backed native mobile platform skeletons and generated Android/iOS artifacts.
@@ -676,6 +703,15 @@ programming_prompt_requests_native_mobile_platform_renderer() {
   return 1
 }
 
+programming_prompt_requests_native_mobile_ui_sections() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'ui quality|screen section|screen sections|atlas section|atlas sections|flat list|real atlas sections|source-backed ir primitives' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'render-mobile|mainactivity|contentview|generated android|generated ios|android mainactivity|ios host|host/contentview' || return 1
+  return 0
+}
+
 programming_prompt_is_source_contract_verification() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
@@ -724,6 +760,35 @@ programming_source_contract_native_mobile_platform_ready() {
   [ -f "$workspace_path/generated/mobile/ios/project.yml" ] || return 1
   [ -f "$workspace_path/generated/mobile/ios/Host/App.swift" ] || return 1
   [ -f "$workspace_path/generated/mobile/ios/Host/ContentView.swift" ] || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_ui_sections_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_platform_ready "$workspace_path" || return 1
+  android_activity="$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"
+  ios_content="$workspace_path/generated/mobile/ios/Host/ContentView.swift"
+  [ -f "$android_activity" ] || return 1
+  [ -f "$ios_content" ] || return 1
+  for required_section in \
+    'SECTION: Atlas' \
+    'SECTION: Discovery' \
+    'SECTION: Simulation' \
+    'SECTION: Events' \
+    'SECTION: Procedures' \
+    'SECTION: Deadlines' \
+    'SECTION: Mitigations' \
+    'SECTION: Privacy' \
+    'SECTION: Reports' \
+    'SECTION: Source Inspection'
+  do
+    grep -q "$required_section" "$android_activity" 2>/dev/null || return 1
+  done
+  grep -q 'Section("Workflows")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Events")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Deadlines")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Mitigations")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Source Inspection")' "$ios_content" 2>/dev/null || return 1
   return 0
 }
 
@@ -1664,6 +1729,10 @@ programming_apply_source_contract_native_mobile_platform_renderer() {
   [ -d "$workspace_path" ] || return 1
   programming_prompt_requests_native_mobile_platform_renderer "$prompt_text" || return 1
   programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
+  ui_sections_request=0
+  if programming_prompt_requests_native_mobile_ui_sections "$prompt_text"; then
+    ui_sections_request=1
+  fi
 
   cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
@@ -1713,11 +1782,14 @@ mkdir -p \
 screen_titles=$(jq -r '.app.screens[].title' "$ir_path")
 primary_title=$(printf '%s\n' "$screen_titles" | sed -n '1p')
 [ -n "$primary_title" ] || primary_title="$app_name"
-android_items=$(jq -r '.app.screens[] | "        items.add(\"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-ios_items=$(jq -r '.app.screens[] | "        \"" + (.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+  android_items=$(jq -r '.app.screens[] | "        items.add(\"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+  ios_items=$(jq -r '.app.screens[] | "        \"" + (.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+  android_event_items=$(jq -r '.app.domain.eventTypes[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+  android_deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+  android_mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+  event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+  deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+  mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
 event_java=$(jq -r '.app.domain.eventTypes[]? | "        eventTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
 deadline_java=$(jq -r '.app.domain.deadlineTypes[]? | "        deadlineTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
 mitigation_java=$(jq -r '.app.domain.mitigationOptions[]? | "        mitigationOptions.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
@@ -1820,10 +1892,14 @@ $android_items
         items.add("  - Deep Survey");
         items.add("SECTION: Simulation");
         items.add("  - ScenarioSimulator");
+        items.add("SECTION: Events");
+$android_event_items
         items.add("SECTION: Procedures");
         items.add("  - EscalationPath");
-        items.add("  - Deadlines");
-        items.add("  - Mitigations");
+        items.add("SECTION: Deadlines");
+$android_deadline_items
+        items.add("SECTION: Mitigations");
+$android_mitigation_items
         items.add("SECTION: Privacy");
         items.add("  - PurgeControls");
         items.add("SECTION: Reports");
@@ -2030,11 +2106,17 @@ require_grep 'ScenarioSimulator' generated/mobile/android/app/src/main/java/app/
 require_grep 'SECTION: Atlas' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android atlas section'
 require_grep 'SECTION: Discovery' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android discovery section'
 require_grep 'SECTION: Simulation' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android simulation section'
+require_grep 'SECTION: Events' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android events section'
 require_grep 'SECTION: Procedures' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android procedures section'
+require_grep 'SECTION: Deadlines' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android deadlines section'
+require_grep 'SECTION: Mitigations' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android mitigations section'
 require_grep 'SECTION: Privacy' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android privacy section'
 require_grep 'SECTION: Reports' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android reports section'
 require_grep 'SECTION: Source Inspection' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android source inspection section'
 require_grep 'Section("Workflows")' generated/mobile/ios/Host/ContentView.swift 'iOS workflow section'
+require_grep 'Section("Events")' generated/mobile/ios/Host/ContentView.swift 'iOS events section'
+require_grep 'Section("Deadlines")' generated/mobile/ios/Host/ContentView.swift 'iOS deadlines section'
+require_grep 'Section("Mitigations")' generated/mobile/ios/Host/ContentView.swift 'iOS mitigations section'
 require_grep 'Section("Source Inspection")' generated/mobile/ios/Host/ContentView.swift 'iOS source inspection section'
 require_grep 'eventTypes' app-blueprint/mobile.ir.yaml 'event type model'
 require_grep 'simulationScenarios' app-blueprint/mobile.ir.yaml 'simulation scenario model'
@@ -2087,16 +2169,29 @@ EOF
     done < "$changed_paths_out"
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged platform renderer changes"
-    elif (cd "$workspace_path" && git commit -m "Generate buildable native mobile skeletons" >/dev/null 2>&1); then
-      commit_status="committed source-backed native mobile platform renderer"
     else
-      commit_status="git commit failed"
+      commit_message="Generate buildable native mobile skeletons"
+      commit_status="committed source-backed native mobile platform renderer"
+      if [ "$ui_sections_request" -eq 1 ]; then
+        commit_message="Render source-backed native mobile UI sections"
+        commit_status="committed source-backed native mobile UI section renderer"
+      fi
+      if (cd "$workspace_path" && git commit -m "$commit_message" >/dev/null 2>&1); then
+        :
+      else
+        commit_status="git commit failed"
+      fi
     fi
   fi
 
   {
-    printf 'Applied source-backed native-mobile platform renderer upgrade.\n'
-    printf 'Generated Android Gradle and iOS SwiftUI/XcodeGen skeletons from app-blueprint/mobile.ir.yaml.\n'
+    if [ "$ui_sections_request" -eq 1 ]; then
+      printf 'Applied source-backed native-mobile UI section renderer upgrade.\n'
+      printf 'Generated Android and iOS atlas sections from app-blueprint/mobile.ir.yaml.\n'
+    else
+      printf 'Applied source-backed native-mobile platform renderer upgrade.\n'
+      printf 'Generated Android Gradle and iOS SwiftUI/XcodeGen skeletons from app-blueprint/mobile.ir.yaml.\n'
+    fi
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
