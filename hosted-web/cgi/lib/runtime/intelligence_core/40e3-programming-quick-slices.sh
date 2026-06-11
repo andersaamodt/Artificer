@@ -456,6 +456,48 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_verify_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.78
+
+COMMANDS:
+- sh scripts/render-mobile.sh
+- sh scripts/validate.sh
+- git status --short --untracked-files=no
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+yes
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- verifying generated native-mobile artifacts, validation contract, and clean tracked worktree
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+Outcome: Implemented the source-backed native mobile scaffold and generated Android/iOS artifacts.
+Verification Evidence: Ran render and validation scripts from the generated project.
+Risks: This is a v1 skeleton with placeholder legal source data, not live legal advice.
+Next Improvement: Expand the mobile renderer into full platform projects and replace placeholder jurisdiction data with sourced local datasets.
+EOF
+}
+
 programming_prompt_requests_native_mobile_contract() {
   prompt_text=$1
   if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then
@@ -867,6 +909,21 @@ EOF
     printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
   } > "$changed_paths_out"
 
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    while IFS= read -r scaffold_rel_path; do
+      [ -n "$(trim "$scaffold_rel_path")" ] || continue
+      (cd "$workspace_path" && git add -- "$scaffold_rel_path")
+    done < "$changed_paths_out"
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged scaffold changes"
+    elif (cd "$workspace_path" && git commit -m "Build source-backed native mobile scaffold" >/dev/null 2>&1); then
+      commit_status="committed source-backed native mobile scaffold"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
   {
     printf 'Applied source-backed native-mobile scaffold.\n'
     printf 'App: %s\n' "$app_name"
@@ -877,6 +934,7 @@ EOF
     printf '\nValidation:\n'
     printf '%s\n' 'sh scripts/render-mobile.sh'
     printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
 
   return 0
