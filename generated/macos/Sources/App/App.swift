@@ -1617,15 +1617,20 @@ private struct SidebarRuntimeStatusLine: View {
     guard model.coreStatusKnown else {
       return "Checking runtime..."
     }
+    let runtimePart: String
+    if model.coreReady {
+      runtimePart = "Core ready"
+    } else if !model.compiledCoreIssueStatus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      runtimePart = model.compiledCoreIssueLabel
+    } else {
+      runtimePart = "Core missing"
+    }
     guard let health = model.health else {
-      if model.coreReady {
-        return "Core ready"
-      }
-      return "Core missing"
+      return runtimePart
     }
     let modelName = health.defaultModel.trimmingCharacters(in: .whitespacesAndNewlines)
     let modelPart = modelName.isEmpty ? "No default model" : modelName
-    return "\(model.coreReady ? "Core ready" : "Core missing") · \(modelPart) · \(health.installedModelCount) installed"
+    return "\(runtimePart) · \(modelPart) · \(health.installedModelCount) installed"
   }
 
   private var statusHelp: String {
@@ -1633,10 +1638,21 @@ private struct SidebarRuntimeStatusLine: View {
       return "Checking compiled core and runtime status."
     }
     if let health = model.health {
-      return "\(model.coreReady ? "Core runtime ready" : "Core runtime missing"). Default model: \(health.defaultModel). Installed models: \(health.installedModelCount)."
+      let runtimeHelp: String
+      if model.coreReady {
+        runtimeHelp = "Core runtime ready"
+      } else if !model.compiledCoreIssueStatus.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        runtimeHelp = "Compiled core \(model.compiledCoreIssueLabel.lowercased())"
+      } else {
+        runtimeHelp = "Core runtime missing"
+      }
+      return "\(runtimeHelp). Default model: \(health.defaultModel). Installed models: \(health.installedModelCount)."
     }
     if model.resolvedCoreRoot.isEmpty {
       return "Set the Artificer core root in Preferences."
+    }
+    if !model.compiledCoreIssueDetail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return model.compiledCoreIssueDetail
     }
     return model.resolvedCoreRoot
   }
@@ -1645,12 +1661,18 @@ private struct SidebarRuntimeStatusLine: View {
     guard model.coreStatusKnown else {
       return "clock"
     }
+    if model.compiledCoreIssueStatus == "blocked-execution-policy" {
+      return "hand.raised.slash"
+    }
     return model.coreReady ? "checkmark.circle" : "exclamationmark.triangle"
   }
 
   private var statusSymbolColor: Color {
     guard model.coreStatusKnown else {
       return .secondary
+    }
+    if model.compiledCoreIssueStatus == "blocked-execution-policy" {
+      return .orange
     }
     return model.coreReady ? .secondary : .orange
   }
@@ -9484,7 +9506,9 @@ private final class ArtificerModel: ObservableObject {
     if shouldRestoreComposerDraft {
       restorePromptDraft(for: response.session)
     }
-    await loadQueueItems()
+    Task { [weak self] in
+      await self?.loadQueueItems()
+    }
     refreshSelectedSessionPolling()
     if let nextStatus {
       statusMessage = nextStatus
@@ -9755,15 +9779,32 @@ private final class ArtificerModel: ObservableObject {
     pendingArchiveSessionKey = ""
     pendingAttachments.removeAll()
     let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    var openedImmediately = false
     if let cachedDetail = sessionDetailsByKey[key] {
       selectedSession = cachedDetail
+      restorePromptDraft(for: cachedDetail)
+      openedImmediately = true
+    } else if let localDetail = loadSessionDetailFromFilesystem(projectID: projectID, sessionID: sessionID) {
+      cacheSessionDetail(localDetail)
+      selectedSession = localDetail
+      reconcilePendingPrompts(with: localDetail)
+      restorePromptDraft(for: localDetail)
+      openedImmediately = true
     } else if let summary = (sessionsByProject[projectID] ?? []).first(where: { $0.id == sessionID }) {
       selectedSession = SessionDetail(summary: summary)
+      openedImmediately = true
     }
-    statusMessage = "Opening thread..."
-    await loadSelectedSession(status: "Thread opened.", trackBusy: false)
-    await saveSelectedVoiceTarget(projectID: projectID, sessionID: sessionID)
-    await loadGitStatusAndBranches()
+    statusMessage = openedImmediately ? "Thread opened." : "Opening thread..."
+    await loadSelectedSession(
+      status: openedImmediately ? nil : "Thread opened.",
+      trackBusy: false,
+      showLoadingOverlay: !openedImmediately,
+      restoreComposerDraft: !openedImmediately
+    )
+    Task { [weak self] in
+      await self?.saveSelectedVoiceTarget(projectID: projectID, sessionID: sessionID)
+      await self?.loadGitStatusAndBranches()
+    }
   }
 
   func setSelectedSessionModel(_ modelName: String) async {
