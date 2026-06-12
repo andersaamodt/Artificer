@@ -396,7 +396,7 @@ case "$resident_agents_processed" in
 esac
 
 if [ "$ok" = "1" ]; then
-  state_json=$(api_post_json "$(form_body action state)")
+  state_json=$(api_post_json "$(form_body action state level light cached 1)")
   targets=$(queue_targets_from_state_json "$state_json")
 
   max_runs=${ARTIFICER_AUTOMATION_MAX_RUNS_PER_TICK:-1}

@@ -1045,7 +1045,9 @@ private struct WorkspaceSidebar: View {
 
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 4) {
-          if model.projects.isEmpty {
+          if model.projects.isEmpty && model.statusMessage == "Loading threads..." {
+            SidebarLoadingState(message: model.statusMessage)
+          } else if model.projects.isEmpty {
             EmptySidebarState(model: model)
           } else if model.organizeMode == "chrono" {
             let entries = model.chronoSidebarEntries
@@ -1643,6 +1645,21 @@ private struct EmptySidebarState: View {
   }
 }
 
+private struct SidebarLoadingState: View {
+  let message: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ProgressView()
+        .controlSize(.small)
+      Text(message)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+    }
+    .padding(8)
+  }
+}
+
 private struct SidebarRuntimeStatusLine: View {
   @ObservedObject var model: ArtificerModel
 
@@ -1693,7 +1710,18 @@ private struct SessionDetailView: View {
       Divider()
 
       if model.selectedSession == nil && model.activeDraftProjectID == nil {
-        EmptyStateView(title: "No Session Selected", systemImage: "message", detail: "Select or create a session.")
+        if model.isHydratingSelectedProject {
+          VStack(spacing: 10) {
+            ProgressView()
+              .controlSize(.regular)
+            Text(model.loadingSelectionMessage)
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          EmptyStateView(title: "No Session Selected", systemImage: "message", detail: "Select or create a session.")
+        }
       } else {
         if let session = model.selectedSession {
           SessionAttentionStrip(model: model, session: session)
@@ -2270,25 +2298,110 @@ private struct MessageView: View {
   let message: Message
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(message.role.capitalized)
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-      ZStack(alignment: .topTrailing) {
-        Text(message.content)
-          .textSelection(.enabled)
-          .font(message.role == "tool" ? .system(.body, design: .monospaced) : .body)
-          .padding(10)
-          .padding(.trailing, 30)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        FloatingIconButton(title: "Copy message", systemImage: "doc.on.doc", size: 26) {
-          copyToPasteboard(message.content)
+    if message.role == "assistant",
+       let split = splitAssistantTraceMessage(message.content) {
+      VStack(alignment: .leading, spacing: 8) {
+        if !split.answer.isEmpty {
+          ZStack(alignment: .topTrailing) {
+            Text(split.answer)
+              .textSelection(.enabled)
+              .font(.body)
+              .padding(10)
+              .padding(.trailing, 30)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            FloatingIconButton(title: "Copy message", systemImage: "doc.on.doc", size: 26) {
+              copyToPasteboard(split.answer)
+            }
+            .padding(5)
+          }
+          .background(Color(nsColor: .textBackgroundColor))
+          .clipShape(RoundedRectangle(cornerRadius: 8))
         }
-        .padding(5)
+        DisclosureGroup {
+          Text(split.trace)
+            .textSelection(.enabled)
+            .font(.system(size: 12, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(Color(nsColor: .textBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        } label: {
+          HStack(spacing: 8) {
+            Text("Thinking")
+              .font(.footnote.weight(.semibold))
+              .foregroundStyle(.secondary)
+            Spacer()
+          }
+        }
       }
-      .background(message.role == "user" ? Color.accentColor.opacity(0.10) : Color(nsColor: .textBackgroundColor))
-      .clipShape(RoundedRectangle(cornerRadius: 8))
+      .padding(.vertical, 2)
+    } else {
+      VStack(alignment: .leading, spacing: 6) {
+        if let roleLabel = visibleRoleLabel {
+          Text(roleLabel)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        ZStack(alignment: .topTrailing) {
+          Text(message.content)
+            .textSelection(.enabled)
+            .font(message.role == "tool" ? .system(.body, design: .monospaced) : .body)
+            .padding(10)
+            .padding(.trailing, 30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          FloatingIconButton(title: "Copy message", systemImage: "doc.on.doc", size: 26) {
+            copyToPasteboard(message.content)
+          }
+          .padding(5)
+        }
+        .background(message.role == "user" ? Color.accentColor.opacity(0.10) : Color(nsColor: .textBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+      }
     }
+  }
+
+  private var visibleRoleLabel: String? {
+    switch message.role {
+    case "assistant", "user":
+      return nil
+    case "tool":
+      return "Tool"
+    case "system":
+      return "System"
+    default:
+      let trimmed = message.role.trimmingCharacters(in: .whitespacesAndNewlines)
+      return trimmed.isEmpty ? nil : trimmed.capitalized
+    }
+  }
+
+  private func assistantLooksLikeTrace(_ text: String) -> Bool {
+    let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !raw.isEmpty else { return false }
+    if raw.localizedCaseInsensitiveContains("Thinking Process:") || raw.localizedCaseInsensitiveContains("...done thinking.") {
+      return true
+    }
+    if raw.range(of: #"^##\s+\d{4}-\d{2}-\d{2}T"#, options: .regularExpression) != nil {
+      return true
+    }
+    let controlScaffoldPattern = #"MODE_UPDATE:|PLAN_UPDATE:|DONE_CLAIM:|Transition:\s+[A-Z]+\s*->\s*[A-Z]+|Checkpoint:|final action plan|Next Action:\s*Completion Criteria:"#
+    let agentModePattern = #"\b(INVESTIGATE|DESIGN|IMPLEMENT|VERIFY|DONE)\b"#
+    if raw.range(of: controlScaffoldPattern, options: .regularExpression) != nil,
+       raw.range(of: agentModePattern, options: .regularExpression) != nil {
+      return true
+    }
+    let operationalTracePattern = #"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]|^Goal:|^Subgoals:|^Run mode directive:|^Changes made this run|^Outcome:|^Verification Evidence:|^Risks:|^Next Improvement:"#
+    return raw.range(of: operationalTracePattern, options: .regularExpression) != nil
+  }
+
+  private func splitAssistantTraceMessage(_ text: String) -> (trace: String, answer: String)? {
+    let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard assistantLooksLikeTrace(raw) else { return nil }
+    if let markerRange = raw.range(of: "...done thinking.") {
+      let trace = raw[..<markerRange.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+      let answer = raw[markerRange.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+      return (String(trace), String(answer))
+    }
+    return (raw, "")
   }
 }
 
@@ -6636,7 +6749,13 @@ private final class ArtificerModel: ObservableObject {
     if activeDraftProjectID != nil {
       return "Draft (unsent)"
     }
-    return selectedSession?.title ?? "Artificer"
+    if let title = selectedSession?.title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return title
+    }
+    if let selectedProject, !selectedProject.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return selectedProject.name
+    }
+    return "Artificer"
   }
 
   var projectActionProject: Project? {
@@ -6868,8 +6987,27 @@ private final class ArtificerModel: ObservableObject {
   }
 
   var isSelectedSessionLoading: Bool {
+    if activeDraftProjectID != nil {
+      return false
+    }
     guard let selectedProjectID, let selectedSessionID else { return false }
     return loadingSessionKey == archiveKey(projectID: selectedProjectID, sessionID: selectedSessionID)
+  }
+
+  var isHydratingSelectedProject: Bool {
+    guard let selectedProjectID else { return false }
+    if activeDraftProjectID != nil || selectedSession != nil {
+      return false
+    }
+    if creatingSessionProjectIDs.contains(selectedProjectID) {
+      return true
+    }
+    return sessionsByProject[selectedProjectID] == nil
+  }
+
+  var loadingSelectionMessage: String {
+    let trimmed = statusMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? "Loading threads..." : trimmed
   }
 
   func isProjectExpanded(_ projectID: String) -> Bool {
@@ -7766,8 +7904,10 @@ private final class ArtificerModel: ObservableObject {
     guard let session else { return [] }
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
     let pending = pendingPromptMessagesBySessionKey[key] ?? []
-    guard !pending.isEmpty else { return session.messages }
-    var merged = session.messages
+    var merged = session.messages.filter { message in
+      !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    guard !pending.isEmpty else { return merged }
     for message in pending where !messagesContainUserPrompt(merged, content: message.content) {
       merged.append(message)
     }
@@ -8035,7 +8175,7 @@ private final class ArtificerModel: ObservableObject {
     Task { [weak self] in
       await self?.refreshDoctor()
       await self?.loadDesktopPrefs()
-      await self?.refreshAll()
+      await self?.refreshBootstrapSurfaces()
     }
   }
 
@@ -8067,42 +8207,77 @@ private final class ArtificerModel: ObservableObject {
     await loadGitStatusAndBranches()
   }
 
+  func refreshBootstrapSurfaces() async {
+    await loadHealth()
+    await loadModelData()
+    await loadLlmRuntimeSettings()
+    await loadCoreCapabilities()
+    await loadCoreFeatureState()
+    await loadTriage()
+    await loadDaemonStatus()
+    await loadAutomations()
+    await loadDesktopPrefs()
+    await loadRemoteStatus()
+    await loadDictationStatus()
+    await loadDictationPreferences()
+    await loadSelfImproveSettings()
+    await loadModeRuntime()
+    await loadGitRuntimeSettings()
+    await loadGitStatusAndBranches()
+  }
+
   func hydrateStartupSidebar() async {
     startupSidebarReady = true
     statusMessage = "Loading threads..."
     await loadStartupProjectSnapshot()
+    Task { [weak self] in
+      await self?.enrichProjectCatalogAfterStartup()
+    }
   }
 
   private func loadStartupProjectSnapshot() async {
     let prior = selectedProjectID
-    let stateResult = await runBackend("projects-state", trackBusy: false)
-    var response = decode(ProjectsResponse.self, from: stateResult)
-    if let stateResponse = decode(MultiAgentStateResponse.self, from: stateResult) {
-      multiAgentCatalog = stateResponse.multiAgentCatalog
-    }
-    if response == nil || response?.projects.isEmpty == true {
-      let result = await runBackend("projects", trackBusy: false)
-      response = decode(ProjectsResponse.self, from: result)
-    }
+    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    let response = decode(ProjectsResponse.self, from: stateResult)
     guard let response else {
       statusMessage = "Runtime is still loading."
       return
     }
-    projects = response.projects.filter { $0.pathExists }.sorted { left, right in
+    applyProjectCatalog(response.projects, priorSelection: prior)
+    startupSidebarReady = true
+  }
+
+  private func enrichProjectCatalogAfterStartup() async {
+    let prior = selectedProjectID
+    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    if let response = decode(ProjectsResponse.self, from: stateResult), !response.projects.isEmpty {
+      applyProjectCatalog(response.projects, priorSelection: prior)
+    }
+    await loadWorkspaceDraftSummaries(for: projects)
+    await loadAllSessions(status: "Threads loaded.")
+    await loadGitStatusAndBranches()
+    Task { [weak self] in
+      try? await Task.sleep(nanoseconds: 3_000_000_000)
+      await self?.refreshMultiAgentCatalog()
+    }
+  }
+
+  private func applyProjectCatalog(_ sourceProjects: [Project], priorSelection: String?) {
+    let visibleProjects = sourceProjects.filter { $0.pathExists }.sorted { left, right in
       left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
     }
+    projects = visibleProjects
     pruneSidebarOrdering()
-    if let prior, projects.contains(where: { $0.id == prior }) {
-      selectedProjectID = prior
-    } else if let selectedProjectID, projects.contains(where: { $0.id == selectedProjectID }) {
+    if let priorSelection, visibleProjects.contains(where: { $0.id == priorSelection }) {
+      selectedProjectID = priorSelection
+    } else if let selectedProjectID, visibleProjects.contains(where: { $0.id == selectedProjectID }) {
       self.selectedProjectID = selectedProjectID
     } else {
-      selectedProjectID = projects.first?.id
+      selectedProjectID = visibleProjects.first?.id
     }
     if let selectedProjectID {
       expandedProjectIDs.insert(selectedProjectID)
     }
-    startupSidebarReady = true
   }
 
   func loadPreferences() async {
@@ -8489,31 +8664,20 @@ private final class ArtificerModel: ObservableObject {
 
   func loadProjects() async {
     let prior = selectedProjectID
+    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    let response = decode(ProjectsResponse.self, from: stateResult)
+    guard let response else { return }
+    applyProjectCatalog(response.projects, priorSelection: prior)
+    await loadWorkspaceDraftSummaries(for: projects)
+    await loadAllSessions(status: "Threads loaded.")
+    await loadGitStatusAndBranches()
+  }
+
+  func refreshMultiAgentCatalog() async {
     let stateResult = await runBackend("projects-state", trackBusy: false)
-    var response = decode(ProjectsResponse.self, from: stateResult)
     if let stateResponse = decode(MultiAgentStateResponse.self, from: stateResult) {
       multiAgentCatalog = stateResponse.multiAgentCatalog
     }
-    if response == nil || response?.projects.isEmpty == true {
-      let result = await runBackend("projects", trackBusy: false)
-      response = decode(ProjectsResponse.self, from: result)
-    }
-    guard let response else { return }
-    projects = response.projects.filter { $0.pathExists }.sorted { left, right in
-      left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
-    }
-    pruneSidebarOrdering()
-    await loadWorkspaceDraftSummaries(for: projects)
-    if let prior, projects.contains(where: { $0.id == prior }) {
-      selectedProjectID = prior
-    } else {
-      selectedProjectID = projects.first?.id
-    }
-    if let selectedProjectID {
-      expandedProjectIDs.insert(selectedProjectID)
-    }
-    await loadAllSessions(status: "Threads loaded.")
-    await loadGitStatusAndBranches()
   }
 
   func loadAllSessions(status nextStatus: String? = "Session loaded.") async {
@@ -8553,6 +8717,17 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  func refreshProjectSessionsInBackground(_ projectID: String) {
+    Task { [weak self] in
+      guard let self else { return }
+      guard let loadedSessions = await self.loadProjectSessions(projectID, trackBusy: false) else { return }
+      self.sessionsByProject[projectID] = loadedSessions
+      if self.selectedProjectID == projectID {
+        self.sessions = loadedSessions
+      }
+    }
+  }
+
   func loadSessionsForSelection(status nextStatus: String? = "Session loaded.") async {
     guard let projectID = selectedProjectID else {
       sessions = []
@@ -8571,13 +8746,17 @@ private final class ArtificerModel: ObservableObject {
       sessions = loadedSessions
       sessionsByProject[projectID] = loadedSessions
     } else if isProjectExpanded(projectID) {
-      if let loadedSessions = await loadProjectSessions(projectID, trackBusy: false) {
-        sessions = loadedSessions
-        sessionsByProject[projectID] = loadedSessions
-      }
+      refreshProjectSessionsInBackground(projectID)
     }
     if let selectedSessionID, sessions.contains(where: { $0.id == selectedSessionID }) {
       await loadSelectedSession(status: nextStatus)
+    } else if let selectedSessionID,
+              let current = selectedSession,
+              current.workspaceID == projectID,
+              current.id == selectedSessionID {
+      if let nextStatus {
+        statusMessage = nextStatus
+      }
     } else {
       preserveCurrentPromptDraft()
       selectedSessionID = sessions.first?.id
@@ -8627,6 +8806,7 @@ private final class ArtificerModel: ObservableObject {
     preserveCurrentPromptDraft()
     showingAutomations = false
     showingTriage = false
+    loadingSessionKey = ""
     activeDraftProjectID = nil
     selectedProjectID = projectID
     selectedSessionID = nil
@@ -8636,6 +8816,7 @@ private final class ArtificerModel: ObservableObject {
     pendingAttachments.removeAll()
     expandedProjectIDs.insert(projectID)
     statusMessage = "Opening draft..."
+    prompt = ""
     if let loadedDraft = await loadWorkspaceDraft(projectID) {
       prompt = loadedDraft
     } else {

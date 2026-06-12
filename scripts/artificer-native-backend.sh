@@ -55,6 +55,8 @@ Actions:
   background-agents-audit
   projects
   projects-state
+  projects-state-light
+  projects-state-light-uncached
   project-add PATH NAME [COMMAND_EXEC_MODE]
   project-rename WORKSPACE_ID NAME
   project-delete WORKSPACE_ID
@@ -624,6 +626,20 @@ api_get() {
   VOICE_RECOGNITION_ROOT_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_HF_HOME="$voice_hf_home" REQUEST_METHOD=GET QUERY_STRING="$query" "$(api_script)" 2>&1 | strip_cgi_headers
 }
 
+api_get_state() {
+  level_value=${1-}
+  cached_value=${2-}
+  if [ -n "$level_value" ] && [ -n "$cached_value" ]; then
+    api_get state level "$level_value" cached "$cached_value"
+    return
+  fi
+  if [ -n "$level_value" ]; then
+    api_get state level "$level_value"
+    return
+  fi
+  api_get state
+}
+
 api_post() {
   action_name=$1
   shift
@@ -1036,7 +1052,13 @@ case "$action" in
     runtime_client project list
     ;;
   projects-state)
-    api_get state
+    api_get_state
+    ;;
+  projects-state-light)
+    api_get_state light 1
+    ;;
+  projects-state-light-uncached)
+    api_get_state light 0
     ;;
   project-add)
     path_value=${1-}
