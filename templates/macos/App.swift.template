@@ -122,6 +122,25 @@ private func decodeJSONString<T: Decodable>(_ type: T.Type, from string: String,
   return decoded
 }
 
+private func textLooksLikeOperationalTrace(_ text: String) -> Bool {
+  let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !raw.isEmpty else { return false }
+  if raw.localizedCaseInsensitiveContains("Thinking Process:") || raw.localizedCaseInsensitiveContains("...done thinking.") {
+    return true
+  }
+  if raw.range(of: #"^##\s+\d{4}-\d{2}-\d{2}T"#, options: .regularExpression) != nil {
+    return true
+  }
+  let controlScaffoldPattern = #"MODE_UPDATE:|PLAN_UPDATE:|DONE_CLAIM:|Transition:\s+[A-Z]+\s*->\s*[A-Z]+|Checkpoint:|final action plan|Next Action:\s*Completion Criteria:"#
+  let agentModePattern = #"\b(INVESTIGATE|DESIGN|IMPLEMENT|VERIFY|DONE)\b"#
+  if raw.range(of: controlScaffoldPattern, options: .regularExpression) != nil,
+     raw.range(of: agentModePattern, options: .regularExpression) != nil {
+    return true
+  }
+  let operationalTracePattern = #"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]|^Goal:|^Subgoals:|^Run mode directive:|^Changes made this run|^Outcome:|^Verification Evidence:|^Risks:|^Next Improvement:"#
+  return raw.range(of: operationalTracePattern, options: .regularExpression) != nil
+}
+
 @main
 struct ArtificerNativeApp: App {
   @NSApplicationDelegateAdaptor(ArtificerAppDelegate.self) private var appDelegate
@@ -1665,9 +1684,9 @@ private struct SidebarRuntimeStatusLine: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: model.coreReady ? "checkmark.circle" : "exclamationmark.triangle")
+      Image(systemName: statusSymbolName)
         .font(.system(size: 11, weight: .medium))
-        .foregroundColor(model.coreReady ? .secondary : .orange)
+        .foregroundColor(statusSymbolColor)
       Text(statusText)
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
@@ -1679,6 +1698,9 @@ private struct SidebarRuntimeStatusLine: View {
   }
 
   private var statusText: String {
+    guard model.coreStatusKnown else {
+      return "Checking runtime..."
+    }
     guard let health = model.health else {
       if model.coreReady {
         return "Core ready"
@@ -1691,6 +1713,9 @@ private struct SidebarRuntimeStatusLine: View {
   }
 
   private var statusHelp: String {
+    guard model.coreStatusKnown else {
+      return "Checking compiled core and runtime status."
+    }
     if let health = model.health {
       return "\(model.coreReady ? "Core runtime ready" : "Core runtime missing"). Default model: \(health.defaultModel). Installed models: \(health.installedModelCount)."
     }
@@ -1698,6 +1723,20 @@ private struct SidebarRuntimeStatusLine: View {
       return "Set the Artificer core root in Preferences."
     }
     return model.resolvedCoreRoot
+  }
+
+  private var statusSymbolName: String {
+    guard model.coreStatusKnown else {
+      return "clock"
+    }
+    return model.coreReady ? "checkmark.circle" : "exclamationmark.triangle"
+  }
+
+  private var statusSymbolColor: Color {
+    guard model.coreStatusKnown else {
+      return .secondary
+    }
+    return model.coreReady ? .secondary : .orange
   }
 }
 
@@ -2048,8 +2087,8 @@ private struct RunTraceSummaryView: View {
               .buttonStyle(.borderless)
             }
           }
-          if event.shouldShowFooterStreamPreview, !event.streamTextPreview.isEmpty {
-            Text(event.streamTextPreview)
+          if event.shouldShowFooterStreamPreview, !event.displayStreamPreview.isEmpty {
+            Text(event.displayStreamPreview)
               .font(.footnote)
               .foregroundStyle(.secondary)
               .lineLimit(3)
@@ -2375,22 +2414,7 @@ private struct MessageView: View {
   }
 
   private func assistantLooksLikeTrace(_ text: String) -> Bool {
-    let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !raw.isEmpty else { return false }
-    if raw.localizedCaseInsensitiveContains("Thinking Process:") || raw.localizedCaseInsensitiveContains("...done thinking.") {
-      return true
-    }
-    if raw.range(of: #"^##\s+\d{4}-\d{2}-\d{2}T"#, options: .regularExpression) != nil {
-      return true
-    }
-    let controlScaffoldPattern = #"MODE_UPDATE:|PLAN_UPDATE:|DONE_CLAIM:|Transition:\s+[A-Z]+\s*->\s*[A-Z]+|Checkpoint:|final action plan|Next Action:\s*Completion Criteria:"#
-    let agentModePattern = #"\b(INVESTIGATE|DESIGN|IMPLEMENT|VERIFY|DONE)\b"#
-    if raw.range(of: controlScaffoldPattern, options: .regularExpression) != nil,
-       raw.range(of: agentModePattern, options: .regularExpression) != nil {
-      return true
-    }
-    let operationalTracePattern = #"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]|^Goal:|^Subgoals:|^Run mode directive:|^Changes made this run|^Outcome:|^Verification Evidence:|^Risks:|^Next Improvement:"#
-    return raw.range(of: operationalTracePattern, options: .regularExpression) != nil
+    textLooksLikeOperationalTrace(text)
   }
 
   private func splitAssistantTraceMessage(_ text: String) -> (trace: String, answer: String)? {
@@ -6469,6 +6493,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreRootDraft = ""
   @Published var resolvedCoreRoot = ""
   @Published var coreReady = false
+  @Published var coreStatusKnown = false
   @Published var compiledCoreBin = ""
   @Published var compiledCoreReady = false
   @Published var coreCapabilityRows: [CoreCapability] = []
@@ -8236,7 +8261,7 @@ private final class ArtificerModel: ObservableObject {
     guard let selectedSession,
           let event = selectedSession.latestRunEvent,
           event.status == "running" else { return nil }
-    let preview = event.streamTextPreview.trimmingCharacters(in: .whitespacesAndNewlines)
+    let preview = event.displayStreamPreview.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !preview.isEmpty else { return nil }
     return preview
   }
@@ -8535,6 +8560,7 @@ private final class ArtificerModel: ObservableObject {
   func refreshDoctor() async {
     let result = await runBackend("doctor")
     guard let doctor = decode(DoctorResponse.self, from: result) else { return }
+    coreStatusKnown = true
     coreReady = doctor.coreReady
     resolvedCoreRoot = doctor.coreRoot
     compiledCoreBin = doctor.compiledCoreBin
@@ -12355,6 +12381,15 @@ private struct RunEvent: Identifiable, Decodable, Hashable {
     let trimmed = streamText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return assistant.trimmingCharacters(in: .whitespacesAndNewlines) }
     return trimmed
+  }
+
+  var displayStreamPreview: String {
+    let preview = streamTextPreview.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !preview.isEmpty else { return "" }
+    if textLooksLikeOperationalTrace(preview) {
+      return "Thinking..."
+    }
+    return preview
   }
 
   var changeSummary: RunChangeSummary {
