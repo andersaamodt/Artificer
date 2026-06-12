@@ -6626,6 +6626,7 @@ private final class ArtificerModel: ObservableObject {
   private var sidebarOrderSaveTask: Task<Void, Never>?
   private var selectedSessionPollTask: Task<Void, Never>?
   private var submissionRefreshTask: Task<Void, Never>?
+  private var desktopPrefsSyncTask: Task<Void, Never>?
   private var selectedSessionPollKey = ""
   private var pendingPromptMessagesBySessionKey: [String: [Message]] = [:]
   private var pendingPromptStatusBySessionKey: [String: String] = [:]
@@ -7647,6 +7648,8 @@ private final class ArtificerModel: ObservableObject {
       while !Task.isCancelled {
         try? await Task.sleep(nanoseconds: 700_000_000)
         guard !Task.isCancelled else { return }
+        await self.loadDesktopPrefs()
+        guard !Task.isCancelled else { return }
         guard self.selectedProjectID == projectID, self.selectedSessionID == sessionID else { return }
         await self.loadSelectedSession(status: nil, trackBusy: false, showLoadingOverlay: false)
       }
@@ -8198,10 +8201,23 @@ private final class ArtificerModel: ObservableObject {
 
   func bootstrap() async {
     await hydrateStartupSidebar()
+    startDesktopPrefsSync()
     Task { [weak self] in
       await self?.refreshDoctor()
       await self?.loadDesktopPrefs()
       await self?.refreshBootstrapSurfaces()
+    }
+  }
+
+  private func startDesktopPrefsSync() {
+    desktopPrefsSyncTask?.cancel()
+    desktopPrefsSyncTask = Task { [weak self] in
+      guard let self else { return }
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        guard !Task.isCancelled else { return }
+        await self.loadDesktopPrefs()
+      }
     }
   }
 
@@ -8818,7 +8834,6 @@ private final class ArtificerModel: ObservableObject {
     if shouldRestoreComposerDraft {
       restorePromptDraft(for: response.session)
     }
-    await saveSelectedVoiceTarget(projectID: projectID, sessionID: sessionID)
     await loadQueueItems()
     refreshSelectedSessionPolling()
     if let nextStatus {
@@ -9497,9 +9512,20 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func loadDesktopPrefs() async {
+    let previousProjectID = selectedProjectID
+    let previousSessionID = selectedSessionID
     let result = await runBackend("desktop-prefs-get", trackBusy: false)
     if let prefs = decode(DesktopPrefsResponse.self, from: result) {
       applyDesktopPrefs(prefs)
+      let projectChanged = !prefs.selectedWorkspaceID.isEmpty && prefs.selectedWorkspaceID != previousProjectID
+      let sessionChanged = prefs.selectedConversationID != previousSessionID
+      if projectChanged || sessionChanged {
+        if let selectedProjectID {
+          expandedProjectIDs.insert(selectedProjectID)
+        }
+        await loadSessionsForSelection(status: nil)
+        await loadGitStatusAndBranches()
+      }
     }
   }
 
