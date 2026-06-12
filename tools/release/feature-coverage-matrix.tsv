@@ -15,11 +15,16 @@ programming_coder_lane_routing	Programming runs choose quick or deep code-specia
 runtime_capability_guided_effort_profile	Ordinary runs can raise reasoning floor and iteration minima from measured benchmark-guidance families, and report the resulting benchmark-aware effort profile in the stream.	test-capability-guided-effort-profile.sh,test-capability-guided-effort-profile-surface.sh
 capability_benchmark_internal_closure_report	Recent internal benchmark scorecards produce family-level improving/flat/regressing trajectories that propagate into runtime signals and ordinary-run guidance.	test-capability-benchmark-internal-closure-report.sh,test-self-improve-runtime-capability-benchmark.sh,test-runtime-capability-guidance-block.sh
 control_plane_runtime_api	Headless control-plane describe, health, projects, sessions, session events, and embedding-client flows succeed against isolated runtime state with stable JSON envelopes.	test-control-plane-runtime-api.sh
+api_bootstrap_control_plane	CGI bootstrap emits a valid JSON response envelope and the headless runtime client can use the control-plane API immediately from isolated state.	test-api-bootstrap-control-plane.sh
+control_plane_bootstrap_helper_dispatch	Bootstrap helper resolution stays shell-safe and dispatches Wizardry path helpers compatibly through the control plane.	test-control-plane-bootstrap-helper-dispatch.sh
 control_plane_session_run_next_runtime	Headless session control-plane clients can dequeue and execute the next queued run through the same backend runtime path the GUI uses, with refreshed session messages, queue state, trace, and accurate idle/busy stream identifiers returned afterward.	test-control-plane-session-run-next-runtime.sh,test-control-plane-session-run-next-idle-busy.sh
 control_plane_attention_workflow	Headless attention surfaces list pending approvals and decisions and can answer them durably back into session state.	test-control-plane-attention-workflow.sh
 control_plane_attention_resume_runtime	Headless clients can hit a real approval gate, answer it through attention surfaces, and resume the same queued session to completion through `session run-next` without the GUI.	test-control-plane-attention-resume-runtime.sh
+control_plane_decision_resume_runtime	Headless clients can answer a pending decision, queue exactly one continuation, and resume the same session to completion through `session run-next`.	test-control-plane-decision-resume-runtime.sh
+decision_answer_queue_resume	Decision answers in the GUI immediately arm the shared queue-resume flow and guard the no-continuation case with humane copy.	test-decision-answer-queue-resume-contract.sh
 control_plane_governed_general_chat_runtime	General chat runs route through governed reasoning without leaking internal trace text or degrading ordinary conversational output.	test-control-plane-governed-general-chat-runtime.sh
 control_plane_governed_general_reasoning_runtime	General reasoning runs engage governed transform structure and preserve humane final output through the control plane runtime.	test-control-plane-governed-general-reasoning-runtime.sh
+governed_kernel_health_timeout	Health/status surfaces fail closed quickly when the governed kernel hangs instead of stalling the control plane.	test-governed-kernel-health-timeout.sh
 control_plane_self_actuation_runtime	Headless self-actuation preview and apply route through the control plane with confirm-token and idempotency behavior preserved.	test-control-plane-self-actuation-runtime.sh
 runtime_lsp_code_context	Headless code-context requests can surface compact LSP diagnostics and symbols through the control plane when a local probe is available.	test-lsp-code-context-runtime.sh
 runtime_tool_hook_and_structured_evidence	Structured runtime evidence and internal tool hooks preserve git/LSP enrichment plus pre/post tool execution records without requiring the GUI.	test-tool-hook-and-structured-evidence.sh
@@ -32,6 +37,9 @@ automations_layout	Automations appears as left-nav section with right-pane workf
 automation_daemon_safety	Automation daemon calls remain timeout bounded, resident-agent ticks route through the compiled core, launchd uses one long-lived loop, and pause/resume state is durable.	test-automation-daemon-safety.sh
 native_dictation	Native app keeps local dictation controls, microphone capture, and shared voice-recognition backend wiring without exposing removed spoken command automations.	test-native-dictation-contract.sh
 native_backend_core_resolution	Native backend and automation daemon choose the newest usable compiled Artificer core binary while honoring explicit operator overrides.	test-native-backend-core-resolution.sh
+native_backend_core_timeout	Native backend returns a bounded, humane timeout error instead of hanging when the compiled core wedges.	test-native-backend-core-timeout.sh
+native_backend_session_fastpath	Native backend serves thread lists and lightweight thread detail directly from local state so conversation switching does not depend on control-plane round trips.	test-native-backend-session-fastpath.sh
+macos_native_backend_resolution	Packaged macOS backend resolves its staged runtime root and compiled core path from inside the app bundle.	test-macos-native-backend-resolution.sh
 native_macos_bundle_layout	macOS native bundle contains the native executable, compiled core, resource bundle, staged runtime, and accurate permission metadata.	test-macos-native-bundle-layout.sh
 native_linux_artifact_contract	Linux release artifact includes the generated native app, compiled core, resource bundle, staged runtime, and launcher contract.	test-linux-native-artifact-contract.sh
 release_bundle_compiled_core	Release bundle staging includes the compiled Artificer core in the expected runtime location for native app execution.	test-release-bundle-compiled-core.sh
@@ -68,6 +76,8 @@ self_improve_external_gap_prioritization	External baseline gap evidence, includi
 self_knowledge_self_actuation_quality	Self-knowledge teach/show payloads for self-actuation remain explicit, operational, and diagnostically complete.	test-self-knowledge-self-actuation-quality.sh
 model_catalog_metadata	Model rows preserve description optionality and always include size metadata.	test-model-catalog-installed-metadata.sh
 model_auto_refresh_recovery	Model list refresh loop recovers after failed fetch cycles.	test-model-auto-refresh-recovery.sh
+internal_model_streaming_gate	Internal model calls keep token streaming disabled unless explicitly marked user-visible.	test-internal-model-streaming-gate.sh
+model_api_timeout_no_cli_fallback	Model API timeout handling returns promptly and does not silently fall through into a CLI fallback path.	test-model-api-timeout-no-cli-fallback.sh
 ui_state_durable_backend	Desktop preferences persist via backend UI state API.	test-ui-state-durable-backend.sh
 frontend_module_bundle_order	Runtime module fragments remain bounded and deterministically bundled.	test-frontend-module-fragment-order.sh
 artificer_web_loader_contract	Artificer Web boot loader fetches split modules in parallel and switches to bounded full-bundle fallback with accurate copy.	test-artificer-web-loader-contract.sh
@@ -77,7 +87,14 @@ cgi_action_surface_contract	Public CGI action surface remains allowlisted and bo
 backend_modular_loaders	Large backend runtimes load from modular shard directories.	test-backend-modular-loaders.sh
 wizardry_runtime_fallback	Runtime bootstrap falls back to home wizardry install safely.	test-wizardry-runtime-fallback.sh
 core_runtime_perl_fallback	Core runtime optional perl helpers have safe fallbacks.	test-core-runtime-perl-fallback.sh
+local_script_exec_normalization	Local workspace scripts normalize to explicit interpreter execution without falling out of the command allowlist.	test-local-script-exec-normalization.sh
 local_paths_script_isolation	Local paths and assay script site roots remain isolated from repo tree.	test-local-paths-script-site-isolation.sh
+programming_controller_rich_reasoning_guard	Programming until-complete runs must override rich-reasoning quick-mode demotion so real implementation work still executes.	test-programming-controller-rich-reasoning-guard.sh
+programming_spec_contract_bootstrap	Programming runs with SPEC.md seed a typed contract plan and source contract immediately without waiting on a model call.	test-programming-spec-contract-bootstrap.sh
+source_contract_native_mobile_scaffold	Native-mobile source-contract progression preserves scaffold, renderer, source-expansion, app-depth, and verification gates for full-spec mobile builds.	test-source-contract-native-mobile-scaffold.sh
+spec_contract_design_seed	Design-mode programming runs with SPEC.md seed a bounded design contract and decision frame before controller model calls.	test-spec-contract-design-seed.sh
+spec_contract_investigate_seed	Investigate-mode programming runs with SPEC.md seed source-contract inspection before controller model calls instead of pausing on missing inputs.	test-spec-contract-investigate-seed.sh
+spec_contract_missing_input_decision_gate	Source-contract-aware missing-input policy proceeds on unspecified details when a binding spec exists and still pauses on truly blocking gaps.	test-spec-contract-missing-input-decision-gate.sh
 generated_artifacts_policy	Generated artifacts are either ignored or regenerated from canonical sources.	test-generated-artifacts-policy.sh
 publish_surface_defaults	Public publish surface avoids local/private defaults.	test-publish-surface-neutral-defaults.sh
 third_party_notices_integrity	Third-party notices remain present and consistent.	test-third-party-notices.sh

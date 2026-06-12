@@ -1269,6 +1269,14 @@ programming_prompt_primary_action_is_implementation() {
   if printf '%s' "$prompt_lower" | grep -Eq '^(make|implement|build|create|develop|produce|ship|update|deepen|extend|add|regenerate|complete|continue|repair|fix)[^a-z]'; then
     return 0
   fi
+  if printf '%s' "$prompt_lower" | grep -Eq 'next concrete implementation slice|implement the next|continue building|update the app|real improvement|make safe incremental progress|toward a complete .* app|toward full spec compliance'; then
+    case "$prompt_lower" in
+      *"should we implement"*'?'*|*"should we update"*'?'*|*"could we implement"*'?'*|*"could we update"*'?'*|*"someday"*'?'*)
+        return 1
+        ;;
+    esac
+    return 0
+  fi
   return 1
 }
 

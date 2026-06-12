@@ -50,6 +50,13 @@ doctor_json=$("$tmp_root/scripts/artificer-native-backend.sh" doctor)
 [ "$(compiled_core_bin "$doctor_json")" = "$debug_core" ] ||
   fail "native backend should prefer newer debug core over older release core"
 
+printf '#!/bin/sh\nsleep 10\n' > "$debug_core"
+chmod +x "$debug_core"
+touch -t 202601010104 "$debug_core"
+doctor_json=$("$tmp_root/scripts/artificer-native-backend.sh" doctor)
+[ "$(compiled_core_bin "$doctor_json")" = "$release_core" ] ||
+  fail "native backend should skip newer compiled cores that do not respond"
+
 doctor_json=$(ARTIFICER_CORE_BIN="$override_core" "$tmp_root/scripts/artificer-native-backend.sh" doctor)
 [ "$(compiled_core_bin "$doctor_json")" = "$override_core" ] ||
   fail "native backend should honor ARTIFICER_CORE_BIN"

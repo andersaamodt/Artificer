@@ -625,9 +625,19 @@ resolve_core_root() {
   done
 }
 
-core_root=$(resolve_core_root 2>/dev/null || true)
+core_root_cached=
+core_root_resolved=0
+
+current_core_root() {
+  if [ "${core_root_resolved:-0}" != 1 ]; then
+    core_root_cached=$(resolve_core_root 2>/dev/null || true)
+    core_root_resolved=1
+  fi
+  printf '%s\n' "$core_root_cached"
+}
 
 resolve_artificer_core_binary() {
+  core_root=$(current_core_root)
   if [ -n "${ARTIFICER_CORE_BIN-}" ]; then
     reject_line_breaks "$ARTIFICER_CORE_BIN" "Artificer core binary"
     [ -x "$ARTIFICER_CORE_BIN" ] && {
@@ -635,7 +645,7 @@ resolve_artificer_core_binary() {
       return 0
     }
   fi
-  if candidate=$(newest_executable \
+  if candidate=$(resolve_responsive_artificer_core_binary \
     "$project_dir/bin/artificer-core" \
     "$project_dir/target/debug/artificer-core" \
     "$project_dir/target/release/artificer-core"); then
@@ -644,8 +654,8 @@ resolve_artificer_core_binary() {
       return 0
     }
   fi
-  if [ -n "$core_root" ]; then
-    if candidate=$(newest_executable \
+  if [ -n "$core_root" ] && [ "$core_root" != "$project_dir" ]; then
+    if candidate=$(resolve_responsive_artificer_core_binary \
       "$core_root/bin/artificer-core" \
       "$core_root/target/debug/artificer-core" \
       "$core_root/target/release/artificer-core"); then
@@ -658,26 +668,141 @@ resolve_artificer_core_binary() {
   return 1
 }
 
-newest_executable() {
-  python3 - "$@" <<'PY'
+resolve_responsive_artificer_core_binary() {
+  command -v python3 >/dev/null 2>&1 || return 1
+  artificer_core_probe_timeout=${ARTIFICER_CORE_PROBE_TIMEOUT_SEC:-1}
+  case "$artificer_core_probe_timeout" in
+    ''|*[!0-9]*)
+      artificer_core_probe_timeout=1
+      ;;
+  esac
+  if [ "$artificer_core_probe_timeout" -lt 1 ]; then
+    artificer_core_probe_timeout=1
+  fi
+  python3 - "$artificer_core_probe_timeout" "$@" <<'PY'
 import os
+import subprocess
 import sys
 
-paths = [path for path in sys.argv[1:] if path and os.access(path, os.X_OK)]
+timeout_seconds = float(sys.argv[1])
+paths = [path for path in sys.argv[2:] if path and os.access(path, os.X_OK)]
 if not paths:
     raise SystemExit(1)
-print(max(paths, key=lambda path: os.stat(path).st_mtime))
+seen = set()
+unique_paths = []
+for path in paths:
+    normalized = os.path.realpath(path)
+    if normalized in seen:
+        continue
+    seen.add(normalized)
+    unique_paths.append(path)
+unique_paths.sort(key=lambda path: os.stat(path).st_mtime, reverse=True)
+for candidate in unique_paths:
+    try:
+        result = subprocess.run(
+            [candidate, "status"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        continue
+    if result.returncode == 0:
+        print(candidate)
+        raise SystemExit(0)
+raise SystemExit(1)
 PY
 }
 
-artificer_core_bin=$(resolve_artificer_core_binary 2>/dev/null || true)
+artificer_core_binary_responds() {
+  artificer_core_probe_candidate=${1-}
+  [ -n "$artificer_core_probe_candidate" ] || return 1
+  resolved_candidate=$(resolve_responsive_artificer_core_binary "$artificer_core_probe_candidate" 2>/dev/null || true)
+  [ "$resolved_candidate" = "$artificer_core_probe_candidate" ]
+}
+
+artificer_core_bin_cached=
+artificer_core_bin_resolved=0
+
+current_artificer_core_bin() {
+  if [ "${artificer_core_bin_resolved:-0}" != 1 ]; then
+    artificer_core_bin_cached=$(resolve_artificer_core_binary 2>/dev/null || true)
+    artificer_core_bin_resolved=1
+  fi
+  printf '%s\n' "$artificer_core_bin_cached"
+}
 
 run_artificer_core() {
+  default_timeout=$(artificer_core_timeout_seconds "${ARTIFICER_CORE_TIMEOUT_SEC:-15}" 15)
+  run_artificer_core_with_timeout "$default_timeout" "$@"
+}
+
+artificer_core_timeout_seconds() {
+  value=${1-}
+  fallback=${2:-15}
+  case "$value" in
+    ''|*[!0-9]*)
+      printf '%s\n' "$fallback"
+      return 0
+      ;;
+  esac
+  if [ "$value" -lt 1 ]; then
+    printf '%s\n' "$fallback"
+    return 0
+  fi
+  printf '%s\n' "$value"
+}
+
+run_artificer_core_with_timeout() {
+  timeout_seconds=${1-15}
+  shift
+  artificer_core_bin=$(current_artificer_core_bin)
   if [ -n "$artificer_core_bin" ] && [ -x "$artificer_core_bin" ]; then
+    if command -v python3 >/dev/null 2>&1; then
+      python3 - "$timeout_seconds" "$artificer_core_bin" "$@" <<'PY'
+import subprocess
+import sys
+
+timeout_seconds = float(sys.argv[1])
+argv = sys.argv[2:]
+try:
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout_seconds)
+except subprocess.TimeoutExpired:
+    sys.stderr.write(f"Compiled Artificer core timed out after {int(timeout_seconds)}s.\n")
+    raise SystemExit(124)
+
+sys.stdout.write(result.stdout)
+sys.stderr.write(result.stderr)
+raise SystemExit(result.returncode)
+PY
+      return $?
+    fi
     "$artificer_core_bin" "$@"
     return $?
   fi
-  if [ -f "$project_dir/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+  if [ "${ARTIFICER_CORE_ALLOW_CARGO_FALLBACK:-0}" = "1" ] && [ -f "$project_dir/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
+      python3 - "$timeout_seconds" "$project_dir" "$@" <<'PY'
+import subprocess
+import sys
+
+timeout_seconds = float(sys.argv[1])
+project_dir = sys.argv[2]
+argv = sys.argv[3:]
+cmd = ["cargo", "run", "--quiet", "--", *argv]
+try:
+    result = subprocess.run(cmd, cwd=project_dir, capture_output=True, text=True, timeout=timeout_seconds)
+except subprocess.TimeoutExpired:
+    sys.stderr.write(f"Compiled Artificer core timed out after {int(timeout_seconds)}s.\n")
+    raise SystemExit(124)
+
+sys.stdout.write(result.stdout)
+sys.stderr.write(result.stderr)
+raise SystemExit(result.returncode)
+PY
+      return $?
+    fi
     (cd "$project_dir" && cargo run --quiet -- "$@")
     return $?
   fi
@@ -686,6 +811,7 @@ run_artificer_core() {
 }
 
 require_core_root() {
+  core_root=$(current_core_root)
   [ -n "$core_root" ] || {
     json_error "Artificer core runtime was not found. Set the core root in Preferences."
     exit 1
@@ -918,6 +1044,195 @@ print(json.dumps(payload, separators=(",", ":")))
 PY
 }
 
+emit_sessions_fast() {
+  workspace_id=$1
+  reject_line_breaks "$workspace_id" "workspace id"
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$workspace_id" <<'PY'
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+workspace_id = sys.argv[2]
+workspace_dir = os.path.join(workspaces_dir, workspace_id)
+if not os.path.isdir(workspace_dir):
+    raise SystemExit(1)
+
+def read_text(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = handle.read().strip()
+            return value if value else default
+    except OSError:
+        return default
+
+def read_int(path, default=0):
+    try:
+        return int(read_text(path, str(default)))
+    except ValueError:
+        return default
+
+def queue_state(conv_dir):
+    queue_dir = os.path.join(conv_dir, "queue")
+    last_status = read_text(os.path.join(queue_dir, "last_status"), "")
+    running = 1 if (
+        os.path.isfile(os.path.join(queue_dir, "running.txt"))
+        or os.path.isfile(os.path.join(queue_dir, "running.id"))
+    ) else 0
+    done = 1 if running == 0 and last_status == "done" else 0
+    return {
+        "pending": "0",
+        "running": str(running),
+        "done": str(done),
+        "last_status": last_status,
+    }
+
+conv_parent = os.path.join(workspace_dir, "conversations")
+try:
+    conversation_ids = [
+        entry for entry in os.listdir(conv_parent)
+        if os.path.isdir(os.path.join(conv_parent, entry))
+    ]
+except OSError:
+    conversation_ids = []
+
+sessions = []
+for conversation_id in conversation_ids:
+    conv_dir = os.path.join(conv_parent, conversation_id)
+    sessions.append({
+        "id": conversation_id,
+        "workspace_id": workspace_id,
+        "title": read_text(os.path.join(conv_dir, "title"), conversation_id),
+        "model": read_text(os.path.join(conv_dir, "model"), ""),
+        "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
+        "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
+        "queue": queue_state(conv_dir),
+    })
+
+sessions.sort(
+    key=lambda item: (
+        -int(item.get("updated", "0") or "0"),
+        -int(item.get("created", "0") or "0"),
+        item.get("id", ""),
+    )
+)
+
+print(json.dumps({"success": True, "api_version": "v1", "sessions": sessions}, separators=(",", ":")))
+PY
+}
+
+emit_session_light_fast() {
+  workspace_id=$1
+  conversation_id=$2
+  reject_line_breaks "$workspace_id" "workspace id"
+  reject_line_breaks "$conversation_id" "conversation id"
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$workspace_id" "$conversation_id" <<'PY'
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+workspace_id = sys.argv[2]
+conversation_id = sys.argv[3]
+workspace_dir = os.path.join(workspaces_dir, workspace_id)
+conversation_dir = os.path.join(workspace_dir, "conversations", conversation_id)
+if not os.path.isdir(conversation_dir):
+    raise SystemExit(1)
+
+def read_text(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = handle.read()
+            return value if value else default
+    except OSError:
+        return default
+
+def read_trimmed_text(path, default=""):
+    return read_text(path, default).strip() or default
+
+def read_int(path, default=0):
+    try:
+        return int(read_trimmed_text(path, str(default)))
+    except ValueError:
+        return default
+
+def queue_state(conv_dir):
+    queue_dir = os.path.join(conv_dir, "queue")
+    last_status = read_trimmed_text(os.path.join(queue_dir, "last_status"), "")
+    running = 1 if (
+        os.path.isfile(os.path.join(queue_dir, "running.txt"))
+        or os.path.isfile(os.path.join(queue_dir, "running.id"))
+    ) else 0
+    done = 1 if running == 0 and last_status == "done" else 0
+    return {
+        "pending": "0",
+        "running": str(running),
+        "done": str(done),
+        "last_status": last_status,
+    }
+
+messages_dir = os.path.join(conversation_dir, "messages")
+try:
+    message_files = [
+        entry for entry in os.listdir(messages_dir)
+        if entry.endswith(".txt") and os.path.isfile(os.path.join(messages_dir, entry))
+    ]
+except OSError:
+    message_files = []
+message_files.sort()
+messages = []
+for name in message_files:
+    content = read_text(os.path.join(messages_dir, name), "")
+    if not content.strip():
+        continue
+    lower = os.path.splitext(name)[0].lower()
+    if "user" in lower:
+        role = "user"
+    elif "assistant" in lower:
+        role = "assistant"
+    elif "system" in lower:
+        role = "system"
+    else:
+        role = "assistant"
+    messages.append({"role": role, "content": content})
+
+workspace_name = read_trimmed_text(os.path.join(workspace_dir, "name"), workspace_id)
+workspace_path = read_trimmed_text(os.path.join(workspace_dir, "path"), "")
+
+payload = {
+    "success": True,
+    "api_version": "v1",
+    "session": {
+        "id": conversation_id,
+        "workspace_id": workspace_id,
+        "workspace_name": workspace_name,
+        "workspace_path": workspace_path,
+        "title": read_trimmed_text(os.path.join(conversation_dir, "title"), conversation_id),
+        "model": read_trimmed_text(os.path.join(conversation_dir, "model"), ""),
+        "created": str(read_int(os.path.join(conversation_dir, "created"), 0)),
+        "updated": str(read_int(os.path.join(conversation_dir, "updated"), 0)),
+        "draft": read_text(os.path.join(conversation_dir, "draft-message.txt"), ""),
+        "queue": queue_state(conversation_dir),
+        "decision_request": None,
+        "approval_request": None,
+        "trace": {
+            "active_stream_session": "",
+            "running_event_id": "",
+            "running_started_at": None,
+            "task_status": None,
+            "events": [],
+            "tool_hooks": [],
+        },
+        "messages": messages,
+    },
+}
+
+print(json.dumps(payload, separators=(",", ":")))
+PY
+}
+
 api_post() {
   action_name=$1
   shift
@@ -1064,6 +1379,8 @@ open_url() {
 
 case "$action" in
   doctor)
+    core_root=$(current_core_root)
+    artificer_core_bin=$(current_artificer_core_bin)
     core_json=$(json_escape "$core_root")
     compiled_core_json=$(json_escape "$artificer_core_bin")
     project_json=$(json_escape "$project_dir")
@@ -1077,7 +1394,9 @@ case "$action" in
     core_ready=false
     [ -n "$core_root" ] && core_ready=true
     compiled_core_ready=false
-    [ -n "$artificer_core_bin" ] && compiled_core_ready=true
+    if [ -n "$artificer_core_bin" ] && artificer_core_binary_responds "$artificer_core_bin"; then
+      compiled_core_ready=true
+    fi
     printf '{"success":true,"project_dir":%s,"core_root":%s,"compiled_core_bin":%s,"prefs_file":%s,"core_ready":%s,"compiled_core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
       "$project_json" "$core_json" "$compiled_core_json" "$prefs_json" "$core_ready" "$compiled_core_ready" "$jq_status" "$python_status" "$ollama_status"
     ;;
@@ -1151,7 +1470,8 @@ case "$action" in
   image-generate)
     prompt=${1-}
     size=${2:-1024x1024}
-    run_artificer_core image generate --prompt "$prompt" --size "$size"
+    image_timeout=$(artificer_core_timeout_seconds "${ARTIFICER_CORE_IMAGE_TIMEOUT_SEC:-180}" 180)
+    run_artificer_core_with_timeout "$image_timeout" image generate --prompt "$prompt" --size "$size"
     ;;
   image-list)
     run_artificer_core image list
@@ -1250,8 +1570,9 @@ case "$action" in
   prefs-get)
     value=""
     if value=$(read_pref core_root 2>/dev/null); then :; fi
+    resolved_core_root=$(current_core_root)
     printf '{"success":true,"core_root":%s,"resolved_core_root":%s,"prefs_file":%s}\n' \
-      "$(json_escape "$value")" "$(json_escape "$core_root")" "$(json_escape "$(prefs_file)")"
+      "$(json_escape "$value")" "$(json_escape "$resolved_core_root")" "$(json_escape "$(prefs_file)")"
     ;;
   prefs-set-core-root)
     value=${1-}
@@ -1398,7 +1719,9 @@ case "$action" in
     ;;
   sessions)
     workspace_id=${1-}
-    runtime_client session list --workspace-id "$workspace_id"
+    if ! emit_sessions_fast "$workspace_id"; then
+      runtime_client session list --workspace-id "$workspace_id"
+    fi
     ;;
   session)
     workspace_id=${1-}
@@ -1408,7 +1731,9 @@ case "$action" in
   session-light)
     workspace_id=${1-}
     conversation_id=${2-}
-    runtime_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id" --include-events 0
+    if ! emit_session_light_fast "$workspace_id" "$conversation_id"; then
+      runtime_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id" --include-events 0
+    fi
     ;;
   session-create)
     workspace_id=${1-}

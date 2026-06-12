@@ -88,6 +88,11 @@ if ! programming_prompt_primary_action_is_implementation 'Continue building the 
   exit 1
 fi
 
+if ! programming_prompt_primary_action_is_implementation 'Inspect SPEC.md and establish the next concrete implementation slice toward a complete native mobile Good Citizen app. Work from the checked-in source of truth and update the app if you can verify a real improvement.'; then
+  printf '%s\n' "implementation prompts with embedded verification clauses should remain implementation-first" >&2
+  exit 1
+fi
+
 prompt_requires_code_implementation 'Implement a product-depth Good Citizen data and validation slice without editing SPEC.md. Make the checked-in source model and fixture substantially more to-spec, update docs/spec-coverage.md and scripts/validate.sh, run render and validation, and commit the result.' || {
   printf '%s\n' "source model, fixture, validation, and commit prompts should force programming execution" >&2
   exit 1

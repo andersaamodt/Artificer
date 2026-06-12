@@ -251,7 +251,7 @@ artificer_build_native_macos_bundle() {
   mkdir -p "$macos_dir" "$resources_dir"
   cp "$executable_src" "$macos_dir/$native_app_name"
   chmod +x "$macos_dir/$native_app_name"
-  cp -R "$resource_bundle_src" "$bundle/$resource_bundle_name"
+  cp -R "$resource_bundle_src" "$resources_dir/$resource_bundle_name"
   artificer_stage_runtime "$root" "$runtime_dir"
   cp "$root/assets/icons/macos/forge.icns" "$resources_dir/ArtificerIcon.icns"
 

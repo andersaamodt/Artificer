@@ -24,7 +24,7 @@ bundle_exec="$app_bundle/Contents/MacOS/Artificer"
 info_plist="$app_bundle/Contents/Info.plist"
 runtime_script="$app_bundle/Contents/Resources/artificer-app/scripts/artificer-native-backend.sh"
 core_binary="$app_bundle/Contents/Resources/artificer-app/bin/artificer-core"
-resource_bundle="$app_bundle/artificer-native_App.bundle"
+resource_bundle="$app_bundle/Contents/Resources/artificer-native_App.bundle"
 
 [ -x "$bundle_exec" ] || {
   printf '%s\n' "missing macOS app executable: $bundle_exec" >&2
