@@ -483,14 +483,14 @@ private struct RootView: View {
 
   var body: some View {
     Group {
-      if model.startupSidebarReady {
+      if model.startupPresentationReady {
         mainContent
       } else {
         StartupSplashView(model: model)
       }
     }
     .toolbar {
-      if model.startupSidebarReady {
+      if model.startupPresentationReady {
         ToolbarItem(placement: .navigation) {
           ProjectPathToolbarItem(model: model)
         }
@@ -544,7 +544,7 @@ private struct RootView: View {
         .frame(minWidth: 620, minHeight: 460)
     }
     .safeAreaInset(edge: .bottom) {
-      if model.startupSidebarReady && model.showingTerminalPanel {
+      if model.startupPresentationReady && model.showingTerminalPanel {
         TerminalDockView(model: model)
           .frame(minHeight: 210, idealHeight: 260, maxHeight: 310)
       }
@@ -8258,6 +8258,23 @@ private final class ArtificerModel: ObservableObject {
     return false
   }
 
+  var startupPresentationReady: Bool {
+    guard startupSidebarReady else { return false }
+    if projects.isEmpty {
+      return !startupSnapshotExpectsProjects()
+    }
+    let visibleProjectIDs = Set(projects.map(\.id))
+    let loadedProjectIDs = Set(sessionsByProject.keys).intersection(visibleProjectIDs)
+    guard loadedProjectIDs.count >= visibleProjectIDs.count else { return false }
+    if let selectedProjectID {
+      guard sessionsByProject[selectedProjectID] != nil else { return false }
+      if selectedSessionID != nil && selectedSession == nil {
+        return false
+      }
+    }
+    return true
+  }
+
   var dictationElapsedText: String {
     guard let dictationStartedAt else { return "0:00" }
     let seconds = max(0, Int(Date().timeIntervalSince(dictationStartedAt)))
@@ -8335,22 +8352,116 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
-    await loadStartupProjectSnapshot()
+    if await loadStartupSidebarSnapshot() {
+      await loadWorkspaceDraftSummaries(for: projects)
+      await loadSessionsForSelection(status: "Threads loaded.")
+      startupSidebarReady = true
+      return
+    }
+    guard await loadStartupProjectSnapshot() else {
+      statusMessage = "Runtime is still loading."
+      return
+    }
     await loadWorkspaceDraftSummaries(for: projects)
     await loadAllSessions(status: "Threads loaded.", includeAllProjects: true)
     startupSidebarReady = true
   }
 
-  private func loadStartupProjectSnapshot() async {
-    let prior = selectedProjectID
-    let stateResult = await runBackend("projects", trackBusy: false)
-    let response = decode(ProjectsResponse.self, from: stateResult)
-    guard let response else {
-      statusMessage = "Runtime is still loading."
-      return
+  private func startupSnapshotExpectsProjects() -> Bool {
+    if selectedProjectID != nil { return true }
+    if !workspaceOrderIDs.isEmpty { return true }
+    if !conversationOrderIDsByWorkspace.isEmpty { return true }
+    let environment = ProcessInfo.processInfo.environment
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let stateRoot: URL
+    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
+      stateRoot = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+    } else {
+      stateRoot = home.appendingPathComponent(".local", isDirectory: true)
+        .appendingPathComponent("state", isDirectory: true)
     }
-    applyProjectCatalog(response.projects, priorSelection: prior)
-    startupSidebarReady = true
+    let workspacesURL = stateRoot
+      .appendingPathComponent("artificer", isDirectory: true)
+      .appendingPathComponent("workspaces", isDirectory: true)
+    guard let entries = try? FileManager.default.contentsOfDirectory(
+      at: workspacesURL,
+      includingPropertiesForKeys: [.isDirectoryKey],
+      options: [.skipsHiddenFiles]
+    ) else {
+      return false
+    }
+    return entries.contains { entry in
+      (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+  }
+
+  private func loadStartupProjectSnapshot() async -> Bool {
+    let prior = selectedProjectID
+    let expectsProjects = startupSnapshotExpectsProjects()
+    let deadline = Date().addingTimeInterval(expectsProjects ? 30 : 10)
+    var lastResponse: ProjectsResponse?
+    while true {
+      let stateResult = await runBackend("projects", trackBusy: false)
+      if let response = decode(ProjectsResponse.self, from: stateResult) {
+        lastResponse = response
+        if !response.projects.isEmpty {
+          applyProjectCatalog(response.projects, priorSelection: prior)
+          return true
+        }
+      }
+      if Date() >= deadline {
+        break
+      }
+      try? await Task.sleep(nanoseconds: 350_000_000)
+    }
+    guard let lastResponse else {
+      return false
+    }
+    applyProjectCatalog(lastResponse.projects, priorSelection: prior)
+    return !expectsProjects
+  }
+
+  private func loadStartupSidebarSnapshot() async -> Bool {
+    let prior = selectedProjectID
+    let expectsProjects = startupSnapshotExpectsProjects()
+    let deadline = Date().addingTimeInterval(expectsProjects ? 30 : 10)
+    while true {
+      let result = await runBackend("projects-state-light", trackBusy: false)
+      if let response = decode(StartupSidebarResponse.self, from: result) {
+        if !response.workspaces.isEmpty {
+          applyStartupSidebarSnapshot(response, priorSelection: prior)
+          return true
+        }
+      }
+      if Date() >= deadline {
+        break
+      }
+      try? await Task.sleep(nanoseconds: 350_000_000)
+    }
+    if expectsProjects {
+      return false
+    }
+    applyStartupSidebarSnapshot(StartupSidebarResponse(success: true, workspaces: []), priorSelection: prior)
+    return true
+  }
+
+  private func applyStartupSidebarSnapshot(_ response: StartupSidebarResponse, priorSelection: String?) {
+    let snapshotProjects = response.workspaces.map(\.project)
+    applyProjectCatalog(snapshotProjects, priorSelection: priorSelection)
+    var nextSessionsByProject: [String: [SessionSummary]] = [:]
+    for workspace in response.workspaces {
+      nextSessionsByProject[workspace.id] = workspace.conversations
+        .map { $0.sessionSummary(workspaceID: workspace.id) }
+        .sorted { left, right in
+          left.updated > right.updated
+        }
+    }
+    sessionsByProject = nextSessionsByProject
+    if let selectedProjectID {
+      sessions = nextSessionsByProject[selectedProjectID] ?? []
+    } else {
+      sessions = []
+    }
   }
 
   private func enrichProjectCatalogAfterStartup() async {
@@ -11194,6 +11305,128 @@ private struct ProjectsResponse: Decodable {
   }
 }
 
+private struct StartupSidebarResponse: Decodable {
+  let success: Bool
+  let workspaces: [StartupWorkspaceSnapshot]
+
+  enum CodingKeys: String, CodingKey {
+    case success, workspaces
+  }
+
+  init(success: Bool = true, workspaces: [StartupWorkspaceSnapshot] = []) {
+    self.success = success
+    self.workspaces = workspaces
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    workspaces = (try? container.decode([StartupWorkspaceSnapshot].self, forKey: .workspaces)) ?? []
+  }
+}
+
+private struct StartupWorkspaceSnapshot: Decodable {
+  let id: String
+  let name: String
+  let path: String
+  let pathExists: Bool
+  let draftExists: Bool
+  let multiAgentBackgroundResidents: Int
+  let multiAgentResidents: [MultiAgentResident]
+  let multiAgentUnratifiedAmendments: [MultiAgentLogEntry]
+  let multiAgentToggles: MultiAgentToggles
+  let conversations: [StartupConversationSnapshot]
+
+  var project: Project {
+    Project(
+      id: id,
+      name: name,
+      path: path,
+      pathExists: pathExists,
+      draftExists: draftExists,
+      sessionCount: conversations.count,
+      multiAgentBackgroundResidents: multiAgentBackgroundResidents,
+      multiAgentResidents: multiAgentResidents,
+      multiAgentUnratifiedAmendments: multiAgentUnratifiedAmendments,
+      multiAgentToggles: multiAgentToggles
+    )
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case id, name, path, conversations
+    case pathExists = "path_exists"
+    case draftExists = "draft_exists"
+    case multiAgentBackgroundResidents = "multi_agent_background_residents"
+    case multiAgentResidents = "multi_agent_residents"
+    case multiAgentUnratifiedAmendments = "multi_agent_unratified_amendments"
+    case multiAgentToggles = "multi_agent_toggles"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? ""
+    name = (try? container.decode(String.self, forKey: .name)) ?? id
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    pathExists = container.decodeFlexibleBool(forKey: .pathExists)
+    draftExists = container.decodeFlexibleBool(forKey: .draftExists)
+    multiAgentBackgroundResidents = container.decodeFlexibleInt(forKey: .multiAgentBackgroundResidents)
+    multiAgentResidents = (try? container.decode([MultiAgentResident].self, forKey: .multiAgentResidents)) ?? []
+    multiAgentUnratifiedAmendments = (try? container.decode([MultiAgentLogEntry].self, forKey: .multiAgentUnratifiedAmendments)) ?? []
+    multiAgentToggles = (try? container.decode(MultiAgentToggles.self, forKey: .multiAgentToggles)) ?? MultiAgentToggles()
+    conversations = (try? container.decode([StartupConversationSnapshot].self, forKey: .conversations)) ?? []
+  }
+}
+
+private struct StartupConversationSnapshot: Decodable {
+  let id: String
+  let title: String
+  let model: String
+  let created: Int
+  let updated: Int
+  let queuePending: Int
+  let queueRunning: Int
+  let queueDone: Int
+  let queueLastStatus: String
+
+  func sessionSummary(workspaceID: String) -> SessionSummary {
+    SessionSummary(
+      id: id,
+      workspaceID: workspaceID,
+      title: title,
+      model: model,
+      created: created,
+      updated: updated,
+      queue: QueueState(
+        pending: queuePending,
+        running: queueRunning,
+        done: queueDone,
+        lastStatus: queueLastStatus
+      )
+    )
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case id, title, model, created, updated
+    case queuePending = "queue_pending"
+    case queueRunning = "queue_running"
+    case queueDone = "queue_done"
+    case queueLastStatus = "queue_last_status"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? ""
+    title = (try? container.decode(String.self, forKey: .title)) ?? id
+    model = (try? container.decode(String.self, forKey: .model)) ?? ""
+    created = container.decodeFlexibleInt(forKey: .created)
+    updated = container.decodeFlexibleInt(forKey: .updated)
+    queuePending = container.decodeFlexibleInt(forKey: .queuePending)
+    queueRunning = container.decodeFlexibleInt(forKey: .queueRunning)
+    queueDone = container.decodeFlexibleInt(forKey: .queueDone)
+    queueLastStatus = (try? container.decode(String.self, forKey: .queueLastStatus)) ?? ""
+  }
+}
+
 private struct ProjectMutationResponse: Decodable {
   let success: Bool
 }
@@ -11745,6 +11978,30 @@ private struct Project: Identifiable, Decodable, Hashable {
     case multiAgentResidents = "multi_agent_residents"
     case multiAgentUnratifiedAmendments = "multi_agent_unratified_amendments"
     case multiAgentToggles = "multi_agent_toggles"
+  }
+
+  init(
+    id: String,
+    name: String,
+    path: String,
+    pathExists: Bool,
+    draftExists: Bool,
+    sessionCount: Int,
+    multiAgentBackgroundResidents: Int,
+    multiAgentResidents: [MultiAgentResident],
+    multiAgentUnratifiedAmendments: [MultiAgentLogEntry],
+    multiAgentToggles: MultiAgentToggles
+  ) {
+    self.id = id
+    self.name = name
+    self.path = path
+    self.pathExists = pathExists
+    self.draftExists = draftExists
+    self.sessionCount = sessionCount
+    self.multiAgentBackgroundResidents = multiAgentBackgroundResidents
+    self.multiAgentResidents = multiAgentResidents
+    self.multiAgentUnratifiedAmendments = multiAgentUnratifiedAmendments
+    self.multiAgentToggles = multiAgentToggles
   }
 
   init(from decoder: Decoder) throws {
