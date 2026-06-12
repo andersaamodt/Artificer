@@ -1156,7 +1156,7 @@ EOF
          programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_app_depth_ready "$workspace_path" && \
-         ! programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+         ! programming_source_contract_native_mobile_runtime_progression_ready "$workspace_path"; then
         stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile runtime workflow renderer."
         iteration_output=$(seed_programming_spec_contract_platform_renderer_output "$augmented_user_prompt" "$plan_text")
         use_seeded_programming_controller=1
@@ -1169,7 +1169,7 @@ EOF
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
-         programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && \
+         programming_source_contract_native_mobile_runtime_progression_ready "$workspace_path" && \
          ! programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
         stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile runtime-state contract."
         iteration_output=$(seed_programming_spec_contract_runtime_state_output "$augmented_user_prompt" "$plan_text")
@@ -3137,7 +3137,7 @@ EOF
                    programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
                    programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
                    programming_source_contract_native_mobile_app_depth_ready "$workspace_path" && \
-                   ! programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+                   ! programming_source_contract_native_mobile_runtime_progression_ready "$workspace_path"; then
                   platform_changed_paths_file=$(mktemp)
                   if programming_apply_source_contract_native_mobile_platform_renderer "$workspace_path" "$augmented_user_prompt" "$platform_changed_paths_file" "$patch_report_file"; then
                     patch_success=1
@@ -3159,7 +3159,7 @@ EOF
                    { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
                    programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
                    programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
-                   programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && \
+                   programming_source_contract_native_mobile_runtime_progression_ready "$workspace_path" && \
                    ! programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
                   runtime_changed_paths_file=$(mktemp)
                   if programming_apply_source_contract_native_mobile_runtime_state_slice "$workspace_path" "$augmented_user_prompt" "$runtime_changed_paths_file" "$patch_report_file"; then

@@ -1347,6 +1347,13 @@ programming_source_contract_native_mobile_ui_sections_ready() {
   return 0
 }
 
+programming_source_contract_native_mobile_runtime_progression_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && return 0
+  programming_source_contract_native_mobile_app_depth_ready "$workspace_path" && return 0
+  return 1
+}
+
 programming_source_contract_native_mobile_product_data_ready() {
   workspace_path=$1
   [ -f "$workspace_path/data/domain-fixture.json" ] || return 1

@@ -625,6 +625,11 @@ programming_source_contract_native_mobile_app_depth_ready "$workspace" || {
   exit 1
 }
 
+programming_source_contract_native_mobile_runtime_progression_ready "$workspace" || {
+  printf '%s\n' "app-depth readiness should also satisfy runtime progression readiness" >&2
+  exit 1
+}
+
 programming_contract_context_prefers_existing_runtime_execution \
   "$workspace" \
   'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' || {
@@ -765,6 +770,57 @@ final_has_claim_evidence_completeness_contract "$app_depth_verify_final" || {
 
 final_has_high_risk_fail_closed_contract "$app_depth_verify_final" 3 || {
   printf '%s\n' "app-depth VERIFY seed should satisfy high-risk fail-closed contract" >&2
+  exit 1
+}
+
+printf '%s\n' 'struct ContentView: View { var body: some View { Text("placeholder") } }' > "$workspace/generated/mobile/ios/Host/ContentView.swift"
+if programming_source_contract_native_mobile_ui_sections_ready "$workspace"; then
+  printf '%s\n' "placeholder iOS content view should break ui-sections readiness" >&2
+  exit 1
+fi
+
+programming_source_contract_native_mobile_runtime_progression_ready "$workspace" || {
+  printf '%s\n' "app-depth readiness should keep runtime progression moving even when a stale ui-sections projection regresses" >&2
+  exit 1
+}
+
+runtime_contract_changed_paths="$tmpdir/runtime-contract-changed-paths.txt"
+runtime_contract_report="$tmpdir/runtime-contract-report.txt"
+programming_apply_source_contract_native_mobile_runtime_state_slice \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$runtime_contract_changed_paths" \
+  "$runtime_contract_report" || {
+    printf '%s\n' "runtime-state transform should advance after app-depth even when ui-sections readiness is stale" >&2
+    sed -n '1,260p' "$runtime_contract_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_runtime_path in \
+  data/runtime-state-contract.json \
+  docs/spec-coverage.md \
+  scripts/validate.sh \
+  scripts/verify-runtime-contract.sh
+do
+  grep -q "^$required_runtime_path$" "$runtime_contract_changed_paths" || {
+    printf '%s\n' "runtime-state transform did not report changed path: $required_runtime_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-contract.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "runtime-state generated project did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_runtime_state_ready "$workspace" || {
+  printf '%s\n' "runtime-state readiness should detect the governed runtime-state layer" >&2
+  exit 1
+}
+
+grep -q 'committed governed native mobile runtime-state contract' "$runtime_contract_report" || {
+  printf '%s\n' "runtime-state transform report missing commit status" >&2
+  sed -n '1,260p' "$runtime_contract_report" >&2
   exit 1
 }
 
