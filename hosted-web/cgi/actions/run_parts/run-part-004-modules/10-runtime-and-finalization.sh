@@ -1209,6 +1209,20 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_build_evidence_ready "$workspace_path" && \
+         ! programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile local build smoke evidence."
+        iteration_output=$(seed_programming_spec_contract_local_build_smoke_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_source_expansion "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
@@ -1240,7 +1254,9 @@ EOF
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
-        if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+        if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile local build smoke evidence."
+        elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile build/release evidence."
         elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source catalogs."
@@ -3216,6 +3232,28 @@ EOF
                       "Proceed with deterministic governed build/release evidence gates and verify command contracts"
                   fi
                   rm -f "$build_evidence_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_build_evidence_ready "$workspace_path" && \
+                   ! programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+                  build_smoke_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_local_build_smoke_slice "$workspace_path" "$augmented_user_prompt" "$build_smoke_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$build_smoke_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile local build smoke evidence" \
+                      "Model did not produce a usable local build-smoke patch for a broad source-backed native-mobile completion request" \
+                      "Proceed with deterministic local build collection and verify explicit Android/iOS toolchain evidence or blockers"
+                  fi
+                  rm -f "$build_smoke_changed_paths_file"
                 fi
 
                 if [ "$allow_workspace_writes" -eq 1 ] && \

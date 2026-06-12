@@ -824,6 +824,149 @@ grep -q 'committed governed native mobile runtime-state contract' "$runtime_cont
   exit 1
 }
 
+source_catalog_changed_paths="$tmpdir/source-catalog-changed-paths.txt"
+source_catalog_report="$tmpdir/source-catalog-report.txt"
+programming_apply_source_contract_native_mobile_source_catalog_slice \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$source_catalog_changed_paths" \
+  "$source_catalog_report" || {
+    printf '%s\n' "source-catalog transform should advance after runtime-state" >&2
+    sed -n '1,260p' "$source_catalog_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_source_catalog_path in \
+  data/source-catalog-contract.json \
+  docs/spec-coverage.md \
+  scripts/validate.sh \
+  scripts/verify-source-catalogs.sh
+do
+  grep -q "^$required_source_catalog_path$" "$source_catalog_changed_paths" || {
+    printf '%s\n' "source-catalog transform did not report changed path: $required_source_catalog_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-source-catalogs.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "source-catalog generated project did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_source_catalog_ready "$workspace" || {
+  printf '%s\n' "source-catalog readiness should detect the governed source-catalog layer" >&2
+  exit 1
+}
+
+grep -q 'committed governed native mobile source catalogs' "$source_catalog_report" || {
+  printf '%s\n' "source-catalog transform report missing commit status" >&2
+  sed -n '1,260p' "$source_catalog_report" >&2
+  exit 1
+}
+
+build_evidence_changed_paths="$tmpdir/build-evidence-changed-paths.txt"
+build_evidence_report="$tmpdir/build-evidence-report.txt"
+programming_apply_source_contract_native_mobile_build_evidence_slice \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$build_evidence_changed_paths" \
+  "$build_evidence_report" || {
+    printf '%s\n' "build-evidence transform should advance after source-catalog" >&2
+    sed -n '1,260p' "$build_evidence_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_build_evidence_path in \
+  data/build-evidence-contract.json \
+  docs/build-evidence.md \
+  docs/spec-coverage.md \
+  scripts/validate.sh \
+  scripts/verify-build-contract.sh
+do
+  grep -q "^$required_build_evidence_path$" "$build_evidence_changed_paths" || {
+    printf '%s\n' "build-evidence transform did not report changed path: $required_build_evidence_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-build-contract.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "build-evidence generated project did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_build_evidence_ready "$workspace" || {
+  printf '%s\n' "build-evidence readiness should detect the governed build-evidence layer" >&2
+  exit 1
+}
+
+grep -q 'committed governed native mobile build evidence contracts' "$build_evidence_report" || {
+  printf '%s\n' "build-evidence transform report missing commit status" >&2
+  sed -n '1,260p' "$build_evidence_report" >&2
+  exit 1
+}
+
+local_build_smoke_changed_paths="$tmpdir/local-build-smoke-changed-paths.txt"
+local_build_smoke_report="$tmpdir/local-build-smoke-report.txt"
+programming_apply_source_contract_native_mobile_local_build_smoke_slice \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$local_build_smoke_changed_paths" \
+  "$local_build_smoke_report" || {
+    printf '%s\n' "local build smoke transform should advance after build-evidence" >&2
+    sed -n '1,260p' "$local_build_smoke_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_local_build_smoke_path in \
+  docs/build-evidence.md \
+  docs/spec-coverage.md \
+  evidence/build/local-build-smoke.json \
+  scripts/collect-build-smoke.sh \
+  scripts/validate.sh \
+  scripts/verify-build-smoke.sh
+do
+  grep -q "^$required_local_build_smoke_path$" "$local_build_smoke_changed_paths" || {
+    printf '%s\n' "local build smoke transform did not report changed path: $required_local_build_smoke_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/collect-build-smoke.sh >/dev/null && sh scripts/verify-build-smoke.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "local build smoke generated project did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_local_build_smoke_ready "$workspace" || {
+  printf '%s\n' "local build smoke readiness should detect collected local build evidence" >&2
+  exit 1
+}
+
+jq -e '
+  (.android.status == "ok" or .android.status == "failed" or .android.status == "unavailable") and
+  (.ios.status == "ok" or .ios.status == "failed" or .ios.status == "unavailable")
+' "$workspace/evidence/build/local-build-smoke.json" >/dev/null || {
+  printf '%s\n' "local build smoke evidence json should record per-platform statuses" >&2
+  exit 1
+}
+
+grep -q 'committed governed native mobile local build smoke evidence' "$local_build_smoke_report" || {
+  printf '%s\n' "local build smoke transform report missing commit status" >&2
+  sed -n '1,260p' "$local_build_smoke_report" >&2
+  exit 1
+}
+
+local_build_smoke_verify_output=$(seed_programming_spec_contract_verify_output 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' 'Goal:
+- Complete Good Citizen to spec' "$workspace")
+printf '%s\n' "$local_build_smoke_verify_output" | grep -q 'Outcome: Verified governed native mobile local build-smoke evidence' || {
+  printf '%s\n' "full-app VERIFY seed should describe local build-smoke evidence once collected" >&2
+  exit 1
+}
+
+printf '%s\n' "$local_build_smoke_verify_output" | grep -q 'Evidence Snapshot: Android ' || {
+  printf '%s\n' "local build-smoke VERIFY seed should surface concrete per-platform status evidence" >&2
+  exit 1
+}
+
 grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
   printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
   exit 1
@@ -866,6 +1009,16 @@ grep -q 'preparing governed native-mobile runtime workflow renderer' "$loop_file
 
 grep -q 'Applied source-contract native-mobile runtime workflow renderer' "$loop_file" || {
   printf '%s\n' "IMPLEMENT loop should recover broad full-app native-mobile prompts with the runtime workflow renderer" >&2
+  exit 1
+}
+
+grep -q 'preparing governed native-mobile local build smoke evidence' "$loop_file" || {
+  printf '%s\n' "controller loop should name local build smoke evidence when broad full-app prompts pass build-evidence" >&2
+  exit 1
+}
+
+grep -q 'Applied source-contract native-mobile local build smoke evidence' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should recover broad full-app native-mobile prompts with local build smoke evidence collection" >&2
   exit 1
 }
 

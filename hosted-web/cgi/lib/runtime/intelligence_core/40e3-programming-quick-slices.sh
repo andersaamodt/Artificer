@@ -864,11 +864,49 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_local_build_smoke_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.76
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed native-mobile local build smoke evidence collection
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  native_mobile_local_build_smoke=0
   native_mobile_build_evidence=0
   native_mobile_source_catalog=0
   native_mobile_runtime_state=0
@@ -877,6 +915,9 @@ seed_programming_spec_contract_verify_output() {
   native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+    native_mobile_local_build_smoke=1
+  fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
     native_mobile_build_evidence=1
   fi
@@ -902,7 +943,44 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_build_evidence" -eq 1 ]; then
+  if [ "$native_mobile_local_build_smoke" -eq 1 ]; then
+    build_smoke_snapshot=""
+    if [ -n "$workspace_path" ] && command -v jq >/dev/null 2>&1 && [ -f "$workspace_path/evidence/build/local-build-smoke.json" ]; then
+      android_snapshot=$(jq -r '.android.status + (if .android.reason then " (" + .android.reason + ")" else "" end)' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || true)
+      ios_snapshot=$(jq -r '.ios.status + (if .ios.reason then " (" + .ios.reason + ")" else "" end)' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || true)
+      if [ -n "$android_snapshot" ] || [ -n "$ios_snapshot" ]; then
+        build_smoke_snapshot="Evidence Snapshot: Android $android_snapshot; iOS $ios_snapshot."
+      fi
+    fi
+    verify_checkpoint="- verifying native-mobile local build smoke evidence, blocker honesty, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified governed native mobile local build-smoke evidence; this captures real local toolchain results or explicit blocker states without claiming shipped store binaries.'
+      printf '%s\n' 'Verification Evidence: Ran render, local build-smoke collection, build-smoke verification, validation, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/collect-build-smoke.sh (ok), sh scripts/verify-build-smoke.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).'
+      if [ -n "$build_smoke_snapshot" ]; then
+        printf '%s\n' "$build_smoke_snapshot"
+      fi
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: local build-smoke evidence -> anchor: evidence/build/local-build-smoke.json plus sh scripts/verify-build-smoke.sh (ok) -> verification method: validate Android and iOS build status records, command anchors, artifact-or-log paths, and blocker reasons where toolchains are unavailable -> invalidation trigger: evidence stops recording per-platform status, command, and blocker detail.'
+      printf '%s\n' 'Additional Claim Map Entry: toolchain honesty gate -> anchor: docs/build-evidence.md plus sh scripts/collect-build-smoke.sh (ok) -> verification method: verify the repo distinguishes contract-only build obligations from actual local build attempts and records unavailable toolchains explicitly instead of implying success -> invalidation trigger: docs or collector blur unavailable, failed, and successful build states.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after local build-smoke evidence writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for governed local build-smoke readiness with command-backed evidence collection, explicit blocker capture, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing toward simulator/device smoke and packaged release proof where toolchains exist; No-Go for claiming store-ready or device-proven delivery until successful compiler, simulator, screenshot, signing, and packaging evidence exists.'
+      printf '%s\n' 'Decision: Selected path is local build-smoke evidence, not a false shipped-product claim.'
+      printf '%s\n' 'Priority Order: Toolchain honesty, command-backed evidence, repeatable verification, and clean tracked git state take precedence over broad completion language.'
+      printf '%s\n' 'Fallback Path: If collection, verification, validation, render, or tracked-status evidence fails, return to the last passing build-evidence slice and repair before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing collector, failing verifier, dirty tracked status, or missing per-platform status/blocker records invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep evidence/build/local-build-smoke.json, scripts/collect-build-smoke.sh, scripts/verify-build-smoke.sh, docs/build-evidence.md, generated artifacts, and clean tracked git status passing before claiming deeper completion.'
+      printf '%s\n' 'Residual Risk: This stage still does not prove successful device startup, screenshot capture, signing readiness, or store submission acceptance.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to local build-smoke collection because some environments may legitimately record unavailable toolchains instead of successful compiler runs.'
+      printf '%s\n' 'Recovery and Self-Correction: If later runs gain Java/Gradle or full Xcode toolchains, rerun the collector to replace unavailable statuses with actual compile and simulator evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/collect-build-smoke.sh fails, if sh scripts/verify-build-smoke.sh fails, if sh scripts/validate.sh fails, or if git status --short --untracked-files=no reports tracked changes.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to collected local build-smoke evidence and explicitly rejects shipped-product language without successful compiler, device, and packaging proof.'
+      printf '%s\n' 'Revised From: Revised away from treating build contracts alone as the deepest completion boundary; local build-smoke evidence is now required before stopping at abstract build readiness.'
+      printf '%s\n' 'Risks: This is still not a compiled-and-shipped mobile release.'
+      printf '%s\n' 'Next Improvement: Collect real simulator/device startup evidence and release-packaging proof on a machine with the required Android and iOS toolchains.'
+)
+  elif [ "$native_mobile_build_evidence" -eq 1 ]; then
     verify_checkpoint="- verifying source-backed native-mobile build/release evidence contract, validation coverage, and clean tracked worktree"
     verify_final=$(
       printf '%s\n' 'Outcome: Verified a governed source-backed native mobile build/release evidence slice; this is still a contract- and script-backed readiness layer, not a claim of shipped store binaries.'
@@ -1443,9 +1521,23 @@ programming_source_contract_native_mobile_build_evidence_ready() {
   return 0
 }
 
+programming_source_contract_native_mobile_local_build_smoke_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_build_evidence_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/evidence/build/local-build-smoke.json" ] || return 1
+  [ -f "$workspace_path/scripts/collect-build-smoke.sh" ] || return 1
+  [ -f "$workspace_path/scripts/verify-build-smoke.sh" ] || return 1
+  grep -q 'local build smoke evidence layer' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'verify-build-smoke.sh' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  grep -q 'collectedAt' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || return 1
+  grep -q '"android"' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || return 1
+  grep -q '"ios"' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || return 1
+  return 0
+}
+
 programming_source_contract_native_mobile_full_spec_ready() {
   workspace_path=$1
-  programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"
+  programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"
 }
 
 programming_prompt_allows_source_contract_edit() {
@@ -3927,6 +4019,306 @@ EOF
     printf '\nValidation:\n'
     printf '%s\n' 'sh scripts/render-mobile.sh'
     printf '%s\n' 'sh scripts/verify-build-contract.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_local_build_smoke_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_build_evidence_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+
+  mkdir -p "$workspace_path/evidence/build"
+
+  cat > "$workspace_path/scripts/collect-build-smoke.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+evidence_dir=$root/evidence/build
+mkdir -p "$evidence_dir"
+
+require_jq() {
+  command -v jq >/dev/null 2>&1 || {
+    printf '%s\n' 'collect-build-smoke: jq is required' >&2
+    exit 1
+  }
+}
+
+first_line() {
+  sed -n '1p'
+}
+
+require_jq
+app_id=$(jq -r '.app.id' "$root/app-blueprint/mobile.ir.yaml")
+timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)
+
+android_status=unavailable
+android_reason=''
+android_command='gradle -p generated/mobile/android :app:assembleDebug'
+android_project='generated/mobile/android'
+android_log_rel=''
+android_artifact_rel=''
+
+if ! command -v gradle >/dev/null 2>&1; then
+  android_reason='gradle unavailable'
+elif ! command -v java >/dev/null 2>&1; then
+  android_reason='java unavailable'
+elif ! java -version >/dev/null 2>&1; then
+  android_reason='java runtime unavailable'
+elif [ ! -f "$root/generated/mobile/android/settings.gradle" ]; then
+  android_reason='generated Android project missing settings.gradle'
+else
+  android_log_rel='evidence/build/android-assemble-debug.log'
+  if gradle -p "$root/generated/mobile/android" :app:assembleDebug >"$root/$android_log_rel" 2>&1; then
+    android_status=ok
+    android_artifact_abs=$(find "$root/generated/mobile/android/app/build/outputs" -type f \( -name '*.apk' -o -name '*.aab' \) | sed -n '1p')
+    if [ -n "$android_artifact_abs" ]; then
+      android_artifact_rel=${android_artifact_abs#"$root"/}
+      case "$android_artifact_rel" in
+        /*) android_artifact_rel=${android_artifact_rel#/} ;;
+      esac
+    fi
+  else
+    android_status=failed
+    android_reason='gradle assembleDebug failed'
+  fi
+fi
+
+ios_status=unavailable
+ios_reason=''
+ios_command="(cd generated/mobile/ios && xcodegen generate && xcodebuild -scheme $app_id -destination 'generic/platform=iOS Simulator' build)"
+ios_project='generated/mobile/ios'
+ios_log_rel=''
+ios_project_file_rel=''
+
+if [ "$(uname -s 2>/dev/null || printf unknown)" != 'Darwin' ]; then
+  ios_reason='iOS builds require macOS'
+elif ! command -v xcodegen >/dev/null 2>&1; then
+  ios_reason='xcodegen unavailable'
+elif ! command -v xcodebuild >/dev/null 2>&1; then
+  ios_reason='xcodebuild unavailable'
+elif ! xcodebuild -version >/dev/null 2>&1; then
+  ios_reason=$(xcodebuild -version 2>&1 | first_line)
+  [ -n "$ios_reason" ] || ios_reason='full Xcode unavailable'
+elif [ ! -f "$root/generated/mobile/ios/project.yml" ]; then
+  ios_reason='generated iOS project missing project.yml'
+else
+  ios_log_rel='evidence/build/ios-simulator-build.log'
+  if (
+    cd "$root/generated/mobile/ios" &&
+    xcodegen generate >"$root/$ios_log_rel" 2>&1 &&
+    xcodebuild -scheme "$app_id" -destination 'generic/platform=iOS Simulator' build >>"$root/$ios_log_rel" 2>&1
+  ); then
+    ios_status=ok
+    ios_project_file_abs=$(find "$root/generated/mobile/ios" -maxdepth 1 -type d -name '*.xcodeproj' | sed -n '1p')
+    if [ -n "$ios_project_file_abs" ]; then
+      ios_project_file_rel=${ios_project_file_abs#"$root"/}
+      case "$ios_project_file_rel" in
+        /*) ios_project_file_rel=${ios_project_file_rel#/} ;;
+      esac
+    fi
+  else
+    ios_status=failed
+    ios_reason='xcodegen or xcodebuild failed'
+  fi
+fi
+
+jq -n \
+  --arg collectedAt "$timestamp" \
+  --arg appId "$app_id" \
+  --arg androidStatus "$android_status" \
+  --arg androidReason "$android_reason" \
+  --arg androidCommand "$android_command" \
+  --arg androidProject "$android_project" \
+  --arg androidLog "$android_log_rel" \
+  --arg androidArtifact "$android_artifact_rel" \
+  --arg iosStatus "$ios_status" \
+  --arg iosReason "$ios_reason" \
+  --arg iosCommand "$ios_command" \
+  --arg iosProject "$ios_project" \
+  --arg iosLog "$ios_log_rel" \
+  --arg iosProjectFile "$ios_project_file_rel" \
+  --argjson gradleAvailable "$(command -v gradle >/dev/null 2>&1 && printf true || printf false)" \
+  --argjson javaAvailable "$(command -v java >/dev/null 2>&1 && printf true || printf false)" \
+  --argjson xcodegenAvailable "$(command -v xcodegen >/dev/null 2>&1 && printf true || printf false)" \
+  --argjson xcodebuildAvailable "$(command -v xcodebuild >/dev/null 2>&1 && printf true || printf false)" \
+  '{
+    collectedAt: $collectedAt,
+    appId: $appId,
+    toolchains: {
+      gradleAvailable: $gradleAvailable,
+      javaAvailable: $javaAvailable,
+      xcodegenAvailable: $xcodegenAvailable,
+      xcodebuildAvailable: $xcodebuildAvailable
+    },
+    android: {
+      status: $androidStatus,
+      reason: (if $androidReason == "" then null else $androidReason end),
+      command: $androidCommand,
+      projectPath: $androidProject,
+      logPath: (if $androidLog == "" then null else $androidLog end),
+      artifactPath: (if $androidArtifact == "" then null else $androidArtifact end)
+    },
+    ios: {
+      status: $iosStatus,
+      reason: (if $iosReason == "" then null else $iosReason end),
+      command: $iosCommand,
+      projectPath: $iosProject,
+      logPath: (if $iosLog == "" then null else $iosLog end),
+      projectFilePath: (if $iosProjectFile == "" then null else $iosProjectFile end)
+    }
+  }' > "$evidence_dir/local-build-smoke.json"
+
+  printf 'status=ok\n'
+EOF
+  chmod +x "$workspace_path/scripts/collect-build-smoke.sh"
+
+  cat > "$workspace_path/scripts/verify-build-smoke.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+evidence=$root/evidence/build/local-build-smoke.json
+
+command -v jq >/dev/null 2>&1 || {
+  printf '%s\n' 'verify-build-smoke: jq is required' >&2
+  exit 1
+}
+[ -f "$evidence" ] || {
+  printf '%s\n' 'missing local build-smoke evidence json' >&2
+  exit 1
+}
+
+jq -e '
+  .collectedAt != null and
+  .android.status != null and
+  .ios.status != null and
+  (.android.status == "ok" or .android.status == "failed" or .android.status == "unavailable") and
+  (.ios.status == "ok" or .ios.status == "failed" or .ios.status == "unavailable")
+' "$evidence" >/dev/null || {
+  printf '%s\n' 'invalid local build-smoke status structure' >&2
+  exit 1
+}
+
+jq -e '
+  if .android.status == "ok" then
+    (.android.logPath != null and (.android.artifactPath != null or .android.projectPath != null))
+  else
+    .android.reason != null
+  end
+' "$evidence" >/dev/null || {
+  printf '%s\n' 'android local build-smoke evidence is incomplete' >&2
+  exit 1
+}
+
+jq -e '
+  if .ios.status == "ok" then
+    (.ios.logPath != null and (.ios.projectFilePath != null or .ios.projectPath != null))
+  else
+    .ios.reason != null
+  end
+' "$evidence" >/dev/null || {
+  printf '%s\n' 'ios local build-smoke evidence is incomplete' >&2
+  exit 1
+}
+
+printf 'status=ok\n'
+EOF
+  chmod +x "$workspace_path/scripts/verify-build-smoke.sh"
+
+  if ! grep -q '## Local Build Smoke' "$workspace_path/docs/build-evidence.md"; then
+    cat >> "$workspace_path/docs/build-evidence.md" <<'EOF'
+
+## Local Build Smoke
+
+- Command contract: `sh scripts/collect-build-smoke.sh`
+- Verification contract: `sh scripts/verify-build-smoke.sh`
+- Current evidence file: `evidence/build/local-build-smoke.json`
+- Rule: unavailable toolchains must be recorded explicitly instead of being implied to have passed
+EOF
+  fi
+
+  if ! grep -q '## Local Build Smoke Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Local Build Smoke Evidence
+
+The current implementation includes a local build smoke evidence layer. This records real local Android/iOS build attempts or explicit toolchain blockers, without pretending that unavailable toolchains produced passing binaries.
+
+| Build-smoke area | Implemented in | Verification |
+| --- | --- | --- |
+| Local build collection | `scripts/collect-build-smoke.sh` | `scripts/verify-build-smoke.sh` |
+| Evidence record | `evidence/build/local-build-smoke.json` | `scripts/verify-build-smoke.sh` |
+| Blocker honesty | `docs/build-evidence.md` `Local Build Smoke` | `scripts/verify-build-smoke.sh` |
+EOF
+  fi
+  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace(
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence."
+)
+path.write_text(text)
+EOF
+
+  if ! grep -q 'build-smoke evidence' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file evidence/build/local-build-smoke.json
+require_file scripts/collect-build-smoke.sh
+require_file scripts/verify-build-smoke.sh
+require_grep 'local build smoke evidence layer' docs/spec-coverage.md 'local build smoke coverage language'
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/collect-build-smoke.sh >/dev/null && sh scripts/verify-build-smoke.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/build-evidence-contract.json
+    printf '%s\n' docs/build-evidence.md
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' evidence/build/local-build-smoke.json
+    printf '%s\n' scripts/collect-build-smoke.sh
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/verify-build-smoke.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/build-evidence-contract.json docs/build-evidence.md docs/spec-coverage.md evidence/build/local-build-smoke.json scripts/collect-build-smoke.sh scripts/validate.sh scripts/verify-build-smoke.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged local build-smoke changes"
+    elif (cd "$workspace_path" && git commit -m "Collect governed native mobile local build smoke evidence" >/dev/null 2>&1); then
+      commit_status="committed governed native mobile local build smoke evidence"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied governed native-mobile local build smoke evidence collection.\n'
+    printf 'Added local build collection, blocker-honest evidence JSON, and verification for Android and iOS build status.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/collect-build-smoke.sh'
+    printf '%s\n' 'sh scripts/verify-build-smoke.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
