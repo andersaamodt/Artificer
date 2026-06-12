@@ -186,6 +186,7 @@ command_value=""
 offset_value=""
 limit_value=""
 stream_session=""
+include_events=""
 explicit_skill_ids=""
 assay_task_id=""
 confirm_token=""
@@ -228,6 +229,7 @@ while [ "$#" -gt 0 ]; do
     --offset) offset_value=$2; shift 2 ;;
     --limit) limit_value=$2; shift 2 ;;
     --stream-session) stream_session=$2; shift 2 ;;
+    --include-events) include_events=$2; shift 2 ;;
     --explicit-skill-ids) explicit_skill_ids=$2; shift 2 ;;
     --assay-task-id) assay_task_id=$2; shift 2 ;;
     --confirm-token) confirm_token=$2; shift 2 ;;
@@ -274,6 +276,7 @@ case "$resource" in
           "op" "$operation" \
           "workspace_id" "$workspace_id" \
           "conversation_id" "$conversation_id" \
+          "include_events" "$include_events" \
           "stream_session" "$stream_session" \
           "offset" "$offset_value"
         ;;

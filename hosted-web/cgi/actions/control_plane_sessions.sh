@@ -21,6 +21,7 @@
     explicit_skill_ids=$(param "explicit_skill_ids")
     offset=$(trim "$(param "offset")")
     stream_session=$(trim "$(param "stream_session")")
+    include_events=$(trim "$(param "include_events")")
 
     case "$op" in
       ""|list)
@@ -31,7 +32,13 @@
           emit_error "invalid session coordinates"
           exit 0
         fi
-        session_json=$(control_plane_session_object_json "$workspace_id" "$conversation_id" 1 1 || true)
+        include_events_flag=1
+        case "$include_events" in
+          0|false|no)
+            include_events_flag=0
+            ;;
+        esac
+        session_json=$(control_plane_session_object_json "$workspace_id" "$conversation_id" 1 "$include_events_flag" || true)
         if [ -z "$session_json" ]; then
           emit_error "session not found"
           exit 0

@@ -62,6 +62,7 @@ Actions:
   project-delete WORKSPACE_ID
   sessions WORKSPACE_ID
   session WORKSPACE_ID CONVERSATION_ID
+  session-light WORKSPACE_ID CONVERSATION_ID
   session-create WORKSPACE_ID TITLE [MODEL]
   session-archive WORKSPACE_ID CONVERSATION_ID
   session-set-model WORKSPACE_ID CONVERSATION_ID MODEL
@@ -1088,6 +1089,11 @@ case "$action" in
     workspace_id=${1-}
     conversation_id=${2-}
     runtime_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id"
+    ;;
+  session-light)
+    workspace_id=${1-}
+    conversation_id=${2-}
+    runtime_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id" --include-events 0
     ;;
   session-create)
     workspace_id=${1-}
