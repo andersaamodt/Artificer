@@ -2588,9 +2588,9 @@ mkdir -p \
 screen_titles=$(jq -r '.app.screens[].title' "$ir_path")
 primary_title=$(printf '%s\n' "$screen_titles" | sed -n '1p')
 [ -n "$primary_title" ] || primary_title="$app_name"
-screen_summary_java=$(jq -r '.app.screens[]? | "        addLabelCard(content, \"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.node.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-android_metric_cards=$(jq -r '.atlas.metrics[]? | "        addMetricCard(content, \"" + (.label | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
-android_active_matter_cards=$(jq -r '.atlas.obligations[]? | "        addMatterCard(content, \"" + (.id | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.status | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.risk // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.burden // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (((.deadlines[0].kind // "no deadline") + " / " + (.jurisdiction // "unknown jurisdiction")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
+screen_summary_java=$(jq -r '.app.screens[]? | "        addLabelCard(root, \"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.node.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+android_metric_cards=$(jq -r '.atlas.metrics[]? | "        addMetricCard(root, \"" + (.label | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
+android_active_matter_cards=$(jq -r '.atlas.obligations[]? | "        addMatterCard(root, \"" + (.id | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.status | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.risk // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.burden // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (((.deadlines[0].kind // "no deadline") + " / " + (.jurisdiction // "unknown jurisdiction")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
 android_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "            \"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
 android_entity_rows=$(jq -r '.atlas.entities[]? | "            \"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
 android_relationship_rows=$(jq -r '.atlas.relationships[]? | "            \"" + (((.from // "?") + " " + (.kind // "links") + " " + (.to // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
@@ -3091,6 +3091,15 @@ README
 printf '%s\n' 'rendered=generated/mobile/android generated/mobile/ios'
 EOF
 
+  if [ -f "$workspace_path/scripts/render-runtime-shell.sh" ] && ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
+    cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+
+if [ -x scripts/render-runtime-shell.sh ]; then
+  sh scripts/render-runtime-shell.sh >/dev/null
+fi
+EOF
+  fi
+
   cat > "$workspace_path/scripts/validate.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -3129,6 +3138,10 @@ require_grep 'applicationId' generated/mobile/android/app/build.gradle 'Android 
 require_grep 'MainActivity' generated/mobile/android/app/src/main/AndroidManifest.xml 'Android launcher activity'
 require_grep 'class MainActivity' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android MainActivity source'
 require_grep 'Theme.Material.Light.NoActionBar' generated/mobile/android/app/src/main/res/values/styles.xml 'Android style'
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java; then
+  printf '%s\n' 'generated Android MainActivity must not reference an undefined content container' >&2
+  exit 1
+fi
 require_grep 'type: application' generated/mobile/ios/project.yml 'iOS app target'
 require_grep 'SwiftUI' generated/mobile/ios/Host/App.swift 'iOS SwiftUI app'
 require_grep 'TabView' generated/mobile/ios/Host/ContentView.swift 'iOS tab shell'
@@ -3190,6 +3203,72 @@ if grep -qi 'scaffold-depth and offline-first' docs/spec-coverage.md; then
   printf '%s\n' 'coverage must not describe full-spec work as scaffold-depth only' >&2
   exit 1
 fi
+EOF
+  fi
+
+  if [ -f "$workspace_path/data/runtime-state-contract.json" ] && ! grep -q 'runtime-state contract persistence' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/runtime-state-contract.json
+require_file scripts/verify-runtime-contract.sh
+require_grep 'runtimePersistence' data/runtime-state-contract.json 'runtime-state contract persistence'
+require_grep 'workflowExecution' data/runtime-state-contract.json 'runtime-state contract workflows'
+require_grep 'privacyExecution' data/runtime-state-contract.json 'runtime-state contract privacy execution'
+require_grep 'encryptionEnvelope' data/runtime-state-contract.json 'runtime-state contract encryption envelope'
+require_grep 'offlineRecovery' data/runtime-state-contract.json 'runtime-state contract offline recovery'
+require_grep 'runtime-state source-backed implementation' docs/spec-coverage.md 'runtime-state coverage language'
+EOF
+  fi
+
+  if [ -f "$workspace_path/data/source-catalog-contract.json" ] && ! grep -q 'source-catalog contract jurisdiction catalogs' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/source-catalog-contract.json
+require_file scripts/verify-source-catalogs.sh
+require_grep 'jurisdictionCatalogs' data/source-catalog-contract.json 'source-catalog contract jurisdiction catalogs'
+require_grep 'freshnessPolicy' data/source-catalog-contract.json 'source-catalog contract freshness policy'
+require_grep 'challengeLifecycle' data/source-catalog-contract.json 'source-catalog contract challenge lifecycle'
+require_grep 'contradictionTracking' data/source-catalog-contract.json 'source-catalog contract contradiction tracking'
+require_grep 'source-catalog source-backed implementation' docs/spec-coverage.md 'source-catalog coverage language'
+EOF
+  fi
+
+  if [ -f "$workspace_path/data/build-evidence-contract.json" ] && ! grep -q 'build-evidence contract android' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/build-evidence-contract.json
+require_file docs/build-evidence.md
+require_file scripts/verify-build-contract.sh
+require_grep 'androidBuild' data/build-evidence-contract.json 'build-evidence contract android'
+require_grep 'iosBuild' data/build-evidence-contract.json 'build-evidence contract ios'
+require_grep 'deviceEvidence' data/build-evidence-contract.json 'build-evidence contract device evidence'
+require_grep 'releasePrerequisites' data/build-evidence-contract.json 'build-evidence contract release prerequisites'
+require_grep 'build-evidence source-backed implementation' docs/spec-coverage.md 'build-evidence coverage language'
+EOF
+  fi
+
+  if [ -f "$workspace_path/evidence/build/local-build-smoke.json" ] && ! grep -q 'local build smoke coverage language' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file evidence/build/local-build-smoke.json
+require_file scripts/collect-build-smoke.sh
+require_file scripts/verify-build-smoke.sh
+require_grep 'local build smoke evidence layer' docs/spec-coverage.md 'local build smoke coverage language'
+EOF
+  fi
+
+  if [ -f "$workspace_path/data/runtime-shell-contract.json" ] && ! grep -q 'runtime-shell coverage language' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/runtime-shell-contract.json
+require_file scripts/render-runtime-shell.sh
+require_file scripts/verify-runtime-shell.sh
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
+require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
+require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'android runtime shell section'
+require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
   fi
 

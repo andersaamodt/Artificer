@@ -709,6 +709,11 @@ grep -q 'TabView' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
   exit 1
 }
 
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"; then
+  printf '%s\n' "runtime-depth renderer upgrade should not emit undefined Android content-container references" >&2
+  exit 1
+fi
+
 programming_source_contract_native_mobile_ui_sections_ready "$workspace" || {
   printf '%s\n' "runtime-depth renderer upgrade should restore UI-section readiness after repairing stale projections" >&2
   exit 1
@@ -1030,6 +1035,28 @@ printf '%s\n' "$runtime_shell_verify_output" | grep -q 'scripts/verify-runtime-s
   printf '%s\n' "runtime-shell VERIFY seed should surface runtime-shell command evidence" >&2
   exit 1
 }
+
+runtime_shell_preserve_changed_paths="$tmpdir/runtime-shell-preserve-changed-paths.txt"
+runtime_shell_preserve_report="$tmpdir/runtime-shell-preserve-report.txt"
+programming_apply_source_contract_native_mobile_platform_renderer \
+  "$workspace" \
+  'Upgrade the native mobile renderer so generated Android and iOS projects are buildable platform skeletons.' \
+  "$runtime_shell_preserve_changed_paths" \
+  "$runtime_shell_preserve_report" || {
+    printf '%s\n' "platform renderer should remain runnable after runtime-shell integration" >&2
+    sed -n '1,260p' "$runtime_shell_preserve_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+if ! programming_source_contract_native_mobile_runtime_shell_ready "$workspace"; then
+  printf '%s\n' "platform renderer reruns should preserve runtime-shell readiness instead of wiping higher governed layers" >&2
+  exit 1
+fi
+
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"; then
+  printf '%s\n' "platform renderer reruns should keep Android container references valid after runtime-shell preservation" >&2
+  exit 1
+fi
 
 grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
   printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
