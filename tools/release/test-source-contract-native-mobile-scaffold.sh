@@ -665,6 +665,40 @@ printf '%s\n' "$runtime_design_output" | grep -q 'accepted existing source-backe
   exit 1
 }
 
+printf '%s\n' 'struct ContentView: View { var body: some View { Text("placeholder") } }' > "$workspace/generated/mobile/ios/Host/ContentView.swift"
+runtime_renderer_changed_paths="$tmpdir/runtime-renderer-changed-paths.txt"
+runtime_renderer_report="$tmpdir/runtime-renderer-report.txt"
+programming_apply_source_contract_native_mobile_platform_renderer \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$runtime_renderer_changed_paths" \
+  "$runtime_renderer_report" || {
+    printf '%s\n' "runtime-depth platform renderer upgrade should repair incomplete UI projections for broad full-app prompts" >&2
+    sed -n '1,220p' "$runtime_renderer_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+grep -q '^generated/mobile/ios/Host/ContentView.swift$' "$runtime_renderer_changed_paths" || {
+  printf '%s\n' "runtime-depth renderer upgrade should report regenerated iOS content view" >&2
+  exit 1
+}
+
+grep -q 'Applied source-backed native-mobile UI section renderer upgrade' "$runtime_renderer_report" || {
+  printf '%s\n' "runtime-depth renderer upgrade should report governed UI-section repair for broad full-app prompts" >&2
+  sed -n '1,220p' "$runtime_renderer_report" >&2
+  exit 1
+}
+
+grep -q 'TabView' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "runtime-depth renderer upgrade should restore rich iOS workflow tabs" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_ui_sections_ready "$workspace" || {
+  printf '%s\n' "runtime-depth renderer upgrade should restore UI-section readiness after repairing stale projections" >&2
+  exit 1
+}
+
 for required_app_depth_path in \
   data/app-depth-contract.json \
   docs/spec-coverage.md \
@@ -756,6 +790,16 @@ grep -q 'planning the next runtime-backed implementation layer' "$loop_file" || 
 
 grep -q 'programming_apply_source_contract_native_mobile_app_depth_slice "$workspace_path" "$augmented_user_prompt"' "$loop_file" || {
   printf '%s\n' "IMPLEMENT loop should call native-mobile app-depth fallback for broad full-app prompts" >&2
+  exit 1
+}
+
+grep -q 'preparing governed native-mobile runtime workflow renderer' "$loop_file" || {
+  printf '%s\n' "controller loop should name runtime workflow rendering when broad full-app prompts need the next runtime layer" >&2
+  exit 1
+}
+
+grep -q 'Applied source-contract native-mobile runtime workflow renderer' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should recover broad full-app native-mobile prompts with the runtime workflow renderer" >&2
   exit 1
 }
 

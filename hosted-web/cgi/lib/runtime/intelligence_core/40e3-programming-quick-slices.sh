@@ -1486,7 +1486,7 @@ sh scripts/render-mobile.sh
 The atlas stays on the device unless the user chooses otherwise. Generated placeholders avoid claiming legal advice or live legal completeness.
 EOF
 
-  cat > "$workspace_path/scripts/validate.sh" <<'EOF'
+cat > "$workspace_path/scripts/validate.sh" <<'EOF'
 #!/bin/sh
 set -eu
 
@@ -2122,10 +2122,17 @@ programming_apply_source_contract_native_mobile_platform_renderer() {
   report_out=$4
 
   [ -d "$workspace_path" ] || return 1
-  programming_prompt_requests_native_mobile_platform_renderer "$prompt_text" || return 1
+  if ! programming_prompt_requests_native_mobile_platform_renderer "$prompt_text"; then
+    programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+    programming_source_contract_native_mobile_app_depth_ready "$workspace_path" || return 1
+    ! programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" || return 1
+  fi
   programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
   ui_sections_request=0
   if programming_prompt_requests_native_mobile_ui_sections "$prompt_text"; then
+    ui_sections_request=1
+  elif programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && \
+       programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
     ui_sections_request=1
   fi
 
@@ -2757,6 +2764,30 @@ fi
 
 printf '%s\n' 'status=ok'
 EOF
+
+  if [ -f "$workspace_path/data/app-depth-contract.json" ]; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/app-depth-contract.json
+require_grep 'localStateStore' data/app-depth-contract.json 'app-depth source contract local state'
+require_grep 'workflowActions' data/app-depth-contract.json 'app-depth source contract workflows'
+require_grep 'sourceLifecycle' data/app-depth-contract.json 'app-depth source contract lifecycle'
+require_grep 'reportExports' data/app-depth-contract.json 'app-depth source contract reports'
+require_grep 'privacyPurgeExecution' data/app-depth-contract.json 'app-depth source contract purge execution'
+require_grep 'activeMatterState' data/app-depth-contract.json 'app-depth source contract active matters'
+require_grep 'runtimeFeedback' data/app-depth-contract.json 'app-depth source contract feedback states'
+require_grep 'fullSpecCompletionGate' data/app-depth-contract.json 'app-depth source contract completion gate'
+require_grep 'share' data/app-depth-contract.json 'report share action'
+require_grep 'print' data/app-depth-contract.json 'report print action'
+require_grep 'dismiss' data/app-depth-contract.json 'source dismiss action'
+require_grep 'export before deletion' data/app-depth-contract.json 'privacy export before deletion action'
+require_grep 'app-depth source-backed implementation' docs/spec-coverage.md 'app-depth coverage language'
+if grep -qi 'scaffold-depth and offline-first' docs/spec-coverage.md; then
+  printf '%s\n' 'coverage must not describe full-spec work as scaffold-depth only' >&2
+  exit 1
+fi
+EOF
+  fi
 
   chmod +x "$workspace_path/scripts/validate.sh" "$workspace_path/scripts/render-mobile.sh"
   (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
