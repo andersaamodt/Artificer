@@ -1301,6 +1301,50 @@
     });
   }
 
+  function requestCodexWorkCheckForEvent(workspaceId, conversationId, eventId) {
+    var wsId = trim(String(workspaceId || ""));
+    var convId = trim(String(conversationId || ""));
+    var runEventId = trim(String(eventId || ""));
+    if (!wsId || !convId || !runEventId) {
+      return Promise.reject(new Error("Codex work check requires workspace, conversation, and event ids"));
+    }
+    return apiPost("control_plane_sessions", {
+      op: "codex-check",
+      workspace_id: wsId,
+      conversation_id: convId,
+      event_id: runEventId
+    }, { timeoutMs: 180000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Could not run Codex work check");
+      }
+      var session = response.session && typeof response.session === "object" ? response.session : null;
+      var trace = session && session.trace && typeof session.trace === "object" ? session.trace : null;
+      if (trace && Array.isArray(trace.events)) {
+        mergeConversationRunEvents(convId, trace.events);
+      }
+      renderUi();
+      return response;
+    });
+  }
+
+  function handleCodexWorkCheckRequestClick(event) {
+    var codexCheckRequestBtn = event.target && event.target.closest
+      ? event.target.closest("button[data-action='codex-work-check-request'][data-event-id]")
+      : null;
+    if (!codexCheckRequestBtn) {
+      return false;
+    }
+    var requestEventId = trim(String(codexCheckRequestBtn.getAttribute("data-event-id") || ""));
+    var requestWorkspaceId = trim(String(state.activeWorkspaceId || ""));
+    var requestConversationId = trim(String(state.activeConversationId || ""));
+    runWithControlPending(codexCheckRequestBtn, function () {
+      return requestCodexWorkCheckForEvent(requestWorkspaceId, requestConversationId, requestEventId).then(function () {
+        showTransientNotice("Codex work check completed");
+      });
+    }, { spinner: false }).catch(showError);
+    return true;
+  }
+
   function modeRuntimeDecideImprovementProposal(proposalId, decision, noteText) {
     var safeId = trim(String(proposalId || ""));
     var safeDecision = trim(String(decision || "")).toLowerCase();

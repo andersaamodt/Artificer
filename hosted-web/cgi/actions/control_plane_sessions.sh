@@ -22,6 +22,7 @@
     offset=$(trim "$(param "offset")")
     stream_session=$(trim "$(param "stream_session")")
     include_events=$(trim "$(param "include_events")")
+    event_id=$(trim "$(param "event_id")")
 
     case "$op" in
       ""|list)
@@ -58,6 +59,22 @@
       archive)
         archive_json=$(control_plane_call_action_post_json "archive_conversation" "workspace_id" "$workspace_id" "conversation_id" "$conversation_id")
         printf '%s\n' "$archive_json"
+        ;;
+      codex-check)
+        if ! valid_workspace_id "$workspace_id" || ! valid_id "$conversation_id"; then
+          emit_error "invalid session coordinates"
+          exit 0
+        fi
+        review_json=$(codex_work_check_request_for_event_json "$workspace_id" "$conversation_id" "$event_id")
+        if ! control_plane_json_success "$review_json"; then
+          printf '%s\n' "$review_json"
+          exit 0
+        fi
+        session_json=$(control_plane_session_object_json "$workspace_id" "$conversation_id" 1 1 || true)
+        printf '{"success":true,"api_version":"%s","review":%s,"session":%s}\n' \
+          "$(json_escape "$(control_plane_api_version)")" \
+          "$review_json" \
+          "$session_json"
         ;;
       message)
         enqueue_json=$(control_plane_call_action_post_json "queue_enqueue" \

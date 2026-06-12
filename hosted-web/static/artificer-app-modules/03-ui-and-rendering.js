@@ -1442,7 +1442,13 @@
 
   function formatCodexWorkCheckLine(event) {
     var check = event && event.codex_work_check && typeof event.codex_work_check === "object" ? event.codex_work_check : null;
+    var workCheckMode = normalizeCodexWorkCheckMode(state.codexWorkCheckMode);
+    var eventStatus = trim(String((event && event.status) || "")).toLowerCase();
+    var hasAssistant = !!trim(String((event && event.assistant) || ""));
     if (!check) {
+      if (workCheckMode === "manual" && (eventStatus === "done" || eventStatus === "completed") && hasAssistant) {
+        return "<div class='codex-work-check codex-work-check-manual'><p class='run-line subtle codex-work-check-line'><span class='codex-work-check-label'>Codex check:</span> <button type='button' class='codex-work-check-request' data-action='codex-work-check-request' data-event-id='" + escAttr(event.id || "") + "'>Check with Codex Desktop</button></p></div>";
+      }
       return "";
     }
     var status = trim(String(check.status || "needs_review")).toLowerCase();

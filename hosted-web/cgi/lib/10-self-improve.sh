@@ -12,6 +12,71 @@ self_improve_default_objective() {
   printf '%s' "Improve Artificer's end-to-end self-improvement ability across web research, knowledge integration, planning, architecture, programming, verification, and local admin setup while keeping every improvement reversible and push-ready."
 }
 
+normalize_codex_work_check_mode() {
+  raw_mode=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+  case "$raw_mode" in
+    automatic|auto|enabled|1|true|yes|on)
+      printf '%s' "automatic"
+      ;;
+    manual|manualrequest|manual-request|manual_request|request)
+      printf '%s' "manual"
+      ;;
+    off|disabled|0|false|no|"")
+      printf '%s' "off"
+      ;;
+    *)
+      printf '%s' "off"
+      ;;
+  esac
+}
+
+codex_work_check_mode_file() {
+  printf '%s' "$llm_settings_dir/codex-work-check-mode"
+}
+
+codex_work_check_legacy_default_mode() {
+  if [ -f "$self_improve_run_options_file" ] && grep -Eq '"codex_work_check_enabled"[[:space:]]*:[[:space:]]*true' "$self_improve_run_options_file"; then
+    printf '%s' "automatic"
+    return 0
+  fi
+  printf '%s' "off"
+}
+
+codex_work_check_mode() {
+  mode_file=$(codex_work_check_mode_file)
+  raw_mode=$(trim "$(read_file_line "$mode_file" "")")
+  if [ -n "$raw_mode" ]; then
+    printf '%s' "$(normalize_codex_work_check_mode "$raw_mode")"
+    return 0
+  fi
+  codex_work_check_legacy_default_mode
+}
+
+set_codex_work_check_mode() {
+  next_mode=$(normalize_codex_work_check_mode "$1")
+  mkdir -p "$llm_settings_dir"
+  printf '%s\n' "$next_mode" > "$(codex_work_check_mode_file)"
+  printf '%s' "$next_mode"
+}
+
+codex_work_check_settings_json() {
+  mode=$(codex_work_check_mode)
+  automatic_json=false
+  manual_json=false
+  case "$mode" in
+    automatic)
+      automatic_json=true
+      ;;
+    manual)
+      manual_json=true
+      ;;
+  esac
+  printf '{"success":true,"mode":"%s","automatic":%s,"manual":%s}\n' \
+    "$(json_escape "$mode")" \
+    "$automatic_json" \
+    "$manual_json"
+}
+
 self_improve_param_present() {
   key=$1
   case "&${post_data}&${query_data}&" in
@@ -35,7 +100,6 @@ defaults = {
     "objective": default_objective,
     "competition_enabled": True,
     "challenger_model": "",
-    "codex_work_check_enabled": False,
     "sources": {
         "papers": True,
         "web": True,
@@ -67,7 +131,6 @@ def normalize(payload):
         objective = defaults["objective"]
     competition_enabled = as_bool(payload.get("competition_enabled"), defaults["competition_enabled"])
     challenger_model = " ".join(str(payload.get("challenger_model", "")).split()).strip()
-    codex_work_check_enabled = as_bool(payload.get("codex_work_check_enabled"), defaults["codex_work_check_enabled"])
     raw_sources = payload.get("sources", {})
     if not isinstance(raw_sources, dict):
         raw_sources = {}
@@ -78,7 +141,6 @@ def normalize(payload):
         "objective": objective,
         "competition_enabled": competition_enabled,
         "challenger_model": challenger_model,
-        "codex_work_check_enabled": codex_work_check_enabled,
         "sources": sources,
     }
 
@@ -110,7 +172,6 @@ defaults = {
     "objective": default_objective,
     "competition_enabled": True,
     "challenger_model": "",
-    "codex_work_check_enabled": False,
     "sources": {
         "papers": True,
         "web": True,
@@ -142,7 +203,6 @@ def normalize(payload):
         objective = defaults["objective"]
     competition_enabled = as_bool(payload.get("competition_enabled"), defaults["competition_enabled"])
     challenger_model = " ".join(str(payload.get("challenger_model", "")).split()).strip()
-    codex_work_check_enabled = as_bool(payload.get("codex_work_check_enabled"), defaults["codex_work_check_enabled"])
     raw_sources = payload.get("sources", {})
     if not isinstance(raw_sources, dict):
         raw_sources = {}
@@ -153,7 +213,6 @@ def normalize(payload):
         "objective": objective,
         "competition_enabled": competition_enabled,
         "challenger_model": challenger_model,
-        "codex_work_check_enabled": codex_work_check_enabled,
         "sources": sources,
     }
 
@@ -173,20 +232,19 @@ self_improve_run_options_merge_json() {
   objective_value=$1
   competition_value=$2
   challenger_value=$3
-  codex_work_check_value=$4
-  source_papers_value=$5
-  source_web_value=$6
-  source_runtime_value=$7
-  source_repo_value=$8
-  source_platform_value=$9
+  source_papers_value=$4
+  source_web_value=$5
+  source_runtime_value=$6
+  source_repo_value=$7
+  source_platform_value=$8
 
   current_json=$(self_improve_run_options_json)
   default_objective=$(self_improve_default_objective)
-  python3 - "$current_json" "$objective_value" "$competition_value" "$challenger_value" "$codex_work_check_value" "$source_papers_value" "$source_web_value" "$source_runtime_value" "$source_repo_value" "$source_platform_value" "$default_objective" <<'PY'
+  python3 - "$current_json" "$objective_value" "$competition_value" "$challenger_value" "$source_papers_value" "$source_web_value" "$source_runtime_value" "$source_repo_value" "$source_platform_value" "$default_objective" <<'PY'
 import json
 import sys
 
-current_json, objective_value, competition_value, challenger_value, codex_work_check_value, source_papers_value, source_web_value, source_runtime_value, source_repo_value, source_platform_value, default_objective = sys.argv[1:12]
+current_json, objective_value, competition_value, challenger_value, source_papers_value, source_web_value, source_runtime_value, source_repo_value, source_platform_value, default_objective = sys.argv[1:11]
 keep = "__ARTIFICER_KEEP__"
 
 
@@ -208,7 +266,6 @@ def normalize(payload):
         "objective": default_objective,
         "competition_enabled": True,
         "challenger_model": "",
-        "codex_work_check_enabled": False,
         "sources": {
             "papers": True,
             "web": True,
@@ -224,7 +281,6 @@ def normalize(payload):
         objective = defaults["objective"]
     competition_enabled = as_bool(payload.get("competition_enabled"), defaults["competition_enabled"])
     challenger_model = " ".join(str(payload.get("challenger_model", "")).split()).strip()
-    codex_work_check_enabled = as_bool(payload.get("codex_work_check_enabled"), defaults["codex_work_check_enabled"])
     raw_sources = payload.get("sources", {})
     if not isinstance(raw_sources, dict):
         raw_sources = {}
@@ -235,7 +291,6 @@ def normalize(payload):
         "objective": objective,
         "competition_enabled": competition_enabled,
         "challenger_model": challenger_model,
-        "codex_work_check_enabled": codex_work_check_enabled,
         "sources": sources,
     }
 
@@ -253,8 +308,6 @@ if competition_value != keep:
     normalized["competition_enabled"] = as_bool(competition_value, normalized["competition_enabled"])
 if challenger_value != keep:
     normalized["challenger_model"] = " ".join(str(challenger_value).split()).strip()
-if codex_work_check_value != keep:
-    normalized["codex_work_check_enabled"] = as_bool(codex_work_check_value, normalized["codex_work_check_enabled"])
 if source_papers_value != keep:
     normalized["sources"]["papers"] = as_bool(source_papers_value, normalized["sources"]["papers"])
 if source_web_value != keep:

@@ -502,6 +502,18 @@ pagetitle: "Artificer"
 <div class="settings-sep"></div>
 <div class="settings-rules">
 <div class="settings-rules-head">
+<strong>Codex work checks</strong>
+</div>
+<div class="self-improve-sources settings-radio-group" role="radiogroup" aria-label="Codex work check mode">
+<label class="toggle-row" title="Do not run Codex Desktop work checks after responses."><input id="codex-work-check-mode-off" type="radio" name="codex-work-check-mode" value="off" /> Off</label>
+<label class="toggle-row" title="Run Codex Desktop work checks automatically after each completed response."><input id="codex-work-check-mode-automatic" type="radio" name="codex-work-check-mode" value="automatic" /> Automatic</label>
+<label class="toggle-row" title="Show a small link after each response so you can request a Codex Desktop work check manually."><input id="codex-work-check-mode-manual" type="radio" name="codex-work-check-mode" value="manual" /> Manual request</label>
+</div>
+<div id="codex-work-check-status" class="settings-hint"></div>
+</div>
+<div class="settings-sep"></div>
+<div class="settings-rules">
+<div class="settings-rules-head">
 <strong>Self-improvement</strong>
 </div>
 <p class="settings-hint">Runs a competitive self-improvement match, scores both lanes, and stores the best merged plugin set as reversible runtime guidance.</p>

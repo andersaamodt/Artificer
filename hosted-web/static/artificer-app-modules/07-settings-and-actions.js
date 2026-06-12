@@ -377,6 +377,7 @@
     renderAutomationDaemonSettings();
     renderDictationInstallSettings();
     renderProgrammingSettings();
+    renderCodexWorkCheckSettings();
     var dictationBootstrap = Promise.all([
       loadAuthStatus().catch(function () {
         return null;
@@ -403,9 +404,14 @@
         return null;
       })
       .then(function () {
-        return loadSelfImproveSettings().catch(function () {
-          return null;
-        });
+        return Promise.all([
+          loadSelfImproveSettings().catch(function () {
+            return null;
+          }),
+          loadCodexWorkCheckSettings().catch(function () {
+            return null;
+          })
+        ]);
       });
     var settingsBootstrap = Promise.all([
       loadLlmRuntimeSettings().catch(function () {

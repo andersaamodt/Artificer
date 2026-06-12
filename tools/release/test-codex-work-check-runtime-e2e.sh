@@ -148,9 +148,9 @@ call_action_post() {
   printf '%s\n' "$payload"
 }
 
-settings_json=$(call_action_post self_improve_run_options_set codex_work_check_enabled 1 source_papers 0 source_web 0 source_runtime 1 source_repo 1 source_platform 0)
-[ "$(json_get "$settings_json" '.success')" = "true" ] || fail "failed to enable codex work check"
-[ "$(json_get "$settings_json" '.run_options.codex_work_check_enabled')" = "true" ] || fail "codex work check should persist as enabled"
+settings_json=$(call_action_post codex_work_check_settings_set mode automatic)
+[ "$(json_get "$settings_json" '.success')" = "true" ] || fail "failed to enable automatic codex work checks"
+[ "$(json_get "$settings_json" '.mode')" = "automatic" ] || fail "codex work check mode should persist as automatic"
 
 project_json_file=$(mktemp)
 client_capture "$project_json_file" project add --path "$workspace_root" --name "Codex Work Check Runtime"

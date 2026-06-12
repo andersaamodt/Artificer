@@ -1032,6 +1032,16 @@
       state.selfImproveError = "";
       renderSelfImproveSettings();
     });
+    function bindCodexWorkCheckModeRadio(control, mode) {
+      on(control, "change", function () {
+        if (control.checked) {
+          saveCodexWorkCheckMode(mode).catch(showError);
+        }
+      });
+    }
+    bindCodexWorkCheckModeRadio(el.codexWorkCheckModeOff, "off")
+    bindCodexWorkCheckModeRadio(el.codexWorkCheckModeAutomatic, "automatic")
+    bindCodexWorkCheckModeRadio(el.codexWorkCheckModeManual, "manual")
 
     on(el.selfImproveObjectiveInput, "input", function () {
       state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
@@ -1065,40 +1075,19 @@
       saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
     });
 
-    on(el.selfImproveSourcePapers, "change", function () {
-      state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
-      state.selfImproveRunOptions.sources.papers = !!el.selfImproveSourcePapers.checked;
-      renderSelfImproveSettings();
-      saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
-    });
-
-    on(el.selfImproveSourceWeb, "change", function () {
-      state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
-      state.selfImproveRunOptions.sources.web = !!el.selfImproveSourceWeb.checked;
-      renderSelfImproveSettings();
-      saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
-    });
-
-    on(el.selfImproveSourceRuntime, "change", function () {
-      state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
-      state.selfImproveRunOptions.sources.runtime = !!el.selfImproveSourceRuntime.checked;
-      renderSelfImproveSettings();
-      saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
-    });
-
-    on(el.selfImproveSourceRepo, "change", function () {
-      state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
-      state.selfImproveRunOptions.sources.repo = !!el.selfImproveSourceRepo.checked;
-      renderSelfImproveSettings();
-      saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
-    });
-
-    on(el.selfImproveSourcePlatform, "change", function () {
-      state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
-      state.selfImproveRunOptions.sources.platform = !!el.selfImproveSourcePlatform.checked;
-      renderSelfImproveSettings();
-      saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
-    });
+    function bindSelfImproveSourceToggle(control, sourceKey) {
+      on(control, "change", function () {
+        state.selfImproveRunOptions = normalizeSelfImproveRunOptions(state.selfImproveRunOptions);
+        state.selfImproveRunOptions.sources[sourceKey] = !!control.checked;
+        renderSelfImproveSettings();
+        saveSelfImproveRunOptions(state.selfImproveRunOptions).catch(showError);
+      });
+    }
+    bindSelfImproveSourceToggle(el.selfImproveSourcePapers, "papers")
+    bindSelfImproveSourceToggle(el.selfImproveSourceWeb, "web")
+    bindSelfImproveSourceToggle(el.selfImproveSourceRuntime, "runtime")
+    bindSelfImproveSourceToggle(el.selfImproveSourceRepo, "repo")
+    bindSelfImproveSourceToggle(el.selfImproveSourcePlatform, "platform")
 
     if (el.multi_agentModalClose) {
       on(el.multi_agentModalClose, "click", function () {
@@ -1311,6 +1300,9 @@
             showTransientNotice("Improvement proposal created");
           });
         }, { spinner: false }).catch(showError);
+        return;
+      }
+      if (handleCodexWorkCheckRequestClick(event)) {
         return;
       }
       var controllerPromoteBtn = event.target && event.target.closest

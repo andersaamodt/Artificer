@@ -5546,12 +5546,6 @@ private struct SelfImprovePreferencesTab: View {
         }
       }
       PreferencesSection("Evidence Sources") {
-        Toggle("Codex Desktop work checks", isOn: Binding(
-          get: { model.codexWorkCheckEnabled },
-          set: { nextValue in
-            Task { await model.saveSelfImproveOptions(codexWorkCheckEnabled: nextValue) }
-          }
-        ))
         Toggle("Papers", isOn: Binding(
           get: { model.selfImproveSourcePapers },
           set: { nextValue in Task { await model.saveSelfImproveOptions(sourcePapers: nextValue) } }
@@ -5694,6 +5688,24 @@ private struct RuntimePreferencesTab: View {
 
   var body: some View {
     PreferencesPane {
+      PreferencesSection("Codex Work Checks") {
+        Picker("Mode", selection: Binding(
+          get: { model.codexWorkCheckMode },
+          set: { nextValue in
+            Task { await model.setCodexWorkCheckMode(nextValue) }
+          }
+        )) {
+          Text("Off").tag("off")
+          Text("Automatic").tag("automatic")
+          Text("Manual request").tag("manual")
+        }
+        .pickerStyle(.radioGroup)
+        .frame(maxWidth: 280, alignment: .leading)
+        Text(model.codexWorkCheckModeSummary)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
       PreferencesSection("Artificer Core") {
         TextField("Artificer core root", text: $model.coreRootDraft)
           .textFieldStyle(.roundedBorder)
@@ -6425,6 +6437,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var projects: [Project] = []
   @Published var sessions: [SessionSummary] = []
   @Published var selectedSession: SessionDetail?
+  @Published var sessionDetailsByKey: [String: SessionDetail] = [:]
   @Published var optimisticPromptRevision = 0
   @Published var automations: [AutomationItem] = []
   @Published var triageCards: [TriageCard] = []
@@ -6505,7 +6518,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var dictationInstallJobID = ""
   @Published var dictationInstallMessage = ""
   @Published var isDictationInstalling = false
-  @Published var codexWorkCheckEnabled = false
+  @Published var codexWorkCheckMode = "off"
   @Published var selfImproveObjective = ""
   @Published var selfImproveSelectedModel = ""
   @Published var selfImproveChallengerModel = ""
@@ -6531,6 +6544,16 @@ private final class ArtificerModel: ObservableObject {
   @Published var remoteAllowExecute = false
   @Published var remoteAllowSelfActuation = false
   @Published var remoteStatus: RemoteBridgeStatus?
+  var codexWorkCheckModeSummary: String {
+    switch codexWorkCheckMode {
+    case "automatic":
+      return "Codex Desktop reviews each completed response automatically."
+    case "manual":
+      return "Each completed response shows a manual Codex Desktop check link."
+    default:
+      return "Codex Desktop work checks are off."
+    }
+  }
   var remoteConnectionMode: String {
     remoteTorEnabled ? "tor" : "ip"
   }
@@ -6628,6 +6651,7 @@ private final class ArtificerModel: ObservableObject {
   private var submissionRefreshTask: Task<Void, Never>?
   private var desktopPrefsSyncTask: Task<Void, Never>?
   private var selectedSessionPollKey = ""
+  private var sessionTraceHydrationKeys: Set<String> = []
   private var pendingPromptMessagesBySessionKey: [String: [Message]] = [:]
   private var pendingPromptStatusBySessionKey: [String: String] = [:]
 
@@ -7929,6 +7953,47 @@ private final class ArtificerModel: ObservableObject {
     "\(projectID):\(sessionID)"
   }
 
+  private func cacheSessionDetail(_ session: SessionDetail) {
+    sessionDetailsByKey[archiveKey(projectID: session.workspaceID, sessionID: session.id)] = session
+  }
+
+  private func mergeTrace(_ trace: RunTrace, into session: SessionDetail) -> SessionDetail {
+    SessionDetail(
+      id: session.id,
+      workspaceID: session.workspaceID,
+      title: session.title,
+      model: session.model,
+      created: session.created,
+      updated: session.updated,
+      queue: session.queue,
+      decisionRequest: session.decisionRequest,
+      approvalRequest: session.approvalRequest,
+      trace: trace,
+      messages: session.messages,
+      draft: session.draft
+    )
+  }
+
+  private func hydrateSessionTrace(projectID: String, sessionID: String) {
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    guard !sessionTraceHydrationKeys.contains(key) else { return }
+    sessionTraceHydrationKeys.insert(key)
+    Task { [weak self] in
+      guard let self else { return }
+      defer { self.sessionTraceHydrationKeys.remove(key) }
+      let result = await self.runBackend("session-events", [projectID, sessionID, "", "0"], trackBusy: false)
+      guard let response = self.decode(SessionTraceResponse.self, from: result) else { return }
+      let current = self.sessionDetailsByKey[key] ?? self.selectedSession
+      guard let baseSession = current, baseSession.id == sessionID, baseSession.workspaceID == projectID else { return }
+      let hydrated = self.mergeTrace(response.trace, into: baseSession)
+      self.cacheSessionDetail(hydrated)
+      if self.selectedProjectID == projectID, self.selectedSessionID == sessionID {
+        self.selectedSession = hydrated
+        self.reconcilePendingPrompts(with: hydrated)
+      }
+    }
+  }
+
   func displayMessages(for session: SessionDetail?) -> [Message] {
     guard let session else { return [] }
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
@@ -8204,7 +8269,6 @@ private final class ArtificerModel: ObservableObject {
     startDesktopPrefsSync()
     Task { [weak self] in
       await self?.refreshDoctor()
-      await self?.loadDesktopPrefs()
       await self?.refreshBootstrapSurfaces()
     }
   }
@@ -8269,17 +8333,17 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func hydrateStartupSidebar() async {
-    startupSidebarReady = true
+    startupSidebarReady = false
     statusMessage = "Loading threads..."
     await loadStartupProjectSnapshot()
-    Task { [weak self] in
-      await self?.enrichProjectCatalogAfterStartup()
-    }
+    await loadWorkspaceDraftSummaries(for: projects)
+    await loadAllSessions(status: "Threads loaded.", includeAllProjects: true)
+    startupSidebarReady = true
   }
 
   private func loadStartupProjectSnapshot() async {
     let prior = selectedProjectID
-    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    let stateResult = await runBackend("projects", trackBusy: false)
     let response = decode(ProjectsResponse.self, from: stateResult)
     guard let response else {
       statusMessage = "Runtime is still loading."
@@ -8291,12 +8355,10 @@ private final class ArtificerModel: ObservableObject {
 
   private func enrichProjectCatalogAfterStartup() async {
     let prior = selectedProjectID
-    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    let stateResult = await runBackend("projects", trackBusy: false)
     if let response = decode(ProjectsResponse.self, from: stateResult), !response.projects.isEmpty {
       applyProjectCatalog(response.projects, priorSelection: prior)
     }
-    await loadWorkspaceDraftSummaries(for: projects)
-    await loadAllSessions(status: "Threads loaded.")
     await loadGitStatusAndBranches()
     Task { [weak self] in
       try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -8343,6 +8405,7 @@ private final class ArtificerModel: ObservableObject {
       await loadSelfImproveSettings()
       await loadModeRuntime()
     case "runtime":
+      await loadCodexWorkCheckSettings()
       await loadCoreCapabilities()
       await loadCoreFeatureState()
     case "remote":
@@ -8706,7 +8769,7 @@ private final class ArtificerModel: ObservableObject {
 
   func loadProjects() async {
     let prior = selectedProjectID
-    let stateResult = await runBackend("projects-state-light", trackBusy: false)
+    let stateResult = await runBackend("projects", trackBusy: false)
     let response = decode(ProjectsResponse.self, from: stateResult)
     guard let response else { return }
     applyProjectCatalog(response.projects, priorSelection: prior)
@@ -8722,7 +8785,7 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func loadAllSessions(status nextStatus: String? = "Session loaded.") async {
+  func loadAllSessions(status nextStatus: String? = "Session loaded.", includeAllProjects: Bool = false) async {
     let projectOrder = projects.sorted { left, right in
       if left.id == selectedProjectID { return true }
       if right.id == selectedProjectID { return false }
@@ -8730,7 +8793,7 @@ private final class ArtificerModel: ObservableObject {
       return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
     }
     let visibleProjectIDs: Set<String>
-    if requiresAllSessionsForOrganization {
+    if includeAllProjects || requiresAllSessionsForOrganization {
       visibleProjectIDs = Set(projects.map(\.id))
     } else {
       visibleProjectIDs = expandedProjectIDs.union(selectedProjectID.map { Set([$0]) } ?? [])
@@ -8818,15 +8881,19 @@ private final class ArtificerModel: ObservableObject {
       return
     }
     let key = archiveKey(projectID: projectID, sessionID: sessionID)
-    if showLoadingOverlay {
+    let hasUsableCachedDetail = sessionDetailsByKey[key] != nil
+    let shouldShowOverlay = showLoadingOverlay && !hasUsableCachedDetail
+    if shouldShowOverlay {
       loadingSessionKey = key
     }
-    let result = await runBackend("session", [projectID, sessionID], trackBusy: trackBusy)
-    if showLoadingOverlay, loadingSessionKey == key {
+    let result = await runBackend("session-light", [projectID, sessionID], trackBusy: trackBusy)
+    if shouldShowOverlay, loadingSessionKey == key {
       loadingSessionKey = ""
     }
     guard let response = decode(SessionResponse.self, from: result) else { return }
     guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
+    cacheSessionDetail(response.session)
+    cacheSessionDetail(response.session)
     selectedSession = response.session
     reconcilePendingPrompts(with: response.session)
     upsertSession(response.session.summary, in: projectID, replacing: nil)
@@ -8839,6 +8906,7 @@ private final class ArtificerModel: ObservableObject {
     if let nextStatus {
       statusMessage = nextStatus
     }
+    hydrateSessionTrace(projectID: projectID, sessionID: sessionID)
   }
 
   func startWorkspaceDraft(in projectID: String?) async {
@@ -8937,6 +9005,7 @@ private final class ArtificerModel: ObservableObject {
     upsertSession(createdSummary, in: projectID, replacing: temporarySession.id)
     sessions = sessionsByProject[projectID] ?? []
     selectedSessionID = response.session.id
+    cacheSessionDetail(response.session)
     selectedSession = response.session
     prompt = ""
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: response.session.id)
@@ -8986,6 +9055,7 @@ private final class ArtificerModel: ObservableObject {
     moveConversationToFront(projectID: projectID, sessionID: response.session.id)
     sessions = sessionsByProject[projectID] ?? []
     selectedSessionID = response.session.id
+    cacheSessionDetail(response.session)
     selectedSession = response.session
     movePendingPromptState(projectID: projectID, from: temporarySession.id, to: response.session.id, status: "Sending message...")
     activeDraftProjectID = nil
@@ -9101,7 +9171,10 @@ private final class ArtificerModel: ObservableObject {
     selectedSessionID = sessionID
     pendingArchiveSessionKey = ""
     pendingAttachments.removeAll()
-    if let summary = (sessionsByProject[projectID] ?? []).first(where: { $0.id == sessionID }) {
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    if let cachedDetail = sessionDetailsByKey[key] {
+      selectedSession = cachedDetail
+    } else if let summary = (sessionsByProject[projectID] ?? []).first(where: { $0.id == sessionID }) {
       selectedSession = SessionDetail(summary: summary)
     }
     statusMessage = "Opening thread..."
@@ -9280,6 +9353,7 @@ private final class ArtificerModel: ObservableObject {
     defer { stopSubmissionRefresh() }
     let result = await runBackend("session-run-next", projectID, sessionID)
     if let response = decode(SessionResponse.self, from: result) {
+      cacheSessionDetail(response.session)
       selectedSession = response.session
       reconcilePendingPrompts(with: response.session)
       await loadAllSessions(status: nil)
@@ -9569,6 +9643,13 @@ private final class ArtificerModel: ObservableObject {
     organizeShow = canonicalOrganizeShow(prefs["organize_show"] ?? organizeShow)
     workspaceOrderIDs = decodeJSONString([String].self, from: prefs["workspace_order"] ?? "[]", fallback: [])
     conversationOrderIDsByWorkspace = decodeJSONString([String: [String]].self, from: prefs["conversation_order_by_workspace"] ?? "{}", fallback: [:])
+    if let value = prefs["selected_workspace_id"], !value.isEmpty {
+      selectedProjectID = value
+      expandedProjectIDs.insert(value)
+    }
+    if let value = prefs["selected_conversation_id"], !value.isEmpty {
+      selectedSessionID = value
+    }
   }
 
   func setDesktopPref(_ key: String, enabled: Bool) async {
@@ -9795,18 +9876,30 @@ private final class ArtificerModel: ObservableObject {
     applySelfImproveResponse(response)
   }
 
-  func setCodexWorkCheckEnabled(_ enabled: Bool) async {
-    let result = await runBackend("self-improve-codex-work-check-set", enabled ? "1" : "0")
-    guard let response = decode(SelfImproveRunOptionsResponse.self, from: result) else { return }
-    applySelfImproveOptions(response.runOptions)
-    statusMessage = codexWorkCheckEnabled ? "Codex work checks enabled." : "Codex work checks disabled."
+  func loadCodexWorkCheckSettings() async {
+    let result = await runBackend("codex-work-check-settings", trackBusy: false)
+    guard let response = decode(CodexWorkCheckSettingsResponse.self, from: result) else { return }
+    codexWorkCheckMode = response.mode
+  }
+
+  func setCodexWorkCheckMode(_ mode: String) async {
+    let result = await runBackend("codex-work-check-mode-set", mode)
+    guard let response = decode(CodexWorkCheckSettingsResponse.self, from: result) else { return }
+    codexWorkCheckMode = response.mode
+    switch codexWorkCheckMode {
+    case "automatic":
+      statusMessage = "Codex work checks set to automatic."
+    case "manual":
+      statusMessage = "Codex work checks set to manual request."
+    default:
+      statusMessage = "Codex work checks turned off."
+    }
   }
 
   func saveSelfImproveOptions(
     objective: String? = nil,
     competitionEnabled: Bool? = nil,
     challengerModel: String? = nil,
-    codexWorkCheckEnabled nextCodexWorkCheckEnabled: Bool? = nil,
     sourcePapers: Bool? = nil,
     sourceWeb: Bool? = nil,
     sourceRuntime: Bool? = nil,
@@ -9816,7 +9909,6 @@ private final class ArtificerModel: ObservableObject {
     let nextObjective = objective ?? selfImproveObjective
     let nextCompetition = competitionEnabled ?? selfImproveCompetitionEnabled
     let nextChallenger = challengerModel ?? selfImproveChallengerModel
-    let nextCodex = nextCodexWorkCheckEnabled ?? codexWorkCheckEnabled
     let nextPapers = sourcePapers ?? selfImproveSourcePapers
     let nextWeb = sourceWeb ?? selfImproveSourceWeb
     let nextRuntime = sourceRuntime ?? selfImproveSourceRuntime
@@ -9827,7 +9919,6 @@ private final class ArtificerModel: ObservableObject {
       nextObjective,
       nextCompetition ? "1" : "0",
       nextChallenger,
-      nextCodex ? "1" : "0",
       nextPapers ? "1" : "0",
       nextWeb ? "1" : "0",
       nextRuntime ? "1" : "0",
@@ -9849,7 +9940,6 @@ private final class ArtificerModel: ObservableObject {
       selfImproveObjective,
       selfImproveCompetitionEnabled ? "1" : "0",
       selfImproveChallengerModel,
-      codexWorkCheckEnabled ? "1" : "0",
       selfImproveSourcePapers ? "1" : "0",
       selfImproveSourceWeb ? "1" : "0",
       selfImproveSourceRuntime ? "1" : "0",
@@ -9983,7 +10073,6 @@ private final class ArtificerModel: ObservableObject {
     selfImproveObjective = options.objective
     selfImproveCompetitionEnabled = options.competitionEnabled
     selfImproveChallengerModel = options.challengerModel
-    codexWorkCheckEnabled = options.codexWorkCheckEnabled
     selfImproveSourcePapers = options.sources.papers
     selfImproveSourceWeb = options.sources.web
     selfImproveSourceRuntime = options.sources.runtime
@@ -11683,6 +11772,17 @@ private struct SessionResponse: Decodable {
   let session: SessionDetail
 }
 
+private struct SessionTraceResponse: Decodable {
+  let success: Bool
+  let sessionID: String
+  let trace: RunTrace
+
+  enum CodingKeys: String, CodingKey {
+    case success, trace
+    case sessionID = "session_id"
+  }
+}
+
 private struct SessionSummary: Identifiable, Decodable, Hashable {
   let id: String
   let workspaceID: String
@@ -12745,32 +12845,56 @@ private struct SelfImproveRunOptionsResponse: Decodable {
   }
 }
 
+private struct CodexWorkCheckSettingsResponse: Decodable {
+  let success: Bool
+  let mode: String
+
+  enum CodingKeys: String, CodingKey {
+    case success
+    case mode
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    mode = SelfImproveRunOptions.normalizeCodexMode((try? container.decode(String.self, forKey: .mode)) ?? "")
+  }
+}
+
 private struct SelfImproveRunOptions: Decodable {
   let objective: String
   let competitionEnabled: Bool
   let challengerModel: String
-  let codexWorkCheckEnabled: Bool
   let sources: SelfImproveSources
 
   enum CodingKeys: String, CodingKey {
     case objective
     case competitionEnabled = "competition_enabled"
     case challengerModel = "challenger_model"
-    case codexWorkCheckEnabled = "codex_work_check_enabled"
     case sources
+  }
+
+  static func normalizeCodexMode(_ raw: String) -> String {
+    let lowered = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    switch lowered {
+    case "automatic", "auto":
+      return "automatic"
+    case "manual", "manual-request", "manual_request", "request":
+      return "manual"
+    default:
+      return "off"
+    }
   }
 
   init(
     objective: String = "",
     competitionEnabled: Bool = true,
     challengerModel: String = "",
-    codexWorkCheckEnabled: Bool = false,
     sources: SelfImproveSources = SelfImproveSources()
   ) {
     self.objective = objective
     self.competitionEnabled = competitionEnabled
     self.challengerModel = challengerModel
-    self.codexWorkCheckEnabled = codexWorkCheckEnabled
     self.sources = sources
   }
 
@@ -12779,7 +12903,6 @@ private struct SelfImproveRunOptions: Decodable {
     objective = (try? container.decode(String.self, forKey: .objective)) ?? ""
     competitionEnabled = container.decodeFlexibleBool(forKey: .competitionEnabled)
     challengerModel = (try? container.decode(String.self, forKey: .challengerModel)) ?? ""
-    codexWorkCheckEnabled = container.decodeFlexibleBool(forKey: .codexWorkCheckEnabled)
     sources = (try? container.decode(SelfImproveSources.self, forKey: .sources)) ?? SelfImproveSources()
   }
 }

@@ -109,10 +109,12 @@ Actions:
   dictation-levels [SESSION_ID]
   dictation-stop SESSION_ID
   dictation-transcribe-file AUDIO_PATH [LANGUAGE]
+  codex-work-check-settings
+  codex-work-check-mode-set MODE
   self-improve-settings
-  self-improve-codex-work-check-set ENABLED
-  self-improve-run-options-set OBJECTIVE COMPETITION_ENABLED CHALLENGER_MODEL CODEX_WORK_CHECK SOURCE_PAPERS SOURCE_WEB SOURCE_RUNTIME SOURCE_REPO SOURCE_PLATFORM
-  self-improve-run MODEL OBJECTIVE COMPETITION_ENABLED CHALLENGER_MODEL CODEX_WORK_CHECK SOURCE_PAPERS SOURCE_WEB SOURCE_RUNTIME SOURCE_REPO SOURCE_PLATFORM
+  session-codex-check WORKSPACE_ID CONVERSATION_ID [EVENT_ID]
+  self-improve-run-options-set OBJECTIVE COMPETITION_ENABLED CHALLENGER_MODEL SOURCE_PAPERS SOURCE_WEB SOURCE_RUNTIME SOURCE_REPO SOURCE_PLATFORM
+  self-improve-run MODEL OBJECTIVE COMPETITION_ENABLED CHALLENGER_MODEL SOURCE_PAPERS SOURCE_WEB SOURCE_RUNTIME SOURCE_REPO SOURCE_PLATFORM
   self-improve-plugin-set PLUGIN_ID ENABLED OPERATOR_POLICY OPERATOR_LOCK
   self-improve-plugin-delete PLUGIN_ID
   self-improve-archived-plugin-restore ARCHIVE_ENTRY_ID
@@ -570,7 +572,7 @@ require_core_root() {
 
 runtime_client() {
   require_core_root
-  "$core_root/hosted-web/scripts/artificer-runtime-client" "$@"
+  sh "$core_root/hosted-web/scripts/artificer-runtime-client" "$@"
 }
 
 automations_script() {
@@ -595,6 +597,44 @@ print(urllib.parse.quote(sys.argv[1] if len(sys.argv) > 1 else "", safe=""))
 PY
 }
 
+build_form_encoded_args() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$@" <<'PY'
+import sys
+import urllib.parse
+
+args = sys.argv[1:]
+if len(args) % 2 != 0:
+    raise SystemExit(1)
+
+pairs = []
+for index in range(0, len(args), 2):
+    key = args[index]
+    value = args[index + 1]
+    pairs.append(
+        urllib.parse.quote(key, safe="") + "=" + urllib.parse.quote(value, safe="")
+    )
+
+print("&".join(pairs))
+PY
+    return 0
+  fi
+
+  result=""
+  while [ "$#" -gt 0 ]; do
+    key=$1
+    value=$2
+    shift 2
+    pair="$(url_encode_arg "$key")=$(url_encode_arg "$value")"
+    if [ -n "$result" ]; then
+      result="${result}&${pair}"
+    else
+      result=$pair
+    fi
+  done
+  printf '%s\n' "$result"
+}
+
 strip_cgi_headers() {
   awk '
     BEGIN { body = 0 }
@@ -615,16 +655,10 @@ strip_cgi_headers() {
 api_get() {
   action_name=$1
   shift
-  query="action=$(url_encode_arg "$action_name")"
-  while [ "$#" -gt 0 ]; do
-    key=$1
-    value=$2
-    shift 2
-    query="${query}&$(url_encode_arg "$key")=$(url_encode_arg "$value")"
-  done
+  query=$(build_form_encoded_args action "$action_name" "$@")
   voice_root=$(voice_recognition_root_dir)
   voice_hf_home="$voice_root/huggingface"
-  VOICE_RECOGNITION_ROOT_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_HF_HOME="$voice_hf_home" REQUEST_METHOD=GET QUERY_STRING="$query" "$(api_script)" 2>&1 | strip_cgi_headers
+  VOICE_RECOGNITION_ROOT_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_HF_HOME="$voice_hf_home" REQUEST_METHOD=GET QUERY_STRING="$query" sh "$(api_script)" 2>&1 | strip_cgi_headers
 }
 
 api_get_state() {
@@ -644,17 +678,11 @@ api_get_state() {
 api_post() {
   action_name=$1
   shift
-  body="action=$(url_encode_arg "$action_name")"
-  while [ "$#" -gt 0 ]; do
-    key=$1
-    value=$2
-    shift 2
-    body="${body}&$(url_encode_arg "$key")=$(url_encode_arg "$value")"
-  done
+  body=$(build_form_encoded_args action "$action_name" "$@")
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
   voice_root=$(voice_recognition_root_dir)
   voice_hf_home="$voice_root/huggingface"
-  printf '%s' "$body" | VOICE_RECOGNITION_ROOT_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_HF_HOME="$voice_hf_home" REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" "$(api_script)" 2>&1 | strip_cgi_headers
+  printf '%s' "$body" | VOICE_RECOGNITION_ROOT_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_DIR="$voice_root" WIZARDRY_VOICE_RECOGNITION_HF_HOME="$voice_hf_home" REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$(api_script)" 2>&1 | strip_cgi_headers
 }
 
 upload_attachment_file() {
@@ -1372,32 +1400,35 @@ case "$action" in
     language=${2:-auto}
     api_post dictate_transcribe_file audio_path "$audio_path" language "$language"
     ;;
+  codex-work-check-settings)
+    api_get codex_work_check_settings_get
+    ;;
+  codex-work-check-mode-set)
+    requested_mode=${1:-off}
+    api_post codex_work_check_settings_set mode "$requested_mode"
+    ;;
   self-improve-settings)
     api_get self_improve_settings_get
     ;;
-  self-improve-codex-work-check-set)
-    enabled_value=${1:-0}
-    case "$enabled_value" in
-      1|true|yes|on|enabled) enabled_value=1 ;;
-      *) enabled_value=0 ;;
-    esac
-    api_post self_improve_run_options_set codex_work_check_enabled "$enabled_value"
+  session-codex-check)
+    workspace_id=${1-}
+    conversation_id=${2-}
+    event_id=${3-}
+    runtime_client session codex-check --workspace-id "$workspace_id" --conversation-id "$conversation_id" --event-id "$event_id"
     ;;
   self-improve-run-options-set)
     objective=${1-}
     competition_enabled=${2:-1}
     challenger_model=${3-}
-    codex_work_check_enabled=${4:-0}
-    source_papers=${5:-1}
-    source_web=${6:-1}
-    source_runtime=${7:-1}
-    source_repo=${8:-1}
-    source_platform=${9:-1}
+    source_papers=${4:-1}
+    source_web=${5:-1}
+    source_runtime=${6:-1}
+    source_repo=${7:-1}
+    source_platform=${8:-1}
     api_post self_improve_run_options_set \
       objective "$objective" \
       competition_enabled "$competition_enabled" \
       challenger_model "$challenger_model" \
-      codex_work_check_enabled "$codex_work_check_enabled" \
       source_papers "$source_papers" \
       source_web "$source_web" \
       source_runtime "$source_runtime" \
@@ -1409,18 +1440,16 @@ case "$action" in
     objective=${2-}
     competition_enabled=${3:-1}
     challenger_model=${4-}
-    codex_work_check_enabled=${5:-0}
-    source_papers=${6:-1}
-    source_web=${7:-1}
-    source_runtime=${8:-1}
-    source_repo=${9:-1}
-    source_platform=${10:-1}
+    source_papers=${5:-1}
+    source_web=${6:-1}
+    source_runtime=${7:-1}
+    source_repo=${8:-1}
+    source_platform=${9:-1}
     api_post self_improve_run \
       model "$model_name" \
       objective "$objective" \
       competition_enabled "$competition_enabled" \
       challenger_model "$challenger_model" \
-      codex_work_check_enabled "$codex_work_check_enabled" \
       source_papers "$source_papers" \
       source_web "$source_web" \
       source_runtime "$source_runtime" \

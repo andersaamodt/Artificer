@@ -1110,6 +1110,17 @@
     };
   }
 
+  function normalizeCodexWorkCheckMode(value) {
+    var mode = trim(String(value || "")).toLowerCase();
+    if (mode === "automatic" || mode === "auto") {
+      return "automatic";
+    }
+    if (mode === "manual" || mode === "manual-request" || mode === "manual_request" || mode === "request") {
+      return "manual";
+    }
+    return "off";
+  }
+
   function normalizeSelfImproveRunOptions(value) {
     var defaults = defaultSelfImproveRunOptions();
     var data = value && typeof value === "object" ? value : {};
@@ -1406,6 +1417,31 @@
     return clean;
   }
 
+  function renderCodexWorkCheckSettings() {
+    var mode = normalizeCodexWorkCheckMode(state.codexWorkCheckMode);
+    state.codexWorkCheckMode = mode;
+    if (el.codexWorkCheckModeOff) {
+      el.codexWorkCheckModeOff.checked = mode === "off";
+    }
+    if (el.codexWorkCheckModeAutomatic) {
+      el.codexWorkCheckModeAutomatic.checked = mode === "automatic";
+    }
+    if (el.codexWorkCheckModeManual) {
+      el.codexWorkCheckModeManual.checked = mode === "manual";
+    }
+    if (el.codexWorkCheckStatus) {
+      if (trim(String(state.codexWorkCheckStatus || ""))) {
+        el.codexWorkCheckStatus.textContent = state.codexWorkCheckStatus;
+      } else if (mode === "automatic") {
+        el.codexWorkCheckStatus.textContent = "Codex Desktop reviews each completed response automatically.";
+      } else if (mode === "manual") {
+        el.codexWorkCheckStatus.textContent = "Each completed response shows a manual Codex Desktop check link.";
+      } else {
+        el.codexWorkCheckStatus.textContent = "Codex Desktop work checks are off.";
+      }
+    }
+  }
+
   function renderSelfImproveSettings() {
     if (!el.selfImproveModelSelect || !el.selfImprovePluginsList || !el.selfImproveStatus || !el.selfImproveSummary) {
       return;
@@ -1416,6 +1452,7 @@
     state.selfImproveRunOptions = runOptions;
     state.selfImproveArchivedPlugins = archivedPlugins;
     state.selfImprovePluginInventory = pluginInventory;
+    renderCodexWorkCheckSettings();
 
     var optionsHtml = "";
     if (!state.models.length) {
@@ -1860,6 +1897,37 @@
       state.selfImproveError = error && error.message ? error.message : "Failed to load self-improvement settings";
       renderSelfImproveSettings();
       return null;
+    });
+  }
+
+  function loadCodexWorkCheckSettings() {
+    return apiGet("codex_work_check_settings_get", {}, { timeoutMs: 15000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Failed to load Codex work-check settings");
+      }
+      state.codexWorkCheckMode = normalizeCodexWorkCheckMode(response.mode);
+      state.codexWorkCheckStatus = "";
+      renderCodexWorkCheckSettings();
+      return response;
+    }).catch(function (error) {
+      state.codexWorkCheckStatus = error && error.message ? error.message : "Failed to load Codex work-check settings";
+      renderCodexWorkCheckSettings();
+      return null;
+    });
+  }
+
+  function saveCodexWorkCheckMode(modeValue) {
+    var mode = normalizeCodexWorkCheckMode(modeValue);
+    return apiPost("codex_work_check_settings_set", {
+      mode: mode
+    }, { timeoutMs: 15000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Failed to save Codex work-check mode");
+      }
+      state.codexWorkCheckMode = normalizeCodexWorkCheckMode(response.mode || mode);
+      state.codexWorkCheckStatus = "";
+      renderCodexWorkCheckSettings();
+      return response;
     });
   }
 

@@ -1568,6 +1568,11 @@
           syncCommandExecModeForWorkspace(state.activeWorkspaceId).catch(function () {
             return null;
           }),
+          runWithRetry(function () {
+            return loadCodexWorkCheckSettings();
+          }, 2, 180).catch(function () {
+            return null;
+          }),
           Promise.all([
           runWithRetry(function () {
             return loadDictationPrewarmSetting();

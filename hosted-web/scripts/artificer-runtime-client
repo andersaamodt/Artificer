@@ -17,7 +17,7 @@ Usage:
   artificer-runtime-client describe
   artificer-runtime-client health
   artificer-runtime-client project list|get|add|rename|delete [options]
-  artificer-runtime-client session list|get|create|archive|message|run-next|events|stream [options]
+  artificer-runtime-client session list|get|create|archive|message|run-next|events|stream|codex-check [options]
   artificer-runtime-client attention list|approval-answer|decision-answer [options]
   artificer-runtime-client automation list|get|upsert|toggle|run-now|delete [options]
   artificer-runtime-client self-actuation preview|apply|policy-get|policy-set|audit [options]
@@ -53,6 +53,7 @@ Common options:
   --offset <n>
   --limit <n>
   --stream-session <id>
+  --event-id <id>
   --explicit-skill-ids <csv>
   --assay-task-id <id>
   --confirm-token <token>
@@ -72,6 +73,44 @@ PY
     return 0
   fi
   printf '%s' "$input" | sed 's/%/%25/g;s/ /%20/g;s/\t/%09/g;s/\n/%0A/g;s/\r/%0D/g;s/&/%26/g;s/=/%3D/g;s/?/%3F/g;s/#/%23/g'
+}
+
+build_form_encoded() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$@" <<'PY'
+import sys
+import urllib.parse
+
+args = sys.argv[1:]
+if len(args) % 2 != 0:
+    raise SystemExit(1)
+
+pairs = []
+for index in range(0, len(args), 2):
+    key = args[index]
+    value = args[index + 1]
+    pairs.append(
+        urllib.parse.quote(key, safe="") + "=" + urllib.parse.quote(value, safe="")
+    )
+
+print("&".join(pairs))
+PY
+    return 0
+  fi
+
+  result=""
+  while [ "$#" -gt 0 ]; do
+    key=$1
+    value=$2
+    shift 2
+    pair="$(url_encode "$key")=$(url_encode "$value")"
+    if [ -n "$result" ]; then
+      result="${result}&${pair}"
+    else
+      result=$pair
+    fi
+  done
+  printf '%s\n' "$result"
 }
 
 strip_headers() {
@@ -94,13 +133,7 @@ strip_headers() {
 call_action_get() {
   action_name=$1
   shift
-  query="action=$(url_encode "$action_name")"
-  while [ "$#" -gt 0 ]; do
-    key=$1
-    value=$2
-    shift 2
-    query="${query}&$(url_encode "$key")=$(url_encode "$value")"
-  done
+  query=$(build_form_encoded action "$action_name" "$@")
   response_file=$(mktemp)
   REQUEST_METHOD=GET QUERY_STRING="$query" sh "$api_script" >"$response_file" 2>&1 || true
   json_payload=$(strip_headers < "$response_file")
@@ -116,13 +149,7 @@ call_action_get() {
 call_action_post() {
   action_name=$1
   shift
-  body="action=$(url_encode "$action_name")"
-  while [ "$#" -gt 0 ]; do
-    key=$1
-    value=$2
-    shift 2
-    body="${body}&$(url_encode "$key")=$(url_encode "$value")"
-  done
+  body=$(build_form_encoded action "$action_name" "$@")
   content_length=$(printf '%s' "$body" | wc -c | tr -d ' ')
   response_file=$(mktemp)
   printf '%s' "$body" | REQUEST_METHOD=POST CONTENT_TYPE='application/x-www-form-urlencoded' CONTENT_LENGTH="$content_length" sh "$api_script" >"$response_file" 2>&1 || true
@@ -187,6 +214,7 @@ offset_value=""
 limit_value=""
 stream_session=""
 include_events=""
+event_id=""
 explicit_skill_ids=""
 assay_task_id=""
 confirm_token=""
@@ -230,6 +258,7 @@ while [ "$#" -gt 0 ]; do
     --limit) limit_value=$2; shift 2 ;;
     --stream-session) stream_session=$2; shift 2 ;;
     --include-events) include_events=$2; shift 2 ;;
+    --event-id) event_id=$2; shift 2 ;;
     --explicit-skill-ids) explicit_skill_ids=$2; shift 2 ;;
     --assay-task-id) assay_task_id=$2; shift 2 ;;
     --confirm-token) confirm_token=$2; shift 2 ;;
@@ -280,11 +309,12 @@ case "$resource" in
           "stream_session" "$stream_session" \
           "offset" "$offset_value"
         ;;
-      create|archive|message|run-next)
+      create|archive|message|run-next|codex-check)
         call_action_post "control_plane_sessions" \
           "op" "$operation" \
           "workspace_id" "$workspace_id" \
           "conversation_id" "$conversation_id" \
+          "event_id" "$event_id" \
           "title" "$title_value" \
           "model" "$model_value" \
           "prompt" "$prompt_value" \

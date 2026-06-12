@@ -1,6 +1,9 @@
 codex_work_check_enabled() {
-  options_json=$(self_improve_run_options_json 2>/dev/null || printf '{}')
-  printf '%s' "$options_json" | tr -d '[:space:]' | grep -q '"codex_work_check_enabled":true'
+  [ "$(codex_work_check_mode)" = "automatic" ]
+}
+
+codex_work_check_manual_mode_enabled() {
+  [ "$(codex_work_check_mode)" = "manual" ]
 }
 
 codex_work_check_root_dir() {
@@ -348,4 +351,162 @@ codex_work_check_for_run_json() {
         "$reviewer_json" "$report_json" "$verdict_path_json"
       ;;
   esac
+}
+
+codex_work_check_event_field() {
+  event_json=$1
+  field_name=$2
+  codex_work_check_json_string_field "$event_json" "$field_name"
+}
+
+codex_work_check_find_event_json() {
+  conv_dir=$1
+  event_id=$2
+  events_dir=$(run_events_dir_for_conversation "$conv_dir")
+  [ -d "$events_dir" ] || return 1
+  if [ -n "$event_id" ]; then
+    for event_file in "$events_dir"/*.json; do
+      [ -f "$event_file" ] || continue
+      event_json=$(cat "$event_file" 2>/dev/null || true)
+      [ -n "$event_json" ] || continue
+      current_id=$(codex_work_check_event_field "$event_json" "id")
+      if [ "$current_id" = "$event_id" ]; then
+        printf '%s' "$event_json"
+        return 0
+      fi
+    done
+  fi
+  latest_json=""
+  for event_file in "$events_dir"/*.json; do
+    [ -f "$event_file" ] || continue
+    event_json=$(cat "$event_file" 2>/dev/null || true)
+    [ -n "$event_json" ] || continue
+    current_status=$(codex_work_check_event_field "$event_json" "status")
+    current_assistant=$(codex_work_check_event_field "$event_json" "assistant")
+    case "$current_status" in
+      done|completed)
+        if [ -n "$(trim "$current_assistant")" ]; then
+          latest_json=$event_json
+        fi
+        ;;
+    esac
+  done
+  [ -n "$latest_json" ] || return 1
+  printf '%s' "$latest_json"
+}
+
+codex_work_check_prompt_for_event() {
+  conv_dir=$1
+  assistant_text=$2
+  msg_dir="$conv_dir/messages"
+  [ -d "$msg_dir" ] || {
+    latest_user_message_for_conversation "$conv_dir"
+    return 0
+  }
+  assistant_trim=$(trim "$assistant_text")
+  [ -n "$assistant_trim" ] || {
+    latest_user_message_for_conversation "$conv_dir"
+    return 0
+  }
+
+  temp_list=$(mktemp)
+  find "$msg_dir" -maxdepth 1 -type f -name '*.txt' 2>/dev/null | sort > "$temp_list"
+  previous_user_text=""
+  matched_user_text=""
+  while IFS= read -r msg_file; do
+    [ -f "$msg_file" ] || continue
+    msg_name=$(basename "$msg_file")
+    role=$(printf '%s' "$msg_name" | sed 's/^[0-9][0-9][0-9][0-9]-//;s/\.txt$//')
+    content=$(cat "$msg_file" 2>/dev/null || true)
+    if [ "$role" = "user" ]; then
+      previous_user_text=$content
+      continue
+    fi
+    if [ "$role" = "assistant" ] && [ "$content" = "$assistant_text" ] && [ -n "$(trim "$previous_user_text")" ]; then
+      matched_user_text=$previous_user_text
+    fi
+  done < "$temp_list"
+  rm -f "$temp_list"
+  if [ -n "$(trim "$matched_user_text")" ]; then
+    printf '%s' "$matched_user_text"
+    return 0
+  fi
+  latest_user_message_for_conversation "$conv_dir"
+}
+
+codex_work_check_request_for_event_json() {
+  workspace_id=$1
+  conversation_id=$2
+  requested_event_id=$3
+
+  conv_dir=$(conversation_dir_for "$workspace_id" "$conversation_id")
+  [ -d "$conv_dir" ] || {
+    emit_error "session not found"
+    return 0
+  }
+
+  source_event_json=$(codex_work_check_find_event_json "$conv_dir" "$requested_event_id" || true)
+  [ -n "$(trim "$source_event_json")" ] || {
+    emit_error "reviewable run event not found"
+    return 0
+  }
+
+  source_event_id=$(codex_work_check_event_field "$source_event_json" "id")
+  queue_status_value=$(codex_work_check_event_field "$source_event_json" "status")
+  model_name=$(codex_work_check_event_field "$source_event_json" "model")
+  plan_text=$(codex_work_check_event_field "$source_event_json" "plan")
+  assistant_text=$(codex_work_check_event_field "$source_event_json" "assistant")
+  failures_text=$(codex_work_check_event_field "$source_event_json" "failures")
+  session_text=$(codex_work_check_event_field "$source_event_json" "session_log")
+  state_text=$(codex_work_check_event_field "$source_event_json" "state")
+  git_status_text=$(codex_work_check_event_field "$source_event_json" "git_status")
+  git_diff_text=$(codex_work_check_event_field "$source_event_json" "git_diff")
+  error_text=$(codex_work_check_event_field "$source_event_json" "error")
+  decision_hint_text=$(codex_work_check_event_field "$source_event_json" "decision_hint")
+  started_at=$(codex_work_check_event_field "$source_event_json" "started_at")
+  finished_at=$(codex_work_check_event_field "$source_event_json" "finished_at")
+  prompt_text=$(codex_work_check_prompt_for_event "$conv_dir" "$assistant_text")
+
+  verdict_json=$(codex_work_check_for_run_json \
+    "$workspace_id" \
+    "$conversation_id" \
+    "$source_event_id" \
+    "manual" \
+    "$model_name" \
+    "$queue_status_value" \
+    "$prompt_text" \
+    "$assistant_text" \
+    "$plan_text" \
+    "[]" \
+    "$failures_text" \
+    "$git_status_text" \
+    "$git_diff_text")
+
+  review_event_json=$(build_run_event_json \
+    "$queue_status_value" \
+    "$started_at" \
+    "$finished_at" \
+    "$model_name" \
+    "$plan_text" \
+    "[]" \
+    "" \
+    "$failures_text" \
+    "$session_text" \
+    "$state_text" \
+    "$git_status_text" \
+    "$git_diff_text" \
+    "$error_text" \
+    "$decision_hint_text" \
+    "$source_event_id" \
+    "" \
+    "" \
+    "" \
+    "$assistant_text" \
+    "" \
+    "$verdict_json")
+  append_run_event_json "$conv_dir" "$review_event_json"
+
+  printf '{"success":true,"event_id":"%s","codex_work_check":%s}\n' \
+    "$(json_escape "$source_event_id")" \
+    "$verdict_json"
 }

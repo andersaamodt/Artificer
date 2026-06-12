@@ -3,6 +3,7 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+settings_lib="$repo_root/hosted-web/cgi/lib/10-self-improve.sh"
 codex_lib="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e7-codex-work-checks.sh"
 event_lib="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e1-model-routing-events.sh"
 run_part_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
@@ -56,17 +57,36 @@ trap cleanup EXIT INT HUP TERM
 llm_settings_dir="$tmp_root/llm-settings"
 mode_runtime_root="$tmp_root/mode-runtime"
 self_improve_run_options_file="$llm_settings_dir/self-improve-run-options.json"
+codex_work_check_mode_file="$llm_settings_dir/codex-work-check-mode"
 mkdir -p "$llm_settings_dir" "$mode_runtime_root"
 
 printf '%s\n' '{"codex_work_check_enabled":true,"sources":{"papers":false,"web":false,"runtime":true,"repo":true,"platform":false}}' > "$self_improve_run_options_file"
+printf '%s\n' 'automatic' > "$codex_work_check_mode_file"
 
 self_improve_run_options_json() {
   cat "$self_improve_run_options_file"
 }
 
+read_file_line() {
+  file_path=$1
+  fallback_value=$2
+  if [ -f "$file_path" ]; then
+    sed -n '1p' "$file_path"
+  else
+    printf '%s' "$fallback_value"
+  fi
+}
+
+. "$settings_lib"
 . "$codex_lib"
 
 codex_work_check_enabled || fail "codex work check option should enable per-run checks"
+[ "$(codex_work_check_mode)" = "automatic" ] || fail "dedicated codex work check mode should resolve to automatic"
+
+rm -f "$codex_work_check_mode_file"
+[ "$(codex_work_check_mode)" = "automatic" ] || fail "legacy enabled self-improve flag should migrate to automatic mode"
+printf '%s\n' 'manual' > "$codex_work_check_mode_file"
+codex_work_check_manual_mode_enabled || fail "manual mode should be detectable"
 
 local_json=$(codex_work_check_for_run_json \
   "ws" \
@@ -125,9 +145,13 @@ grep -Fq 'Codex work check: preparing report.' "$run_part_file" || fail "run str
 grep -Fq 'event.codex_work_check' "$boot_file" || fail "frontend storage should preserve codex work check"
 grep -Fq 'fallback.codex_work_check' "$merge_file" || fail "frontend merge should preserve codex work check fallback"
 grep -Fq 'formatCodexWorkCheckLine(event)' "$render_file" || fail "renderer should render codex work check line"
+grep -Fq "codex-work-check-request" "$render_file" || fail "renderer should expose manual codex check request action"
 grep -Fq "data-action='codex-work-check-implement'" "$render_file" || fail "renderer should expose implement action for proposed upgrades"
+grep -Fq 'requestCodexWorkCheckForEvent' "$queue_tail_file" || fail "frontend should request Codex work checks manually"
 grep -Fq 'modeRuntimeCreateImprovementProposalFromCodexCheck' "$queue_tail_file" || fail "frontend should create mode-runtime proposal from codex check"
 grep -Fq 'codex-work-check-implement' "$bindings_file" || fail "event bindings should handle codex implement action"
+grep -Fq 'handleCodexWorkCheckRequestClick' "$bindings_file" || fail "event bindings should route manual codex check clicks"
 grep -Fq '.codex-work-check-implement' "$style_file" || fail "codex check implement control should be styled"
+grep -Fq '.codex-work-check-request' "$style_file" || fail "manual codex check control should be styled"
 
 printf '%s\n' "ok codex work check backstop: option, report, external Codex handoff, verdict persistence, UI status, and proposal action are wired"

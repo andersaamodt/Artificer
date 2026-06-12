@@ -2428,6 +2428,17 @@ button:disabled,
   padding: 3px 8px;
 }
 
+.codex-work-check-request {
+  appearance: none;
+  -webkit-appearance: none;
+  width: fit-content;
+  border: 0;
+  background: transparent;
+  color: var(--link);
+  padding: 0;
+  text-decoration: underline;
+}
+
 .codex-work-check-details {
   font-size: 0.8rem;
   color: var(--text-muted);
