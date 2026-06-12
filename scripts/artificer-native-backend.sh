@@ -637,13 +637,20 @@ current_core_root() {
 }
 
 resolve_artificer_core_binary() {
+  candidate=$(resolve_responsive_artificer_core_binary $(artificer_core_candidate_paths) 2>/dev/null || true)
+  [ -n "$candidate" ] && {
+    printf '%s\n' "$candidate"
+    return 0
+  }
+  return 1
+}
+
+artificer_core_candidate_paths() {
   core_root=$(current_core_root)
   if [ -n "${ARTIFICER_CORE_BIN-}" ]; then
     reject_line_breaks "$ARTIFICER_CORE_BIN" "Artificer core binary"
-    [ -x "$ARTIFICER_CORE_BIN" ] && {
-      printf '%s\n' "$ARTIFICER_CORE_BIN"
-      return 0
-    }
+    [ -x "$ARTIFICER_CORE_BIN" ] && printf '%s\n' "$ARTIFICER_CORE_BIN"
+    return 0
   fi
   if [ -n "${ARTIFICER_CORE_CANDIDATES-}" ]; then
     reject_line_breaks "$ARTIFICER_CORE_CANDIDATES" "Artificer core candidates"
@@ -651,32 +658,25 @@ resolve_artificer_core_binary() {
     IFS=:
     set -- $ARTIFICER_CORE_CANDIDATES
     IFS=$old_ifs
-    candidate=$(resolve_responsive_artificer_core_binary "$@" 2>/dev/null || true)
-    [ -n "$candidate" ] && {
-      printf '%s\n' "$candidate"
-      return 0
-    }
-    return 1
+    for candidate_path in "$@"; do
+      [ -n "$candidate_path" ] && printf '%s\n' "$candidate_path"
+    done
+    return 0
   fi
   if [ -n "$core_root" ] && [ "$core_root" != "$project_dir" ]; then
-    candidate=$(resolve_responsive_artificer_core_binary \
+    printf '%s\n' \
       "$project_dir/bin/artificer-core" \
       "$project_dir/target/debug/artificer-core" \
       "$project_dir/target/release/artificer-core" \
       "$core_root/bin/artificer-core" \
       "$core_root/target/debug/artificer-core" \
-      "$core_root/target/release/artificer-core" 2>/dev/null || true)
+      "$core_root/target/release/artificer-core"
   else
-    candidate=$(resolve_responsive_artificer_core_binary \
+    printf '%s\n' \
       "$project_dir/bin/artificer-core" \
       "$project_dir/target/debug/artificer-core" \
-      "$project_dir/target/release/artificer-core" 2>/dev/null || true)
+      "$project_dir/target/release/artificer-core"
   fi
-  [ -n "$candidate" ] && {
-    printf '%s\n' "$candidate"
-    return 0
-  }
-  return 1
 }
 
 artificer_core_probe_cache_file() {
@@ -714,6 +714,8 @@ cache_path = sys.argv[4]
 paths = [path for path in sys.argv[5:] if path and os.access(path, os.X_OK)]
 if not paths:
     raise SystemExit(1)
+xattr_command = os.environ.get("ARTIFICER_CORE_XATTR_COMMAND", "xattr")
+spctl_command = os.environ.get("ARTIFICER_CORE_SPCTL_COMMAND", "spctl")
 seen = set()
 unique_paths = []
 for path in paths:
@@ -760,7 +762,47 @@ for candidate in unique_paths:
 
 responsive = []
 processes = {}
+platform = sys.platform
+
+def has_policy_xattr(candidate):
+    for attr_name in ("com.apple.provenance", "com.apple.quarantine"):
+        try:
+            probe = subprocess.run(
+                [xattr_command, "-p", attr_name, candidate],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=0.5,
+                check=False,
+            )
+            if probe.returncode == 0:
+                return True
+        except Exception:
+            continue
+    return False
+
 for candidate, mtime, signature in pending:
+    if platform == "darwin":
+        if has_policy_xattr(candidate):
+            try:
+                assessment = subprocess.run(
+                    [spctl_command, "-a", "-t", "exec", candidate],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    timeout=min(max(timeout_seconds, 0.1), 2.0),
+                    check=False,
+                )
+                if assessment.returncode != 0:
+                    detail = (assessment.stdout or "").strip()
+                    updated_cache[signature] = {
+                        "status": "blocked-execution-policy",
+                        "checked_at": now,
+                        "path": candidate,
+                        "detail": detail[:400],
+                    }
+                    continue
+            except Exception:
+                pass
     try:
         process = subprocess.Popen(
             [candidate, "status"],
@@ -769,7 +811,7 @@ for candidate, mtime, signature in pending:
         )
     except OSError:
         updated_cache[signature] = {
-            "status": "unresponsive",
+            "status": "launch-error",
             "checked_at": now,
             "path": candidate,
         }
@@ -838,6 +880,69 @@ if responsive:
     print(responsive[0][0])
     raise SystemExit(0)
 raise SystemExit(1)
+PY
+}
+
+artificer_core_latest_probe_issue() {
+  command -v python3 >/dev/null 2>&1 || return 1
+  cache_file=$(artificer_core_probe_cache_file)
+  [ -f "$cache_file" ] || return 1
+  python3 - "$cache_file" "$@" <<'PY'
+import json
+import os
+import sys
+
+cache_path = sys.argv[1]
+paths = [path for path in sys.argv[2:] if path and os.access(path, os.X_OK)]
+if not paths:
+    raise SystemExit(1)
+
+try:
+    with open(cache_path, "r", encoding="utf-8") as handle:
+        cache = json.load(handle)
+        if not isinstance(cache, dict):
+            raise SystemExit(1)
+except Exception:
+    raise SystemExit(1)
+
+seen = set()
+unique_paths = []
+for path in paths:
+    normalized = os.path.realpath(path)
+    if normalized in seen:
+        continue
+    seen.add(normalized)
+    unique_paths.append(path)
+
+latest = None
+for candidate in unique_paths:
+    try:
+        stat = os.stat(candidate)
+    except OSError:
+        continue
+    signature = f"{os.path.realpath(candidate)}|{stat.st_size}|{getattr(stat, 'st_mtime_ns', int(stat.st_mtime * 1_000_000_000))}"
+    entry = cache.get(signature)
+    if not isinstance(entry, dict):
+        continue
+    status = str(entry.get("status", "") or "")
+    if status == "responsive" or not status:
+        continue
+    checked_at = float(entry.get("checked_at", 0.0) or 0.0)
+    detail = str(entry.get("detail", "") or "")
+    candidate_record = {
+        "path": candidate,
+        "status": status,
+        "detail": detail,
+        "checked_at": checked_at,
+        "mtime": float(stat.st_mtime),
+    }
+    if latest is None or candidate_record["mtime"] > latest["mtime"]:
+        latest = candidate_record
+
+if latest is None:
+    raise SystemExit(1)
+
+print(json.dumps(latest, separators=(",", ":")))
 PY
 }
 
@@ -1507,6 +1612,11 @@ case "$action" in
   doctor)
     core_root=$(current_core_root)
     artificer_core_bin=$(current_artificer_core_bin)
+    compiled_core_issue_json='{}'
+    candidate_paths=$(artificer_core_candidate_paths 2>/dev/null || true)
+    if [ -n "$candidate_paths" ]; then
+      compiled_core_issue_json=$(artificer_core_latest_probe_issue $candidate_paths 2>/dev/null || printf '{}')
+    fi
     core_json=$(json_escape "$core_root")
     compiled_core_json=$(json_escape "$artificer_core_bin")
     project_json=$(json_escape "$project_dir")
@@ -1523,8 +1633,8 @@ case "$action" in
     if [ -n "$artificer_core_bin" ] && artificer_core_binary_responds "$artificer_core_bin"; then
       compiled_core_ready=true
     fi
-    printf '{"success":true,"project_dir":%s,"core_root":%s,"compiled_core_bin":%s,"prefs_file":%s,"core_ready":%s,"compiled_core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
-      "$project_json" "$core_json" "$compiled_core_json" "$prefs_json" "$core_ready" "$compiled_core_ready" "$jq_status" "$python_status" "$ollama_status"
+    printf '{"success":true,"project_dir":%s,"core_root":%s,"compiled_core_bin":%s,"compiled_core_issue":%s,"prefs_file":%s,"core_ready":%s,"compiled_core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
+      "$project_json" "$core_json" "$compiled_core_json" "$compiled_core_issue_json" "$prefs_json" "$core_ready" "$compiled_core_ready" "$jq_status" "$python_status" "$ollama_status"
     ;;
   state-root)
     artificer_state_root_dir

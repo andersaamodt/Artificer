@@ -5696,9 +5696,16 @@ private struct RuntimePreferencesTab: View {
           .lineLimit(1)
           .truncationMode(.middle)
           .textSelection(.enabled)
-        SettingsInfoRow(title: "Compiled core", value: model.compiledCoreReady ? "Ready" : "Missing")
+        SettingsInfoRow(title: "Compiled core", value: model.compiledCoreReady ? "Ready" : model.compiledCoreIssueLabel)
         if !model.compiledCoreBin.isEmpty {
           SettingsInfoRow(title: "Binary", value: model.compiledCoreBin)
+        }
+        if !model.compiledCoreIssueDetail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          Text(model.compiledCoreIssueDetail)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
         }
         HStack(spacing: 8) {
           Button("Refresh Capabilities") {
@@ -6441,6 +6448,8 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreStatusKnown = false
   @Published var compiledCoreBin = ""
   @Published var compiledCoreReady = false
+  @Published var compiledCoreIssueStatus = ""
+  @Published var compiledCoreIssueDetail = ""
   @Published var coreCapabilityRows: [CoreCapability] = []
   @Published var coreCapabilityFilter = "all"
   @Published var coreCapabilityMessage = ""
@@ -6696,6 +6705,19 @@ private final class ArtificerModel: ObservableObject {
     let active = activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !active.isEmpty else { return "Select model" }
     return modelDescription(for: active)
+  }
+
+  var compiledCoreIssueLabel: String {
+    switch compiledCoreIssueStatus {
+    case "blocked-execution-policy":
+      return "Blocked by macOS"
+    case "launch-error":
+      return "Launch error"
+    case "unresponsive":
+      return "Unresponsive"
+    default:
+      return "Missing"
+    }
   }
 
   var composerHasTarget: Bool {
@@ -8972,10 +8994,18 @@ private final class ArtificerModel: ObservableObject {
     resolvedCoreRoot = doctor.coreRoot
     compiledCoreBin = doctor.compiledCoreBin
     compiledCoreReady = doctor.compiledCoreReady
+    compiledCoreIssueStatus = doctor.compiledCoreIssue.status
+    compiledCoreIssueDetail = doctor.compiledCoreIssue.detail
     if coreRootDraft.isEmpty {
       coreRootDraft = doctor.coreRoot
     }
-    statusMessage = doctor.compiledCoreReady ? "Compiled core resolved." : (doctor.coreReady ? "Core runtime resolved." : "Core runtime missing.")
+    if doctor.compiledCoreReady {
+      statusMessage = "Compiled core resolved."
+    } else if doctor.compiledCoreIssue.status == "blocked-execution-policy" {
+      statusMessage = "Compiled core blocked by macOS execution policy."
+    } else {
+      statusMessage = doctor.coreReady ? "Core runtime resolved." : "Core runtime missing."
+    }
   }
 
   func loadCoreCapabilities() async {
@@ -11163,6 +11193,7 @@ private struct DoctorResponse: Decodable {
   let coreReady: Bool
   let compiledCoreBin: String
   let compiledCoreReady: Bool
+  let compiledCoreIssue: DoctorCompiledCoreIssue
 
   enum CodingKeys: String, CodingKey {
     case success
@@ -11170,6 +11201,7 @@ private struct DoctorResponse: Decodable {
     case coreReady = "core_ready"
     case compiledCoreBin = "compiled_core_bin"
     case compiledCoreReady = "compiled_core_ready"
+    case compiledCoreIssue = "compiled_core_issue"
   }
 
   init(from decoder: Decoder) throws {
@@ -11179,6 +11211,28 @@ private struct DoctorResponse: Decodable {
     coreReady = container.decodeFlexibleBool(forKey: .coreReady)
     compiledCoreBin = (try? container.decode(String.self, forKey: .compiledCoreBin)) ?? ""
     compiledCoreReady = container.decodeFlexibleBool(forKey: .compiledCoreReady)
+    compiledCoreIssue = (try? container.decode(DoctorCompiledCoreIssue.self, forKey: .compiledCoreIssue)) ?? DoctorCompiledCoreIssue()
+  }
+}
+
+private struct DoctorCompiledCoreIssue: Decodable {
+  let status: String
+  let detail: String
+
+  enum CodingKeys: String, CodingKey {
+    case status
+    case detail
+  }
+
+  init(status: String = "", detail: String = "") {
+    self.status = status
+    self.detail = detail
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    status = (try? container.decode(String.self, forKey: .status)) ?? ""
+    detail = (try? container.decode(String.self, forKey: .detail)) ?? ""
   }
 }
 
