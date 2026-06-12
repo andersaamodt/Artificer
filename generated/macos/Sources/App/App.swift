@@ -9012,11 +9012,24 @@ private final class ArtificerModel: ObservableObject {
     preserveCurrentPromptDraft()
     showingAutomations = false
     showingTriage = false
+    let switchingProjects = selectedProjectID != projectID
+    if switchingProjects {
+      cancelSelectedSessionPolling()
+      activeDraftProjectID = nil
+      selectedSessionID = nil
+      selectedSession = nil
+      prompt = ""
+      pendingAttachments.removeAll()
+      pendingArchiveSessionKey = ""
+    }
     selectedProjectID = projectID
-    pendingArchiveSessionKey = ""
     if expandedProjectIDs.contains(projectID) {
       expandedProjectIDs.remove(projectID)
       sessions = sessionsByProject[projectID] ?? []
+      if switchingProjects {
+        await loadSessionsForSelection(status: nil)
+        await loadGitStatusAndBranches()
+      }
       return
     }
     expandedProjectIDs.insert(projectID)
@@ -9029,6 +9042,9 @@ private final class ArtificerModel: ObservableObject {
       statusMessage = "Threads loaded."
     } else {
       sessions = sessionsByProject[projectID] ?? []
+    }
+    if switchingProjects {
+      await loadSessionsForSelection(status: nil)
     }
     await loadGitStatusAndBranches()
   }
@@ -10352,6 +10368,8 @@ private enum Backend {
     switch action {
     case "session-run-next", "self-improve-run", "automation-run":
       return nil
+    case "projects-state-light", "projects-state", "sessions", "session", "session-create", "session-message":
+      return 30
     case "dictation-install-status", "model-install-status":
       return 8
     default:
