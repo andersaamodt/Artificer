@@ -900,6 +900,14 @@ fn macos_control(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str).unwrap_or("status") {
         "status" => macos_control_status(),
         "snapshot" => desktop_screen_snapshot(),
+        "front-window-controls" => {
+            let app_name = arg_value(args, "--app");
+            desktop_front_window_controls(app_name.as_deref())
+        }
+        "focused-element" => {
+            let app_name = arg_value(args, "--app");
+            desktop_focused_element(app_name.as_deref())
+        }
         "open-url" => {
             let url = require_arg(args, "--url")?;
             desktop_open_url(&url)
@@ -916,10 +924,20 @@ fn macos_control(args: &[String]) -> Result<()> {
             let text = require_arg(args, "--text")?;
             desktop_type_text(&text)
         }
+        "set-focused-value" => {
+            let text = require_arg(args, "--text")?;
+            let app_name = arg_value(args, "--app");
+            desktop_set_focused_value(&text, app_name.as_deref())
+        }
         "click" => {
             let x = require_i32_arg(args, "--x")?;
             let y = require_i32_arg(args, "--y")?;
             desktop_click(x, y)
+        }
+        "click-label" => {
+            let label = require_arg(args, "--label")?;
+            let app_name = arg_value(args, "--app");
+            desktop_click_label(&label, app_name.as_deref())
         }
         "scroll" => {
             let amount = require_i32_arg(args, "--amount")?;
@@ -936,10 +954,202 @@ fn macos_control(args: &[String]) -> Result<()> {
 fn macos_control_status() -> Result<()> {
     let os = env::consts::OS;
     println!(
-        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"click\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"optional_tools\":[\"cliclick\",\"xdotool\"]}}",
+        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"front-window-controls\",\"focused-element\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"optional_tools\":[\"cliclick\",\"xdotool\"]}}",
         if os == "macos" { "true" } else { "false" },
         json_string(os)
     );
+    Ok(())
+}
+
+fn desktop_front_window_controls(app_name: Option<&str>) -> Result<()> {
+    if env::consts::OS != "macos" {
+        println!(
+            "{{\"success\":false,\"error\":{}}}",
+            json_string("front-window-controls is only supported on macOS")
+        );
+        return Ok(());
+    }
+    let script = r#"
+on replace_text(find_text, replace_text_value, subject_text)
+  set AppleScript's text item delimiters to find_text
+  set text_parts to every text item of subject_text
+  set AppleScript's text item delimiters to replace_text_value
+  set joined_text to text_parts as text
+  set AppleScript's text item delimiters to ""
+  return joined_text
+end replace_text
+
+on sanitize_text(raw_value)
+  if raw_value is missing value then return ""
+  set text_value to raw_value as text
+  set text_value to my replace_text(return, " ", text_value)
+  set text_value to my replace_text(linefeed, " ", text_value)
+  set text_value to my replace_text(tab, " ", text_value)
+  set text_value to my replace_text("|", "/", text_value)
+  return text_value
+end sanitize_text
+
+tell application "System Events"
+  set target_app to system attribute "ARTIFICER_DESKTOP_APP"
+  if target_app is "" then
+    set proc_ref to first process whose frontmost is true
+  else
+    set proc_ref to first process whose name is target_app
+  end if
+  tell proc_ref
+    set output_lines to {}
+    try
+      set element_refs to entire contents of front window
+    on error
+      set element_refs to {}
+    end try
+    repeat with element_ref in element_refs
+      try
+        set element_role to role of element_ref
+      on error
+        set element_role to ""
+      end try
+      if element_role is in {"AXButton", "AXTextArea", "AXTextField", "AXComboBox", "AXStaticText"} then
+        try
+          set element_title to my sanitize_text(title of element_ref)
+        on error
+          set element_title to ""
+        end try
+        try
+          set element_description to my sanitize_text(description of element_ref)
+        on error
+          set element_description to ""
+        end try
+        try
+          set element_value to my sanitize_text(value of element_ref)
+        on error
+          set element_value to ""
+        end try
+        try
+          set element_position to position of element_ref
+        on error
+          set element_position to {0, 0}
+        end try
+        try
+          set element_size to size of element_ref
+        on error
+          set element_size to {0, 0}
+        end try
+        set end of output_lines to (element_role & "|" & element_title & "|" & element_description & "|" & element_value & "|" & (item 1 of element_position as text) & "," & (item 2 of element_position as text) & "|" & (item 1 of element_size as text) & "," & (item 2 of element_size as text))
+      end if
+    end repeat
+  end tell
+end tell
+return output_lines as text
+"#;
+    let envs = app_name
+        .map(|value| vec![("ARTIFICER_DESKTOP_APP", value)])
+        .unwrap_or_default();
+    let Some(output) = run_osascript_capture(script, &envs)? else {
+        println!(
+            "{{\"success\":false,\"error\":{}}}",
+            json_string("front-window-controls command was unavailable or denied")
+        );
+        return Ok(());
+    };
+    let controls = output
+        .lines()
+        .filter_map(parse_control_line)
+        .collect::<Vec<_>>();
+    let controls_json = controls
+        .iter()
+        .map(|control| control.json())
+        .collect::<Vec<_>>()
+        .join(",");
+    println!("{{\"success\":true,\"controls\":[{controls_json}]}}");
+    Ok(())
+}
+
+fn desktop_focused_element(app_name: Option<&str>) -> Result<()> {
+    if env::consts::OS != "macos" {
+        println!(
+            "{{\"success\":false,\"error\":{}}}",
+            json_string("focused-element is only supported on macOS")
+        );
+        return Ok(());
+    }
+    let script = r#"
+on replace_text(find_text, replace_text_value, subject_text)
+  set AppleScript's text item delimiters to find_text
+  set text_parts to every text item of subject_text
+  set AppleScript's text item delimiters to replace_text_value
+  set joined_text to text_parts as text
+  set AppleScript's text item delimiters to ""
+  return joined_text
+end replace_text
+
+on sanitize_text(raw_value)
+  if raw_value is missing value then return ""
+  set text_value to raw_value as text
+  set text_value to my replace_text(return, " ", text_value)
+  set text_value to my replace_text(linefeed, " ", text_value)
+  set text_value to my replace_text(tab, " ", text_value)
+  set text_value to my replace_text("|", "/", text_value)
+  return text_value
+end sanitize_text
+
+tell application "System Events"
+  set target_app to system attribute "ARTIFICER_DESKTOP_APP"
+  if target_app is "" then
+    set proc_ref to first process whose frontmost is true
+  else
+    set proc_ref to first process whose name is target_app
+  end if
+  tell proc_ref
+    set element_ref to value of attribute "AXFocusedUIElement"
+    set element_role to role of element_ref
+    try
+      set element_title to my sanitize_text(title of element_ref)
+    on error
+      set element_title to ""
+    end try
+    try
+      set element_description to my sanitize_text(description of element_ref)
+    on error
+      set element_description to ""
+    end try
+    try
+      set element_value to my sanitize_text(value of element_ref)
+    on error
+      set element_value to ""
+    end try
+    try
+      set element_position to position of element_ref
+    on error
+      set element_position to {0, 0}
+    end try
+    try
+      set element_size to size of element_ref
+    on error
+      set element_size to {0, 0}
+    end try
+    return element_role & "|" & element_title & "|" & element_description & "|" & element_value & "|" & (item 1 of element_position as text) & "," & (item 2 of element_position as text) & "|" & (item 1 of element_size as text) & "," & (item 2 of element_size as text)
+  end tell
+end tell
+"#;
+    let envs = app_name
+        .map(|value| vec![("ARTIFICER_DESKTOP_APP", value)])
+        .unwrap_or_default();
+    let Some(output) = run_osascript_capture(script, &envs)? else {
+        println!(
+            "{{\"success\":false,\"error\":{}}}",
+            json_string("focused-element command was unavailable or denied")
+        );
+        return Ok(());
+    };
+    let Some(control) = parse_control_line(output.trim()) else {
+        println!(
+            "{{\"success\":false,\"error\":{}}}",
+            json_string("focused-element did not return a readable control")
+        );
+        return Ok(());
+    };
+    println!("{{\"success\":true,\"control\":{}}}", control.json());
     Ok(())
 }
 
@@ -957,7 +1167,10 @@ fn desktop_open_url(url: &str) -> Result<()> {
 fn desktop_open_app(name: &str) -> Result<()> {
     reject_control_value(name, "application name")?;
     let success = if env::consts::OS == "macos" {
-        command_status("open", [OsStr::new("-a"), OsStr::new(name)])?
+        run_osascript(
+            "tell application (system attribute \"ARTIFICER_DESKTOP_APP\") to activate",
+            &[("ARTIFICER_DESKTOP_APP", name)],
+        )?
     } else {
         command_status(name, std::iter::empty::<&OsStr>())?
     };
@@ -985,10 +1198,10 @@ fn desktop_reveal_path(path: &str) -> Result<()> {
 fn desktop_type_text(text: &str) -> Result<()> {
     reject_control_value(text, "text")?;
     let success = if env::consts::OS == "macos" {
-        run_osascript(&[
-            "-e",
+        run_osascript(
             "tell application \"System Events\" to keystroke (system attribute \"ARTIFICER_DESKTOP_TEXT\")",
-        ], &[("ARTIFICER_DESKTOP_TEXT", text)])?
+            &[("ARTIFICER_DESKTOP_TEXT", text)],
+        )?
     } else {
         command_status(
             "xdotool",
@@ -1001,6 +1214,35 @@ fn desktop_type_text(text: &str) -> Result<()> {
     };
     record_desktop_control("type-text", "text=<redacted>", success)?;
     print_control_result("type-text", success)
+}
+
+fn desktop_set_focused_value(text: &str, app_name: Option<&str>) -> Result<()> {
+    reject_control_value(text, "text")?;
+    let success = if env::consts::OS == "macos" {
+        let script = r#"
+tell application "System Events"
+  set target_app to system attribute "ARTIFICER_DESKTOP_APP"
+  if target_app is "" then
+    set proc_ref to first process whose frontmost is true
+  else
+    set proc_ref to first process whose name is target_app
+  end if
+  tell proc_ref
+    set element_ref to value of attribute "AXFocusedUIElement"
+    set value of element_ref to (system attribute "ARTIFICER_DESKTOP_TEXT")
+  end tell
+end tell
+"#;
+        let mut envs = vec![("ARTIFICER_DESKTOP_TEXT", text)];
+        if let Some(app_name) = app_name {
+            envs.push(("ARTIFICER_DESKTOP_APP", app_name));
+        }
+        run_osascript(script, &envs)?
+    } else {
+        false
+    };
+    record_desktop_control("set-focused-value", "text=<redacted>", success)?;
+    print_control_result("set-focused-value", success)
 }
 
 fn desktop_click(x: i32, y: i32) -> Result<()> {
@@ -1022,6 +1264,83 @@ fn desktop_click(x: i32, y: i32) -> Result<()> {
     };
     record_desktop_control("click", &format!("x={x} y={y}"), success)?;
     print_control_result("click", success)
+}
+
+fn desktop_click_label(label: &str, app_name: Option<&str>) -> Result<()> {
+    reject_control_value(label, "label")?;
+    let success = if env::consts::OS == "macos" {
+        let script = r#"
+set target_label to system attribute "ARTIFICER_DESKTOP_LABEL"
+
+on replace_text(find_text, replace_text_value, subject_text)
+  set AppleScript's text item delimiters to find_text
+  set text_parts to every text item of subject_text
+  set AppleScript's text item delimiters to replace_text_value
+  set joined_text to text_parts as text
+  set AppleScript's text item delimiters to ""
+  return joined_text
+end replace_text
+
+on sanitize_text(raw_value)
+  if raw_value is missing value then return ""
+  set text_value to raw_value as text
+  set text_value to my replace_text(return, " ", text_value)
+  set text_value to my replace_text(linefeed, " ", text_value)
+  set text_value to my replace_text(tab, " ", text_value)
+  return text_value
+end sanitize_text
+
+on press_matching(element_ref, target_label)
+  tell application "System Events"
+    set candidate_values to {}
+    try
+      set end of candidate_values to my sanitize_text(title of element_ref)
+    end try
+    try
+      set end of candidate_values to my sanitize_text(description of element_ref)
+    end try
+    try
+      set end of candidate_values to my sanitize_text(value of element_ref)
+    end try
+    repeat with candidate_value in candidate_values
+      if (candidate_value as text) is target_label then
+        try
+          perform action "AXPress" of element_ref
+          return true
+        end try
+      end if
+    end repeat
+    try
+      repeat with child_ref in UI elements of element_ref
+        if my press_matching(child_ref, target_label) then return true
+      end repeat
+    end try
+  end tell
+  return false
+end press_matching
+
+tell application "System Events"
+  set target_app to system attribute "ARTIFICER_DESKTOP_APP"
+  if target_app is "" then
+    set proc_ref to first process whose frontmost is true
+  else
+    set proc_ref to first process whose name is target_app
+  end if
+  tell proc_ref
+    return my press_matching(front window, target_label)
+  end tell
+end tell
+"#;
+        let mut envs = vec![("ARTIFICER_DESKTOP_LABEL", label)];
+        if let Some(app_name) = app_name {
+            envs.push(("ARTIFICER_DESKTOP_APP", app_name));
+        }
+        run_osascript(script, &envs)?
+    } else {
+        false
+    };
+    record_desktop_control("click-label", &format!("label={label}"), success)?;
+    print_control_result("click-label", success)
 }
 
 fn desktop_scroll(amount: i32) -> Result<()> {
@@ -1046,10 +1365,7 @@ fn desktop_keystroke(key: &str) -> Result<()> {
     reject_control_value(key, "key")?;
     let success = if env::consts::OS == "macos" {
         run_osascript(
-            &[
-                "-e",
-                "tell application \"System Events\" to key code (system attribute \"ARTIFICER_DESKTOP_KEY\")",
-            ],
+            "tell application \"System Events\" to key code (system attribute \"ARTIFICER_DESKTOP_KEY\")",
             &[("ARTIFICER_DESKTOP_KEY", key)],
         )?
     } else {
@@ -1059,17 +1375,88 @@ fn desktop_keystroke(key: &str) -> Result<()> {
     print_control_result("keystroke", success)
 }
 
-fn run_osascript(args: &[&str], envs: &[(&str, &str)]) -> Result<bool> {
+fn run_osascript(script: &str, envs: &[(&str, &str)]) -> Result<bool> {
+    Ok(run_osascript_capture(script, envs)?.is_some())
+}
+
+fn run_osascript_capture(script: &str, envs: &[(&str, &str)]) -> Result<Option<String>> {
     let mut command = Command::new("osascript");
-    command.args(args).stdin(Stdio::null());
+    command.arg("-").stdin(Stdio::piped()).stdout(Stdio::piped());
     for (key, value) in envs {
         command.env(key, value);
     }
-    match command.status() {
-        Ok(status) => Ok(status.success()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+    match command.spawn() {
+        Ok(mut child) => {
+            if let Some(stdin) = child.stdin.as_mut() {
+                stdin.write_all(script.as_bytes())?;
+            }
+            let output = child.wait_with_output()?;
+            if output.status.success() {
+                Ok(Some(
+                    String::from_utf8_lossy(&output.stdout)
+                        .trim()
+                        .to_string(),
+                ))
+            } else {
+                Ok(None)
+            }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DesktopControlRecord {
+    role: String,
+    title: String,
+    description: String,
+    value: String,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+impl DesktopControlRecord {
+    fn json(&self) -> String {
+        format!(
+            "{{\"role\":{},\"title\":{},\"description\":{},\"value\":{},\"x\":{},\"y\":{},\"width\":{},\"height\":{}}}",
+            json_string(&self.role),
+            json_string(&self.title),
+            json_string(&self.description),
+            json_string(&self.value),
+            self.x,
+            self.y,
+            self.width,
+            self.height
+        )
+    }
+}
+
+fn parse_control_line(line: &str) -> Option<DesktopControlRecord> {
+    let mut parts = line.split('|');
+    let role = parts.next()?.to_string();
+    let title = parts.next()?.to_string();
+    let description = parts.next()?.to_string();
+    let value = parts.next()?.to_string();
+    let (x, y) = parse_pair(parts.next()?)?;
+    let (width, height) = parse_pair(parts.next()?)?;
+    Some(DesktopControlRecord {
+        role,
+        title,
+        description,
+        value,
+        x,
+        y,
+        width,
+        height,
+    })
+}
+
+fn parse_pair(value: &str) -> Option<(i32, i32)> {
+    let (left, right) = value.split_once(',')?;
+    Some((left.trim().parse().ok()?, right.trim().parse().ok()?))
 }
 
 fn print_control_result(action: &str, success: bool) -> Result<()> {

@@ -41,11 +41,15 @@ Actions:
   image-list
   macos-control-status
   macos-control-snapshot
+  macos-control-front-window-controls [APP_NAME]
+  macos-control-focused-element [APP_NAME]
   macos-control-open-url URL
   macos-control-open-app NAME
   macos-control-reveal-path PATH
   macos-control-type-text TEXT
+  macos-control-set-focused-value TEXT [APP_NAME]
   macos-control-click X Y
+  macos-control-click-label LABEL [APP_NAME]
   macos-control-scroll AMOUNT
   macos-control-keystroke KEY
   background-agents-state
@@ -1001,6 +1005,22 @@ case "$action" in
   macos-control-snapshot)
     run_artificer_core macos-control snapshot
     ;;
+  macos-control-front-window-controls)
+    app_name=${1-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core macos-control front-window-controls --app "$app_name"
+    else
+      run_artificer_core macos-control front-window-controls
+    fi
+    ;;
+  macos-control-focused-element)
+    app_name=${1-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core macos-control focused-element --app "$app_name"
+    else
+      run_artificer_core macos-control focused-element
+    fi
+    ;;
   macos-control-open-url)
     url=${1-}
     run_artificer_core macos-control open-url --url "$url"
@@ -1017,10 +1037,28 @@ case "$action" in
     text_value=${1-}
     run_artificer_core macos-control type-text --text "$text_value"
     ;;
+  macos-control-set-focused-value)
+    text_value=${1-}
+    app_name=${2-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core macos-control set-focused-value --text "$text_value" --app "$app_name"
+    else
+      run_artificer_core macos-control set-focused-value --text "$text_value"
+    fi
+    ;;
   macos-control-click)
     x_value=${1-}
     y_value=${2-}
     run_artificer_core macos-control click --x "$x_value" --y "$y_value"
+    ;;
+  macos-control-click-label)
+    label_value=${1-}
+    app_name=${2-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core macos-control click-label --label "$label_value" --app "$app_name"
+    else
+      run_artificer_core macos-control click-label --label "$label_value"
+    fi
     ;;
   macos-control-scroll)
     amount_value=${1-}
