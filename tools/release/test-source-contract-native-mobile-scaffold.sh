@@ -967,6 +967,70 @@ printf '%s\n' "$local_build_smoke_verify_output" | grep -q 'Evidence Snapshot: A
   exit 1
 }
 
+runtime_shell_changed_paths="$tmpdir/runtime-shell-changed-paths.txt"
+runtime_shell_report="$tmpdir/runtime-shell-report.txt"
+programming_apply_source_contract_native_mobile_runtime_shell_slice \
+  "$workspace" \
+  'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' \
+  "$runtime_shell_changed_paths" \
+  "$runtime_shell_report" || {
+    printf '%s\n' "runtime-shell transform should advance after local build smoke" >&2
+    sed -n '1,260p' "$runtime_shell_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+for required_runtime_shell_path in \
+  data/runtime-shell-contract.json \
+  docs/spec-coverage.md \
+  scripts/render-mobile.sh \
+  scripts/render-runtime-shell.sh \
+  scripts/validate.sh \
+  scripts/verify-runtime-shell.sh \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java \
+  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java \
+  generated/mobile/ios/Host/AtlasRuntimeStore.swift \
+  generated/mobile/ios/Host/ContentView.swift
+do
+  grep -q "^$required_runtime_shell_path$" "$runtime_shell_changed_paths" || {
+    printf '%s\n' "runtime-shell transform did not report changed path: $required_runtime_shell_path" >&2
+    exit 1
+  }
+done
+
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+  printf '%s\n' "runtime-shell generated project did not validate" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_runtime_shell_ready "$workspace" || {
+  printf '%s\n' "runtime-shell readiness should detect generated governed runtime-shell integration" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_full_spec_ready "$workspace" || {
+  printf '%s\n' "full-spec readiness should require the runtime-shell layer once present" >&2
+  exit 1
+}
+
+grep -q 'committed governed native mobile runtime shell' "$runtime_shell_report" || {
+  printf '%s\n' "runtime-shell transform report missing commit status" >&2
+  sed -n '1,260p' "$runtime_shell_report" >&2
+  exit 1
+}
+
+runtime_shell_verify_output=$(seed_programming_spec_contract_verify_output 'Complete Good Citizen as a native mobile app for Android and iOS 100% fully to-spec according to SPEC.md.' 'Goal:
+- Complete Good Citizen to spec' "$workspace")
+printf '%s\n' "$runtime_shell_verify_output" | grep -q 'Outcome: Verified a governed native mobile runtime-shell layer' || {
+  printf '%s\n' "full-app VERIFY seed should describe runtime-shell verification once collected" >&2
+  exit 1
+}
+
+printf '%s\n' "$runtime_shell_verify_output" | grep -q 'scripts/verify-runtime-shell.sh (ok)' || {
+  printf '%s\n' "runtime-shell VERIFY seed should surface runtime-shell command evidence" >&2
+  exit 1
+}
+
 grep -q 'Applied source-contract native-mobile product data transform' "$loop_file" || {
   printf '%s\n' "controller loop should recover transport-contaminated source-data patches with product data transform" >&2
   exit 1
@@ -1022,8 +1086,18 @@ grep -q 'Applied source-contract native-mobile local build smoke evidence' "$loo
   exit 1
 }
 
-grep -q 'local build-smoke frontier reached; routing bounded continuation to VERIFY' "$loop_file" || {
-  printf '%s\n' "controller loop should switch broad full-app prompts into VERIFY once local build-smoke readiness is already present" >&2
+grep -q 'preparing governed native-mobile runtime shell' "$loop_file" || {
+  printf '%s\n' "controller loop should name runtime-shell generation when broad full-app prompts pass local build smoke" >&2
+  exit 1
+}
+
+grep -q 'Applied source-contract native-mobile runtime shell' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT loop should recover broad full-app native-mobile prompts with generated runtime-shell integration" >&2
+  exit 1
+}
+
+grep -q 'runtime-shell frontier reached; routing bounded continuation to VERIFY' "$loop_file" || {
+  printf '%s\n' "controller loop should switch broad full-app prompts into VERIFY once runtime-shell readiness is already present" >&2
   exit 1
 }
 
@@ -1039,6 +1113,11 @@ grep -q 'governed native-mobile frontier requested bounded verification' "$loop_
 
 grep -q 'verifying governed native-mobile app-depth contract' "$loop_file" || {
   printf '%s\n' "controller loop should name app-depth native-mobile verification in stream output" >&2
+  exit 1
+}
+
+grep -q 'verifying governed native-mobile runtime shell' "$loop_file" || {
+  printf '%s\n' "controller loop should name runtime-shell native-mobile verification in stream output" >&2
   exit 1
 }
 

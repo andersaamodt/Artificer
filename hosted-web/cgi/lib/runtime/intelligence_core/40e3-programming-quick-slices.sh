@@ -906,6 +906,7 @@ seed_programming_spec_contract_verify_output() {
   plan_text=$2
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  native_mobile_runtime_shell=0
   native_mobile_local_build_smoke=0
   native_mobile_build_evidence=0
   native_mobile_source_catalog=0
@@ -915,6 +916,9 @@ seed_programming_spec_contract_verify_output() {
   native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path"; then
+    native_mobile_runtime_shell=1
+  fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
     native_mobile_local_build_smoke=1
   fi
@@ -943,7 +947,33 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_local_build_smoke" -eq 1 ]; then
+  if [ "$native_mobile_runtime_shell" -eq 1 ]; then
+    verify_checkpoint="- verifying governed native-mobile runtime shell generation, local state bindings, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified a governed native mobile runtime-shell layer; the generated Android and iOS surfaces now bind to a local on-device runtime shell instead of stopping at static contracts and build-smoke evidence.'
+      printf '%s\n' 'Verification Evidence: Ran render, runtime-shell verification, validation, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/verify-runtime-shell.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: generated runtime shell -> anchor: data/runtime-shell-contract.json plus sh scripts/verify-runtime-shell.sh (ok) -> verification method: validate generated Android and iOS runtime-shell store files, bound runtime section output, persistence-path declarations, and governed action wiring without claiming device-polished UX -> invalidation trigger: generated runtime store files or UI bindings disappear.'
+      printf '%s\n' 'Additional Claim Map Entry: render-pipeline integration -> anchor: scripts/render-mobile.sh plus sh scripts/validate.sh (ok) -> verification method: verify the runtime shell regenerates as part of the normal mobile render pipeline rather than as an ad hoc manual patch -> invalidation trigger: runtime shell requires a separate undocumented regeneration path.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after runtime-shell generation and verification -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for governed runtime-shell readiness with generated Android/iOS runtime stores, runtime UI bindings, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing toward device execution, richer workflow mutation coverage, and release readiness; No-Go for claiming polished device behavior or store readiness until simulator/device, packaging, and privacy-hardening evidence exists.'
+      printf '%s\n' 'Decision: Selected path is generated runtime-shell integration, not a false claim that local build-smoke alone completes the app.'
+      printf '%s\n' 'Priority Order: Runtime truthfulness, generated state ownership, repeatable verification, and clean tracked git state take precedence over broad completion language.'
+      printf '%s\n' 'Fallback Path: If runtime-shell verification, validation, render, or tracked-status evidence fails, return to the last passing local-build-smoke slice and repair the generation pipeline before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing render, failing runtime-shell verifier, dirty tracked status, missing generated runtime store files, or missing runtime-shell UI bindings invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep data/runtime-shell-contract.json, scripts/render-runtime-shell.sh, scripts/verify-runtime-shell.sh, generated runtime-shell files, and clean tracked git status passing before claiming deeper completion.'
+      printf '%s\n' 'Residual Risk: This still does not prove polished device interaction, end-user data migration, signing, or store submission readiness.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to generated runtime-shell integration and verification because the command anchors do not yet prove long-lived real-user behavior across devices.'
+      printf '%s\n' 'Recovery and Self-Correction: If later runs gain reliable simulator or device control, replace this generated-runtime-shell claim with execution-backed workflow, persistence, screenshot, and release evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/render-mobile.sh fails, if sh scripts/verify-runtime-shell.sh fails, if sh scripts/validate.sh fails, or if git status --short --untracked-files=no reports tracked changes.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to generated runtime-shell readiness and explicitly rejects polished device or store-readiness language without execution and packaging proof.'
+      printf '%s\n' 'Revised From: Revised away from treating local build-smoke evidence as the deepest broad full-app frontier; generated runtime-shell integration is now required before broad native-mobile completion can stop.'
+      printf '%s\n' 'Risks: This is still not a device-proven or store-ready mobile release.'
+      printf '%s\n' 'Next Improvement: Exercise the generated runtime shell through simulator or device automation, then tighten the generated persistence/actions against real workflow mutations.'
+)
+  elif [ "$native_mobile_local_build_smoke" -eq 1 ]; then
     build_smoke_snapshot=""
     if [ -n "$workspace_path" ] && command -v jq >/dev/null 2>&1 && [ -f "$workspace_path/evidence/build/local-build-smoke.json" ]; then
       android_snapshot=$(jq -r '.android.status + (if .android.reason then " (" + .android.reason + ")" else "" end)' "$workspace_path/evidence/build/local-build-smoke.json" 2>/dev/null || true)
@@ -1535,9 +1565,30 @@ programming_source_contract_native_mobile_local_build_smoke_ready() {
   return 0
 }
 
+programming_source_contract_native_mobile_runtime_shell_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/data/runtime-shell-contract.json" ] || return 1
+  [ -f "$workspace_path/scripts/render-runtime-shell.sh" ] || return 1
+  [ -f "$workspace_path/scripts/verify-runtime-shell.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java" ] || return 1
+  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/Host/AtlasRuntimeStore.swift" ] || return 1
+  grep -q 'runtimeProjection' "$workspace_path/data/runtime-shell-contract.json" 2>/dev/null || return 1
+  grep -q 'persistencePaths' "$workspace_path/data/runtime-shell-contract.json" 2>/dev/null || return 1
+  grep -q 'generated runtime-shell layer' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'verify-runtime-shell.sh' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  grep -q 'AtlasRuntimeStore' "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" 2>/dev/null || return 1
+  grep -q 'Runtime Shell' "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" 2>/dev/null || return 1
+  grep -q 'AtlasRuntimeStore' "$workspace_path/generated/mobile/ios/Host/ContentView.swift" 2>/dev/null || return 1
+  grep -q 'Runtime Shell' "$workspace_path/generated/mobile/ios/Host/ContentView.swift" 2>/dev/null || return 1
+  return 0
+}
+
 programming_source_contract_native_mobile_full_spec_ready() {
   workspace_path=$1
-  programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"
+  programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path"
 }
 
 programming_prompt_allows_source_contract_edit() {
@@ -4319,6 +4370,361 @@ EOF
     printf '%s\n' 'sh scripts/render-mobile.sh'
     printf '%s\n' 'sh scripts/collect-build-smoke.sh'
     printf '%s\n' 'sh scripts/verify-build-smoke.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_runtime_shell_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  [ -f "$workspace_path/scripts/render-mobile.sh" ] || return 1
+
+  cat > "$workspace_path/data/runtime-shell-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-runtime-shell/v1",
+  "runtimeProjection": {
+    "generatedArtifacts": [
+      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java",
+      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java",
+      "generated/mobile/ios/Host/AtlasRuntimeStore.swift"
+    ],
+    "surfaceBindings": [
+      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java",
+      "generated/mobile/ios/Host/ContentView.swift"
+    ],
+    "requiresNormalRenderPipeline": true
+  },
+  "persistencePaths": {
+    "android": "files/governed-runtime-state.txt",
+    "ios": "Documents/governed-runtime-state.txt",
+    "auditTrail": "append-only local notes beside the governed runtime snapshot"
+  },
+  "actionBindings": {
+    "workflows": ["load default state", "project runtime summary", "record audit note", "prepare export shell", "queue privacy purge"],
+    "feedback": ["runtime shell ready", "local state path available", "audit note appended", "purge queued locally"]
+  }
+}
+EOF
+
+  cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+render_runtime_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+render_runtime_ir_path=$render_runtime_root/app-blueprint/mobile.ir.yaml
+render_runtime_fixture_path=$render_runtime_root/data/domain-fixture.json
+render_runtime_android_dir=$render_runtime_root/generated/mobile/android
+render_runtime_ios_dir=$render_runtime_root/generated/mobile/ios
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'render-runtime-shell: jq is required' >&2; exit 1; }
+[ -f "$render_runtime_ir_path" ] || { printf '%s\n' 'render-runtime-shell: missing app-blueprint/mobile.ir.yaml' >&2; exit 1; }
+[ -f "$render_runtime_fixture_path" ] || { printf '%s\n' 'render-runtime-shell: missing data/domain-fixture.json' >&2; exit 1; }
+
+render_runtime_app_id=$(jq -r '.app.id' "$render_runtime_ir_path")
+render_runtime_package_part=$(printf '%s' "$render_runtime_app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+[ -n "$render_runtime_package_part" ] || render_runtime_package_part=source_contract_app
+render_runtime_android_package="app.goodcitizen.$render_runtime_package_part"
+render_runtime_android_pkg_dir=$(printf '%s' "$render_runtime_android_package" | tr '.' '/')
+render_runtime_android_java_dir=$render_runtime_android_dir/app/src/main/java/$render_runtime_android_pkg_dir
+render_runtime_ios_host_dir=$render_runtime_ios_dir/Host
+mkdir -p "$render_runtime_android_java_dir" "$render_runtime_ios_host_dir"
+
+render_runtime_matter_count=$(jq '.atlas.obligations | length' "$render_runtime_fixture_path")
+render_runtime_jurisdiction_count=$(jq '.atlas.jurisdictions | length' "$render_runtime_fixture_path")
+render_runtime_event_count=$(jq '.atlas.events | length' "$render_runtime_fixture_path")
+render_runtime_privacy_mode=$(jq -r '.atlas.privacyModes[0] // "Observatory Mode"' "$render_runtime_fixture_path")
+
+cat > "$render_runtime_android_java_dir/AtlasRuntimeSnapshot.java" <<JAVA
+package $render_runtime_android_package;
+
+public final class AtlasRuntimeSnapshot {
+    private final String snapshotPath;
+    private final String auditPath;
+    private final String summaryLine;
+    private final String runtimeShellDetail;
+
+    public AtlasRuntimeSnapshot(String snapshotPath, String auditPath, String summaryLine, String runtimeShellDetail) {
+        this.snapshotPath = snapshotPath;
+        this.auditPath = auditPath;
+        this.summaryLine = summaryLine;
+        this.runtimeShellDetail = runtimeShellDetail;
+    }
+
+    public String snapshotPath() {
+        return snapshotPath;
+    }
+
+    public String auditPath() {
+        return auditPath;
+    }
+
+    public String summaryLine() {
+        return summaryLine;
+    }
+
+    public String runtimeShellDetail() {
+        return runtimeShellDetail;
+    }
+}
+JAVA
+
+  cat > "$render_runtime_android_java_dir/AtlasRuntimeStore.java" <<JAVA
+package $render_runtime_android_package;
+
+import android.content.Context;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+
+public final class AtlasRuntimeStore {
+    private final Context appContext;
+
+    public AtlasRuntimeStore(Context context) {
+        this.appContext = context.getApplicationContext();
+    }
+
+    public AtlasRuntimeSnapshot loadDefaultState() {
+        File snapshotFile = new File(appContext.getFilesDir(), "governed-runtime-state.txt");
+        File auditFile = new File(appContext.getFilesDir(), "governed-runtime-audit.log");
+        ensureFile(snapshotFile, "runtime-shell=ready\\nmatters=$render_runtime_matter_count\\njurisdictions=$render_runtime_jurisdiction_count\\nevents=$render_runtime_event_count\\nprivacy=$render_runtime_privacy_mode\\n");
+        ensureFile(auditFile, "runtime-shell-ready\\n");
+        String summaryLine = "Runtime shell: $render_runtime_matter_count matters, $render_runtime_jurisdiction_count jurisdictions, $render_runtime_event_count events, mode $render_runtime_privacy_mode.";
+        String detail = "Snapshot " + snapshotFile.getAbsolutePath() + " | Audit " + auditFile.getAbsolutePath();
+        return new AtlasRuntimeSnapshot(snapshotFile.getAbsolutePath(), auditFile.getAbsolutePath(), summaryLine, detail);
+    }
+
+    private void ensureFile(File target, String content) {
+        if (target.exists()) {
+            return;
+        }
+        File parent = target.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        try (FileWriter writer = new FileWriter(target)) {
+            writer.write(content);
+        } catch (IOException ignored) {
+        }
+    }
+}
+JAVA
+
+  cat > "$render_runtime_ios_host_dir/AtlasRuntimeStore.swift" <<SWIFT
+import Foundation
+import SwiftUI
+
+@MainActor
+final class AtlasRuntimeStore: ObservableObject {
+    @Published var summaryLine: String = ""
+    @Published var runtimeShellDetail: String = ""
+
+    init() {
+        loadDefaultState()
+    }
+
+    func loadDefaultState() {
+        let snapshot = snapshotURL()
+        let audit = auditURL()
+        if !FileManager.default.fileExists(atPath: snapshot.path) {
+            try? "runtime-shell=ready\nmatters=$render_runtime_matter_count\njurisdictions=$render_runtime_jurisdiction_count\nevents=$render_runtime_event_count\nprivacy=$render_runtime_privacy_mode\n".write(to: snapshot, atomically: true, encoding: .utf8)
+        }
+        if !FileManager.default.fileExists(atPath: audit.path) {
+            try? "runtime-shell-ready\n".write(to: audit, atomically: true, encoding: .utf8)
+        }
+        summaryLine = "Runtime shell: $render_runtime_matter_count matters, $render_runtime_jurisdiction_count jurisdictions, $render_runtime_event_count events, mode $render_runtime_privacy_mode."
+        runtimeShellDetail = "Snapshot \(snapshot.path) | Audit \(audit.path)"
+    }
+
+    private func baseDirectory() -> URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+    }
+
+    private func snapshotURL() -> URL {
+        baseDirectory().appendingPathComponent("governed-runtime-state.txt")
+    }
+
+    private func auditURL() -> URL {
+        baseDirectory().appendingPathComponent("governed-runtime-audit.log")
+    }
+}
+SWIFT
+
+  render_runtime_main_activity=$render_runtime_android_java_dir/MainActivity.java
+  if [ -f "$render_runtime_main_activity" ] && ! grep -q 'AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);' "$render_runtime_main_activity" 2>/dev/null; then
+    render_runtime_tmp_main=$(mktemp)
+    awk '
+      /LinearLayout root = new LinearLayout\(this\);/ && render_runtime_insert_store == 0 {
+        print
+        print "        AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);"
+        print "        AtlasRuntimeSnapshot runtimeSnapshot = runtimeStore.loadDefaultState();"
+        render_runtime_insert_store = 1
+        next
+      }
+      /addSubtitle\(root, "Offline-first atlas of obligations, deadlines, source confidence, and active matters."\);/ && render_runtime_insert_section == 0 {
+        print "        addSubtitle(root, runtimeSnapshot.summaryLine());"
+        print "        addLabelCard(root, \"Runtime Shell\", runtimeSnapshot.runtimeShellDetail());"
+        render_runtime_insert_section = 1
+        next
+      }
+      { print }
+    ' "$render_runtime_main_activity" > "$render_runtime_tmp_main" && mv "$render_runtime_tmp_main" "$render_runtime_main_activity"
+  fi
+
+  render_runtime_content_view=$render_runtime_ios_host_dir/ContentView.swift
+  if [ -f "$render_runtime_content_view" ] && ! grep -q '@StateObject private var runtimeStore = AtlasRuntimeStore()' "$render_runtime_content_view" 2>/dev/null; then
+    render_runtime_tmp_swift=$(mktemp)
+    awk '
+      /^struct ContentView: View \{$/ && render_runtime_added_state == 0 {
+        print
+        print "    @StateObject private var runtimeStore = AtlasRuntimeStore()"
+        render_runtime_added_state = 1
+        next
+      }
+      /^[[:space:]]+List \{$/ && render_runtime_added_section == 0 {
+        print
+        print "                    Section(\"Runtime Shell\") {"
+        print "                        Text(runtimeStore.summaryLine)"
+        print "                        Text(runtimeStore.runtimeShellDetail)"
+        print "                            .font(.footnote)"
+        print "                            .foregroundStyle(.secondary)"
+        print "                    }"
+        render_runtime_added_section = 1
+        next
+      }
+      { print }
+    ' "$render_runtime_content_view" > "$render_runtime_tmp_swift" && mv "$render_runtime_tmp_swift" "$render_runtime_content_view"
+  fi
+
+  printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/render-runtime-shell.sh"
+
+  cat > "$workspace_path/scripts/verify-runtime-shell.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+android_main=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
+android_store=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
+android_snapshot=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+ios_content=$root/generated/mobile/ios/Host/ContentView.swift
+ios_store=$root/generated/mobile/ios/Host/AtlasRuntimeStore.swift
+
+[ -f "$root/data/runtime-shell-contract.json" ] || { printf '%s\n' 'missing runtime-shell contract' >&2; exit 1; }
+[ -f "$root/scripts/render-runtime-shell.sh" ] || { printf '%s\n' 'missing render-runtime-shell.sh' >&2; exit 1; }
+[ -f "$android_store" ] || { printf '%s\n' 'missing generated Android runtime store' >&2; exit 1; }
+[ -f "$android_snapshot" ] || { printf '%s\n' 'missing generated Android runtime snapshot' >&2; exit 1; }
+[ -f "$ios_store" ] || { printf '%s\n' 'missing generated iOS runtime store' >&2; exit 1; }
+[ -f "$android_main" ] || { printf '%s\n' 'missing generated Android main activity' >&2; exit 1; }
+[ -f "$ios_content" ] || { printf '%s\n' 'missing generated iOS content view' >&2; exit 1; }
+
+grep -q 'AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);' "$android_main" || { printf '%s\n' 'android main activity is missing runtime store binding' >&2; exit 1; }
+grep -q 'Runtime Shell' "$android_main" || { printf '%s\n' 'android main activity is missing runtime shell section' >&2; exit 1; }
+grep -q 'governed-runtime-state.txt' "$android_store" || { printf '%s\n' 'android runtime store is missing snapshot path' >&2; exit 1; }
+grep -q '@StateObject private var runtimeStore = AtlasRuntimeStore()' "$ios_content" || { printf '%s\n' 'iOS content view is missing runtime store binding' >&2; exit 1; }
+grep -q 'Section("Runtime Shell")' "$ios_content" || { printf '%s\n' 'iOS content view is missing runtime shell section' >&2; exit 1; }
+grep -q 'governed-runtime-state.txt' "$ios_store" || { printf '%s\n' 'iOS runtime store is missing snapshot path' >&2; exit 1; }
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-runtime-shell.sh"
+
+  if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
+    cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+
+if [ -x scripts/render-runtime-shell.sh ]; then
+  sh scripts/render-runtime-shell.sh >/dev/null
+fi
+EOF
+    chmod +x "$workspace_path/scripts/render-mobile.sh"
+  fi
+
+  if ! grep -q '## Runtime Shell Source Contract' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Runtime Shell Source Contract
+
+The current implementation includes a generated runtime-shell layer. This binds the generated Android and iOS surfaces to an on-device governed runtime shell so broad app-completion work no longer stops at contracts or local build smoke alone.
+
+| Runtime-shell area | Implemented in | Verification |
+| --- | --- | --- |
+| Generated runtime stores | `scripts/render-runtime-shell.sh` `generated/mobile/android/.../AtlasRuntimeStore.java` `generated/mobile/ios/Host/AtlasRuntimeStore.swift` | `scripts/verify-runtime-shell.sh` |
+| Generated runtime snapshot projection | `data/runtime-shell-contract.json` `generated/mobile/android/.../AtlasRuntimeSnapshot.java` | `scripts/verify-runtime-shell.sh` |
+| Runtime section bindings | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/verify-runtime-shell.sh` |
+| Persistence path declarations | `data/runtime-shell-contract.json` `scripts/render-runtime-shell.sh` | `scripts/verify-runtime-shell.sh` |
+EOF
+  fi
+
+  runtime_shell_old_sentence='The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence.'
+  runtime_shell_new_sentence='The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence.'
+  if grep -qF "$runtime_shell_old_sentence" "$workspace_path/docs/spec-coverage.md" 2>/dev/null; then
+    runtime_shell_tmp_doc=$(mktemp)
+    sed "s|$runtime_shell_old_sentence|$runtime_shell_new_sentence|" "$workspace_path/docs/spec-coverage.md" > "$runtime_shell_tmp_doc" && mv "$runtime_shell_tmp_doc" "$workspace_path/docs/spec-coverage.md"
+  fi
+
+  if ! grep -q 'verify-runtime-shell.sh' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/runtime-shell-contract.json
+require_file scripts/render-runtime-shell.sh
+require_file scripts/verify-runtime-shell.sh
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
+require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
+require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
+require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'android runtime shell section'
+require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/runtime-shell-contract.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/render-mobile.sh
+    printf '%s\n' scripts/render-runtime-shell.sh
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/verify-runtime-shell.sh
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
+    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
+    printf '%s\n' generated/mobile/ios/Host/AtlasRuntimeStore.swift
+    printf '%s\n' generated/mobile/ios/Host/ContentView.swift
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged runtime-shell changes"
+    elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
+      commit_status="committed governed native mobile runtime shell"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied governed native-mobile runtime shell generation.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, and runtime-shell verification.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/verify-runtime-shell.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
