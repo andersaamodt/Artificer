@@ -278,7 +278,6 @@ private final class ArtificerAppDelegate: NSObject, NSApplicationDelegate, NSWin
       self.presentMainWindow()
     }
   }
-
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     presentMainWindow()
     return true
@@ -6705,6 +6704,7 @@ private final class ArtificerModel: ObservableObject {
   private var selectedSessionPollTask: Task<Void, Never>?
   private var submissionRefreshTask: Task<Void, Never>?
   private var desktopPrefsSyncTask: Task<Void, Never>?
+  private var dictationMetadataLoaded = false
   private var selectedSessionPollKey = ""
   private var sessionTraceHydrationKeys: Set<String> = []
   private var pendingPromptMessagesBySessionKey: [String: [Message]] = [:]
@@ -8407,8 +8407,6 @@ private final class ArtificerModel: ObservableObject {
     await loadAutomations()
     await loadDesktopPrefs()
     await loadRemoteStatus()
-    await loadDictationStatus()
-    await loadDictationPreferences()
     await loadSelfImproveSettings()
     await loadModeRuntime()
     await loadGitRuntimeSettings()
@@ -8418,21 +8416,21 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
-    if loadStartupSidebarSnapshotFromFilesystem() {
-      await prepareSelectedSessionForStartup()
-      startupSidebarReady = true
-      statusMessage = "Threads loaded."
-      Task { [weak self] in
-        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
-      }
-      return
-    }
     if loadStartupSidebarCacheFromDisk() {
       await prepareSelectedSessionForStartup()
       startupSidebarReady = true
       statusMessage = "Threads loaded."
       Task { [weak self] in
         await self?.finishStartupHydration(refreshSidebarSnapshot: true)
+      }
+      return
+    }
+    if loadStartupSidebarSnapshotFromFilesystem() {
+      await prepareSelectedSessionForStartup()
+      startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
       }
       return
     }
@@ -8963,8 +8961,7 @@ private final class ArtificerModel: ObservableObject {
     default:
       await loadModelData()
       await loadLlmRuntimeSettings()
-      await loadDictationStatus()
-      await loadDictationPreferences()
+      await ensureDictationMetadataLoaded(forceRefresh: true)
     }
   }
 
@@ -10393,6 +10390,15 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
+  func ensureDictationMetadataLoaded(forceRefresh: Bool = false) async {
+    if dictationMetadataLoaded && !forceRefresh {
+      return
+    }
+    await loadDictationStatus()
+    await loadDictationPreferences()
+    dictationMetadataLoaded = true
+  }
+
   func setDictationLanguage(_ language: String) async {
     let result = await runBackend("dictation-language-set", language)
     if let response = decode(DictationLanguageResponse.self, from: result) {
@@ -10704,7 +10710,7 @@ private final class ArtificerModel: ObservableObject {
     guard !isDictating else { return }
     setDictationComposerMessage("Starting dictation...", isError: false)
     appendDictationLog("dictation start requested")
-    await loadDictationStatus()
+    await ensureDictationMetadataLoaded(forceRefresh: true)
     if let dictationStatus, !dictationStatus.installed {
       lastError = "The shared Wizardry voice-recognition system is not installed."
       statusMessage = "Dictation unavailable."
