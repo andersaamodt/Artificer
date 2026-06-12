@@ -37,6 +37,7 @@ automations_layout	Automations appears as left-nav section with right-pane workf
 automation_daemon_safety	Automation daemon calls remain timeout bounded, resident-agent ticks route through the compiled core, launchd uses one long-lived loop, and pause/resume state is durable.	test-automation-daemon-safety.sh
 native_dictation	Native app keeps local dictation controls, microphone capture, and shared voice-recognition backend wiring without exposing removed spoken command automations.	test-native-dictation-contract.sh
 native_backend_core_resolution	Native backend and automation daemon choose the newest usable compiled Artificer core binary while honoring explicit operator overrides.	test-native-backend-core-resolution.sh
+native_backend_core_probe_cache	Native backend probes compiled-core candidates in parallel and reuses short-lived responsiveness cache entries so repeated health checks stay fast when some candidates hang.	test-native-backend-core-probe-cache.sh
 native_backend_core_timeout	Native backend returns a bounded, humane timeout error instead of hanging when the compiled core wedges.	test-native-backend-core-timeout.sh
 native_backend_session_fastpath	Native backend serves thread lists and lightweight thread detail directly from local state so conversation switching does not depend on control-plane round trips.	test-native-backend-session-fastpath.sh
 macos_native_backend_resolution	Packaged macOS backend resolves its staged runtime root and compiled core path from inside the app bundle.	test-macos-native-backend-resolution.sh

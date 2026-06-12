@@ -17,19 +17,6 @@ cleanup() {
 }
 trap cleanup EXIT INT HUP TERM
 
-mkdir -p "$tmp_root/scripts" "$tmp_root/target/debug" "$tmp_root/target/release"
-cp "$backend_script" "$tmp_root/scripts/artificer-native-backend.sh"
-chmod +x "$tmp_root/scripts/artificer-native-backend.sh"
-
-debug_core="$tmp_root/target/debug/artificer-core"
-release_core="$tmp_root/target/release/artificer-core"
-override_core="$tmp_root/override-core"
-
-printf '#!/bin/sh\nexit 0\n' > "$debug_core"
-printf '#!/bin/sh\nexit 0\n' > "$release_core"
-printf '#!/bin/sh\nexit 0\n' > "$override_core"
-chmod +x "$debug_core" "$release_core" "$override_core"
-
 compiled_core_bin() {
   python3 - "$1" <<'PY'
 import json
@@ -39,25 +26,64 @@ print(json.loads(sys.argv[1]).get("compiled_core_bin", ""))
 PY
 }
 
-touch -t 202601010101 "$debug_core"
-touch -t 202601010102 "$release_core"
-doctor_json=$("$tmp_root/scripts/artificer-native-backend.sh" doctor)
-[ "$(compiled_core_bin "$doctor_json")" = "$release_core" ] ||
-  fail "native backend should prefer newer release core over older debug core"
+mtime_of() {
+  python3 - "$1" <<'PY'
+import os
+import sys
 
-touch -t 202601010103 "$debug_core"
-doctor_json=$("$tmp_root/scripts/artificer-native-backend.sh" doctor)
-[ "$(compiled_core_bin "$doctor_json")" = "$debug_core" ] ||
-  fail "native backend should prefer newer debug core over older release core"
+print(int(os.stat(sys.argv[1]).st_mtime))
+PY
+}
 
-printf '#!/bin/sh\nsleep 10\n' > "$debug_core"
-chmod +x "$debug_core"
-touch -t 202601010104 "$debug_core"
-doctor_json=$("$tmp_root/scripts/artificer-native-backend.sh" doctor)
-[ "$(compiled_core_bin "$doctor_json")" = "$release_core" ] ||
-  fail "native backend should skip newer compiled cores that do not respond"
+candidate_a=/usr/bin/true
+candidate_b=/bin/echo
+hanging_candidate=/usr/bin/yes
+override_core=/usr/bin/true
 
-doctor_json=$(ARTIFICER_CORE_BIN="$override_core" "$tmp_root/scripts/artificer-native-backend.sh" doctor)
+[ -x "$candidate_a" ] || fail "missing test candidate: $candidate_a"
+[ -x "$candidate_b" ] || fail "missing test candidate: $candidate_b"
+[ -x "$hanging_candidate" ] || fail "missing test candidate: $hanging_candidate"
+
+candidate_a_mtime=$(mtime_of "$candidate_a")
+candidate_b_mtime=$(mtime_of "$candidate_b")
+expected_newest=$candidate_a
+if [ "$candidate_b_mtime" -gt "$candidate_a_mtime" ]; then
+  expected_newest=$candidate_b
+fi
+
+state_root_one="$tmp_root/state-one"
+doctor_json=$(
+  XDG_STATE_HOME="$state_root_one" \
+  ARTIFICER_CORE_CANDIDATES="$candidate_a:$candidate_b" \
+  ARTIFICER_CORE_PROBE_TIMEOUT_SEC=1 \
+  ARTIFICER_CORE_PROBE_NEGATIVE_TTL_SEC=60 \
+  ARTIFICER_CORE_PROBE_POSITIVE_TTL_SEC=60 \
+    "$backend_script" doctor
+)
+[ "$(compiled_core_bin "$doctor_json")" = "$expected_newest" ] ||
+  fail "native backend should prefer the newest responsive compiled-core candidate"
+
+state_root_two="$tmp_root/state-two"
+doctor_json=$(
+  XDG_STATE_HOME="$state_root_two" \
+  ARTIFICER_CORE_CANDIDATES="$hanging_candidate:$expected_newest" \
+  ARTIFICER_CORE_PROBE_TIMEOUT_SEC=1 \
+  ARTIFICER_CORE_PROBE_NEGATIVE_TTL_SEC=60 \
+  ARTIFICER_CORE_PROBE_POSITIVE_TTL_SEC=60 \
+    "$backend_script" doctor
+)
+[ "$(compiled_core_bin "$doctor_json")" = "$expected_newest" ] ||
+  fail "native backend should skip compiled-core candidates that do not respond"
+
+doctor_json=$(
+  XDG_STATE_HOME="$tmp_root/state-override" \
+  ARTIFICER_CORE_CANDIDATES="$candidate_b" \
+  ARTIFICER_CORE_BIN="$override_core" \
+  ARTIFICER_CORE_PROBE_TIMEOUT_SEC=1 \
+  ARTIFICER_CORE_PROBE_NEGATIVE_TTL_SEC=60 \
+  ARTIFICER_CORE_PROBE_POSITIVE_TTL_SEC=60 \
+    "$backend_script" doctor
+)
 [ "$(compiled_core_bin "$doctor_json")" = "$override_core" ] ||
   fail "native backend should honor ARTIFICER_CORE_BIN"
 

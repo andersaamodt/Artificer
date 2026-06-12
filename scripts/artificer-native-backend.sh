@@ -645,47 +645,73 @@ resolve_artificer_core_binary() {
       return 0
     }
   fi
-  if candidate=$(resolve_responsive_artificer_core_binary \
-    "$project_dir/bin/artificer-core" \
-    "$project_dir/target/debug/artificer-core" \
-    "$project_dir/target/release/artificer-core"); then
+  if [ -n "${ARTIFICER_CORE_CANDIDATES-}" ]; then
+    reject_line_breaks "$ARTIFICER_CORE_CANDIDATES" "Artificer core candidates"
+    old_ifs=$IFS
+    IFS=:
+    set -- $ARTIFICER_CORE_CANDIDATES
+    IFS=$old_ifs
+    candidate=$(resolve_responsive_artificer_core_binary "$@" 2>/dev/null || true)
     [ -n "$candidate" ] && {
       printf '%s\n' "$candidate"
       return 0
     }
+    return 1
   fi
   if [ -n "$core_root" ] && [ "$core_root" != "$project_dir" ]; then
-    if candidate=$(resolve_responsive_artificer_core_binary \
+    candidate=$(resolve_responsive_artificer_core_binary \
+      "$project_dir/bin/artificer-core" \
+      "$project_dir/target/debug/artificer-core" \
+      "$project_dir/target/release/artificer-core" \
       "$core_root/bin/artificer-core" \
       "$core_root/target/debug/artificer-core" \
-      "$core_root/target/release/artificer-core"); then
-      [ -n "$candidate" ] && {
-        printf '%s\n' "$candidate"
-        return 0
-      }
-    fi
+      "$core_root/target/release/artificer-core" 2>/dev/null || true)
+  else
+    candidate=$(resolve_responsive_artificer_core_binary \
+      "$project_dir/bin/artificer-core" \
+      "$project_dir/target/debug/artificer-core" \
+      "$project_dir/target/release/artificer-core" 2>/dev/null || true)
   fi
+  [ -n "$candidate" ] && {
+    printf '%s\n' "$candidate"
+    return 0
+  }
   return 1
+}
+
+artificer_core_probe_cache_file() {
+  printf '%s\n' "${XDG_STATE_HOME:-$home/.local/state}/artificer/compiled-core-probe-cache.json"
 }
 
 resolve_responsive_artificer_core_binary() {
   command -v python3 >/dev/null 2>&1 || return 1
   artificer_core_probe_timeout=${ARTIFICER_CORE_PROBE_TIMEOUT_SEC:-1}
-  case "$artificer_core_probe_timeout" in
-    ''|*[!0-9]*)
-      artificer_core_probe_timeout=1
-      ;;
-  esac
-  if [ "$artificer_core_probe_timeout" -lt 1 ]; then
-    artificer_core_probe_timeout=1
-  fi
-  python3 - "$artificer_core_probe_timeout" "$@" <<'PY'
+  artificer_core_probe_negative_ttl=${ARTIFICER_CORE_PROBE_NEGATIVE_TTL_SEC:-90}
+  artificer_core_probe_positive_ttl=${ARTIFICER_CORE_PROBE_POSITIVE_TTL_SEC:-5}
+  cache_file=$(artificer_core_probe_cache_file)
+  cache_dir=${cache_file%/*}
+  mkdir -p "$cache_dir"
+  python3 - "$artificer_core_probe_timeout" "$artificer_core_probe_negative_ttl" "$artificer_core_probe_positive_ttl" "$cache_file" "$@" <<'PY'
+import json
 import os
 import subprocess
 import sys
+import time
 
-timeout_seconds = float(sys.argv[1])
-paths = [path for path in sys.argv[2:] if path and os.access(path, os.X_OK)]
+try:
+    timeout_seconds = max(float(sys.argv[1]), 0.05)
+except ValueError:
+    timeout_seconds = 1.0
+try:
+    negative_ttl = max(float(sys.argv[2]), 0.0)
+except ValueError:
+    negative_ttl = 90.0
+try:
+    positive_ttl = max(float(sys.argv[3]), 0.0)
+except ValueError:
+    positive_ttl = 5.0
+cache_path = sys.argv[4]
+paths = [path for path in sys.argv[5:] if path and os.access(path, os.X_OK)]
 if not paths:
     raise SystemExit(1)
 seen = set()
@@ -697,20 +723,120 @@ for path in paths:
     seen.add(normalized)
     unique_paths.append(path)
 unique_paths.sort(key=lambda path: os.stat(path).st_mtime, reverse=True)
+
+cache = {}
+try:
+    with open(cache_path, "r", encoding="utf-8") as handle:
+        loaded = json.load(handle)
+        if isinstance(loaded, dict):
+            cache = loaded
+except Exception:
+    cache = {}
+
+now = time.time()
+pending = []
+cached_responsive = []
+updated_cache = {}
+
 for candidate in unique_paths:
     try:
-        result = subprocess.run(
+        stat = os.stat(candidate)
+    except OSError:
+        continue
+    signature = f"{os.path.realpath(candidate)}|{stat.st_size}|{getattr(stat, 'st_mtime_ns', int(stat.st_mtime * 1_000_000_000))}"
+    cache_entry = cache.get(signature)
+    if isinstance(cache_entry, dict):
+        checked_at = float(cache_entry.get("checked_at", 0.0) or 0.0)
+        age = max(0.0, now - checked_at)
+        status = str(cache_entry.get("status", ""))
+        if status == "responsive" and age <= positive_ttl:
+            cached_responsive.append((candidate, stat.st_mtime, signature))
+            updated_cache[signature] = cache_entry
+            continue
+        if status == "unresponsive" and age <= negative_ttl:
+            updated_cache[signature] = cache_entry
+            continue
+    pending.append((candidate, stat.st_mtime, signature))
+
+responsive = []
+processes = {}
+for candidate, mtime, signature in pending:
+    try:
+        process = subprocess.Popen(
             [candidate, "status"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=timeout_seconds,
-            check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError:
+        updated_cache[signature] = {
+            "status": "unresponsive",
+            "checked_at": now,
+            "path": candidate,
+        }
         continue
-    if result.returncode == 0:
-        print(candidate)
-        raise SystemExit(0)
+    processes[process.pid] = (process, candidate, mtime, signature)
+
+deadline = time.time() + timeout_seconds
+while processes and time.time() < deadline:
+    remaining = list(processes.items())
+    for pid, (process, candidate, mtime, signature) in remaining:
+        return_code = process.poll()
+        if return_code is None:
+            continue
+        status = "responsive" if return_code == 0 else "unresponsive"
+        updated_cache[signature] = {
+            "status": status,
+            "checked_at": time.time(),
+            "path": candidate,
+        }
+        if return_code == 0:
+            responsive.append((candidate, mtime, signature))
+        del processes[pid]
+    if processes:
+        time.sleep(0.02)
+
+for process, candidate, mtime, signature in processes.values():
+    try:
+        process.kill()
+        process.wait(timeout=0.2)
+    except Exception:
+        pass
+    updated_cache[signature] = {
+        "status": "unresponsive",
+        "checked_at": time.time(),
+        "path": candidate,
+    }
+
+if cached_responsive and not responsive:
+    cached_responsive.sort(key=lambda item: item[1], reverse=True)
+    responsive.append(cached_responsive[0])
+
+cache_dir = os.path.dirname(cache_path)
+if cache_dir:
+    os.makedirs(cache_dir, exist_ok=True)
+retention_window = max(negative_ttl, positive_ttl, timeout_seconds) * 4
+pruned = {}
+for key, value in cache.items():
+    if key in updated_cache:
+        continue
+    if not isinstance(value, dict):
+        continue
+    if now - float(value.get("checked_at", 0.0) or 0.0) <= retention_window:
+        pruned[key] = value
+for key, value in updated_cache.items():
+    if not isinstance(value, dict):
+        continue
+    if now - float(value.get("checked_at", 0.0) or 0.0) <= retention_window:
+        pruned[key] = value
+tmp_path = cache_path + ".tmp"
+with open(tmp_path, "w", encoding="utf-8") as handle:
+    json.dump(pruned, handle, sort_keys=True)
+os.replace(tmp_path, cache_path)
+
+if responsive:
+    responsive.sort(key=lambda item: item[1], reverse=True)
+    print(responsive[0][0])
+    raise SystemExit(0)
 raise SystemExit(1)
 PY
 }
