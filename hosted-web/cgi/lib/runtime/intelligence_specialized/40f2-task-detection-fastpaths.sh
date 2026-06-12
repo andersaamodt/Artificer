@@ -15,6 +15,10 @@ prompt_requires_code_implementation() {
     && printf '%s' "$prompt_primary" | grep -Eq 'source model|source of truth|fixture|validation|validate[.]sh|render-mobile|spec[.]md|spec-coverage|checked-in|commit|repository|workspace|app-blueprint|generated artifact|generated output|project files?'; then
     return 0
   fi
+  if printf '%s' "$prompt_primary" | grep -Eq '(^|[^a-z])(make|build|create|implement|develop|produce|complete|ship|repair|fix)([^a-z])' \
+    && printf '%s' "$prompt_primary" | grep -Eq 'native mobile|android|iphone|ios|wizardry native desktop|wizardry native mobile|theurgy|mobile[.]ir[.]yaml|app-blueprint|according to (this|the) spec|to spec|fully to-spec|whole app|entire app|full app|complete app|real product'; then
+    return 0
+  fi
   return 1
 }
 

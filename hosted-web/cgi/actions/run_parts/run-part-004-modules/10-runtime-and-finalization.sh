@@ -1167,6 +1167,48 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && \
+         ! programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile runtime-state contract."
+        iteration_output=$(seed_programming_spec_contract_runtime_state_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_runtime_state_ready "$workspace_path" && \
+         ! programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile source catalogs."
+        iteration_output=$(seed_programming_spec_contract_source_catalog_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_source_catalog_ready "$workspace_path" && \
+         ! programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing governed native-mobile build/release evidence."
+        iteration_output=$(seed_programming_spec_contract_build_evidence_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_source_expansion "$augmented_user_prompt" && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_scaffold_ready "$workspace_path"; then
@@ -1196,18 +1238,24 @@ EOF
          [ "$programming_capability_active" -eq 1 ] && \
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
-	         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-	         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
-	        if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
-	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile app-depth contract."
-	        elif programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
-	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile product data."
-	        elif programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
-	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile UI sections."
-	        elif programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
-	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile platform skeletons."
-	        elif programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
-	          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source expansion."
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
+        if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile build/release evidence."
+        elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source catalogs."
+        elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile runtime-state contract."
+        elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile app-depth contract."
+        elif programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile product data."
+        elif programming_prompt_requests_native_mobile_ui_sections "$augmented_user_prompt" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile UI sections."
+        elif programming_source_contract_native_mobile_platform_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile platform skeletons."
+        elif programming_source_contract_native_mobile_expanded_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile source expansion."
         else
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile scaffold."
         fi
@@ -3102,6 +3150,72 @@ EOF
                       "Proceed with deterministic governed runtime workflow rendering and verify the richer generated mobile workflows"
                   fi
                   rm -f "$platform_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && \
+                   ! programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
+                  runtime_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_runtime_state_slice "$workspace_path" "$augmented_user_prompt" "$runtime_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$runtime_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile runtime-state transform" \
+                      "Model did not produce a usable runtime-state patch for a broad source-backed native-mobile completion request" \
+                      "Proceed with deterministic governed runtime-state contracts and verify persistence, privacy, and workflow gates"
+                  fi
+                  rm -f "$runtime_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_runtime_state_ready "$workspace_path" && \
+                   ! programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
+                  source_catalog_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_source_catalog_slice "$workspace_path" "$augmented_user_prompt" "$source_catalog_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$source_catalog_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile source-catalog transform" \
+                      "Model did not produce a usable source-catalog patch for a broad source-backed native-mobile completion request" \
+                      "Proceed with deterministic governed source catalogs and verify freshness, citation, and contradiction gates"
+                  fi
+                  rm -f "$source_catalog_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_source_contract_native_mobile_source_catalog_ready "$workspace_path" && \
+                   ! programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+                  build_evidence_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_build_evidence_slice "$workspace_path" "$augmented_user_prompt" "$build_evidence_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$build_evidence_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied source-contract native-mobile build-evidence transform" \
+                      "Model did not produce a usable build/device evidence patch for a broad source-backed native-mobile completion request" \
+                      "Proceed with deterministic governed build/release evidence gates and verify command contracts"
+                  fi
+                  rm -f "$build_evidence_changed_paths_file"
                 fi
 
                 if [ "$allow_workspace_writes" -eq 1 ] && \

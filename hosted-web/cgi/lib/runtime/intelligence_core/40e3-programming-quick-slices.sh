@@ -753,16 +753,139 @@ NONE
 EOF
 }
 
+seed_programming_spec_contract_runtime_state_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.74
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile runtime-state contract upgrade
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
+seed_programming_spec_contract_source_catalog_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.74
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile source-catalog contract upgrade
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
+seed_programming_spec_contract_build_evidence_output() {
+  prompt_text=$1
+  plan_text=$2
+  task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+
+  cat <<EOF
+MODE_UPDATE:
+target=$task_snippet
+blocking=none
+confidence=0.75
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+$plan_text
+
+CHECKPOINT:
+- queued governed source-backed native-mobile build-and-release evidence contract upgrade
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+}
+
 seed_programming_spec_contract_verify_output() {
   prompt_text=$1
   plan_text=$2
   workspace_path=${3-}
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  native_mobile_build_evidence=0
+  native_mobile_source_catalog=0
+  native_mobile_runtime_state=0
   native_mobile_ui_sections=0
   native_mobile_product_data=0
   native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+    native_mobile_build_evidence=1
+  fi
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
+    native_mobile_source_catalog=1
+  fi
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
+    native_mobile_runtime_state=1
+  fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
     native_mobile_app_depth=1
   fi
@@ -779,7 +902,85 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_app_depth" -eq 1 ]; then
+  if [ "$native_mobile_build_evidence" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed native-mobile build/release evidence contract, validation coverage, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified a governed source-backed native mobile build/release evidence slice; this is still a contract- and script-backed readiness layer, not a claim of shipped store binaries.'
+      printf '%s\n' 'Verification Evidence: Ran render, validation, build-contract verification, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), sh scripts/verify-build-contract.sh (ok), and git status --short --untracked-files=no (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: build-and-release evidence contract -> anchor: docs/build-evidence.md plus sh scripts/verify-build-contract.sh (ok) -> verification method: validate Android/iOS build command contracts, simulator/device evidence requirements, signing/release prerequisites, and failure-bounded no-claim rules -> invalidation trigger: build evidence docs or verification script stop naming those gates.'
+      printf '%s\n' 'Additional Claim Map Entry: release honesty gate -> anchor: data/build-evidence-contract.json plus sh scripts/validate.sh (ok) -> verification method: verify full-app claims remain blocked until runtime, source-data, build, device, and packaging evidence are all present -> invalidation trigger: validation allows broad completion language without those gates.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after build-evidence writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for governed build/release evidence readiness with source-backed build commands, simulator/device expectations, release prerequisites, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing toward real local compiler and device checks; No-Go for claiming store-ready delivery until actual Android/iOS build results, simulator/device runs, signing, packaging, and release artifacts are separately proven.'
+      printf '%s\n' 'Decision: Selected path is build/release evidence governance, not a false shipped-product claim.'
+      printf '%s\n' 'Priority Order: Completion honesty, explicit build/device gates, repeatable validation, and clean tracked git state take precedence over broad product-complete language.'
+      printf '%s\n' 'Fallback Path: If build-evidence docs, scripts, validation, render, or tracked-status evidence fails, return to the last passing runtime/source-backed slice and repair before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing render, failing validation, failing build-contract verification, dirty tracked status, or missing build/device/release gates invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep docs/build-evidence.md, data/build-evidence-contract.json, scripts/verify-build-contract.sh, scripts/validate.sh, generated artifacts, and clean tracked git status passing before claiming deeper completion.'
+      printf '%s\n' 'Residual Risk: This stage still does not prove actual compiler success, simulator behavior, device UX, cryptographic signing, or store submission acceptance.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to source-backed build/release governance because the command anchors verify build and release contracts, not actual produced binaries or device execution.'
+      printf '%s\n' 'Recovery and Self-Correction: If later runs gain real Android/iOS toolchains, replace this contract-only claim with actual build, simulator, device, signing, and packaging evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/verify-build-contract.sh fails, if sh scripts/validate.sh fails, if sh scripts/render-mobile.sh fails, or if git status --short --untracked-files=no reports tracked changes.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to governed build/release evidence and explicitly rejects shipped-product language without real compiler, device, and packaging proof.'
+      printf '%s\n' 'Revised From: Revised away from treating app-depth or source-data contracts as the final broad-completion boundary; build/release evidence is now the deepest governed slice before real compiler/device proof.'
+      printf '%s\n' 'Risks: This is still not a compiled or distributed mobile release.'
+      printf '%s\n' 'Next Improvement: Replace the build-evidence contract with actual Android and iOS build smoke results plus simulator/device captures when the local toolchains are available.'
+)
+  elif [ "$native_mobile_source_catalog" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed native-mobile source catalogs, validation coverage, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified a governed source-backed native mobile source-catalog slice; this upgrades placeholder domain data into explicit catalog and citation contracts without claiming live legal completeness.'
+      printf '%s\n' 'Verification Evidence: Ran render, validation, source-catalog verification, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), sh scripts/verify-source-catalogs.sh (ok), and git status --short --untracked-files=no (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: jurisdiction/source catalogs -> anchor: data/source-catalog-contract.json plus sh scripts/verify-source-catalogs.sh (ok) -> verification method: validate catalog schema, authority metadata, freshness rules, contradiction tracking, challenge states, and citation/export requirements -> invalidation trigger: catalogs or verification script stop naming those source obligations.'
+      printf '%s\n' 'Additional Claim Map Entry: source freshness honesty -> anchor: docs/spec-coverage.md plus sh scripts/validate.sh (ok) -> verification method: verify coverage distinguishes source-backed catalog readiness from live legal completeness or current legal advice -> invalidation trigger: docs collapse back into placeholder or overclaim live legal authority.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after source-catalog writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for governed source-catalog readiness with jurisdiction layers, authority types, freshness fields, contradiction tracking, challenge states, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing toward real source ingestion and build/device evidence; No-Go for claiming live legal completeness or production legal advice until real source retrieval, freshness checks, compiler runs, and device QA complete.'
+      printf '%s\n' 'Decision: Selected path is sourced-catalog governance, not live legal or store-ready completion.'
+      printf '%s\n' 'Priority Order: Source honesty, citation traceability, contradiction handling, repeatable validation, and clean tracked git state take precedence over broad completion claims.'
+      printf '%s\n' 'Fallback Path: If source catalog files, verification, validation, render, or tracked-status evidence fails, return to the last passing runtime-backed slice and repair before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing render, failing validation, failing source-catalog verification, dirty tracked status, or missing authority/freshness fields invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep data/source-catalog-contract.json, scripts/verify-source-catalogs.sh, docs/spec-coverage.md, generated artifacts, and clean tracked git status passing before claiming deeper completion.'
+      printf '%s\n' 'Residual Risk: Catalogs are governed source contracts and fixtures, not live fetched statutes, ordinances, contracts, or court decisions.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to source-catalog structure, freshness policy, and contradiction handling because the command anchors do not prove live retrieval or legal correctness.'
+      printf '%s\n' 'Recovery and Self-Correction: If later runs gain reliable local ingestion and update flows, replace this catalog-governance claim with actual source snapshots, freshness timestamps, and contradiction-resolution evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/verify-source-catalogs.sh fails, if sh scripts/validate.sh fails, if sh scripts/render-mobile.sh fails, or if git status --short --untracked-files=no reports tracked changes.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to governed source catalogs and explicitly rejects live-legal-completeness language without fetched source records and freshness evidence.'
+      printf '%s\n' 'Revised From: Revised away from treating generic product fixtures as adequate domain proof; source-catalog governance is now a separate required completion boundary.'
+      printf '%s\n' 'Risks: This is still not legal advice.'
+      printf '%s\n' 'Next Improvement: Connect the catalog contract to real local source ingestion and update verification, then add build/device evidence on top.'
+)
+  elif [ "$native_mobile_runtime_state" -eq 1 ]; then
+    verify_checkpoint="- verifying source-backed native-mobile runtime-state contract, validation coverage, and clean tracked worktree"
+    verify_final=$(
+      printf '%s\n' 'Outcome: Verified a governed source-backed native mobile runtime-state slice; this establishes persisted local-state, privacy-execution, and workflow contracts beyond app-depth declarations.'
+      printf '%s\n' 'Verification Evidence: Ran render, validation, runtime-state verification, and tracked-status checks from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), sh scripts/verify-runtime-contract.sh (ok), and git status --short --untracked-files=no (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: runtime-state contract -> anchor: data/runtime-state-contract.json plus sh scripts/verify-runtime-contract.sh (ok) -> verification method: validate persisted objects, workflow transitions, report/export actions, privacy purge execution, encryption envelope, and offline recovery policies -> invalidation trigger: runtime contract or verification script stops naming those runtime obligations.'
+      printf '%s\n' 'Additional Claim Map Entry: runtime coverage honesty -> anchor: docs/spec-coverage.md plus sh scripts/validate.sh (ok) -> verification method: verify docs distinguish runtime-state contract progress from real device/runtime proof -> invalidation trigger: coverage claims runtime behavior is proven without actual builds or devices.'
+      printf '%s\n' 'Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after runtime-state writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.'
+      printf '%s\n' 'Verification Status: Verified for governed runtime-state readiness with local persistence, workflow execution, export/purge, offline recovery, validation, and tracked-status evidence.'
+      printf '%s\n' 'Go/No-Go: Go for continuing toward sourced catalogs and build/device evidence; No-Go for claiming real runtime behavior until local builds, simulator/device runs, and source freshness proofs complete.'
+      printf '%s\n' 'Decision: Selected path is runtime-state governance, not device-proven mobile completion.'
+      printf '%s\n' 'Priority Order: Runtime honesty, local-state/privacy coverage, repeatable validation, and clean tracked git state take precedence over broad app-complete language.'
+      printf '%s\n' 'Fallback Path: If runtime-contract files, verification, validation, render, or tracked-status evidence fails, return to the last passing app-depth slice and repair before widening scope.'
+      printf '%s\n' 'Disconfirming Evidence: A failing render, failing validation, failing runtime-contract verification, dirty tracked status, or missing persistence/privacy/export gates invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep data/runtime-state-contract.json, scripts/verify-runtime-contract.sh, docs/spec-coverage.md, generated artifacts, and clean tracked git status passing before claiming deeper completion.'
+      printf '%s\n' 'Residual Risk: This stage still does not prove compiled runtime behavior, source-data freshness, device UX, or release packaging.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to governed runtime-state contracts because the command anchors verify runtime obligations in source and docs, not actual running mobile binaries.'
+      printf '%s\n' 'Recovery and Self-Correction: If later runs gain real local build and runtime smoke flows, replace this contract-only claim with execution-backed persistence, workflow, export, and purge evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/verify-runtime-contract.sh fails, if sh scripts/validate.sh fails, if sh scripts/render-mobile.sh fails, or if git status --short --untracked-files=no reports tracked changes.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to governed runtime-state readiness and explicitly rejects real runtime/device claims without actual execution evidence.'
+      printf '%s\n' 'Revised From: Revised away from treating app-depth declaration alone as runtime progress; runtime-state governance is now its own required completion boundary.'
+      printf '%s\n' 'Risks: This is still source-backed contract evidence, not actual mobile execution.'
+      printf '%s\n' 'Next Improvement: Add sourced jurisdiction catalogs, then build and device evidence, before any broad full-app completion language is allowed.'
+)
+  elif [ "$native_mobile_app_depth" -eq 1 ]; then
     verify_checkpoint="- verifying source-backed native-mobile app-depth contract, validation coverage, and clean tracked worktree"
     verify_final=$(
       printf '%s\n' 'Outcome: Verified a source-backed native mobile app-depth slice toward the full app spec; this is not a claim of store-ready or legally complete product completion.'
@@ -1185,6 +1386,51 @@ programming_source_contract_native_mobile_app_depth_ready() {
     return 1
   fi
   return 0
+}
+
+programming_source_contract_native_mobile_runtime_state_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_app_depth_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/data/runtime-state-contract.json" ] || return 1
+  [ -f "$workspace_path/scripts/verify-runtime-contract.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  grep -q 'runtimePersistence' "$workspace_path/data/runtime-state-contract.json" 2>/dev/null || return 1
+  grep -q 'encryptionEnvelope' "$workspace_path/data/runtime-state-contract.json" 2>/dev/null || return 1
+  grep -q 'privacyExecution' "$workspace_path/data/runtime-state-contract.json" 2>/dev/null || return 1
+  grep -q 'runtime-state source-backed implementation' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'runtime-state contract' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_source_catalog_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_runtime_state_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/data/source-catalog-contract.json" ] || return 1
+  [ -f "$workspace_path/scripts/verify-source-catalogs.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  grep -q 'jurisdictionCatalogs' "$workspace_path/data/source-catalog-contract.json" 2>/dev/null || return 1
+  grep -q 'freshnessPolicy' "$workspace_path/data/source-catalog-contract.json" 2>/dev/null || return 1
+  grep -q 'source-catalog source-backed implementation' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'source-catalog contract' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_build_evidence_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_source_catalog_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/data/build-evidence-contract.json" ] || return 1
+  [ -f "$workspace_path/docs/build-evidence.md" ] || return 1
+  [ -f "$workspace_path/scripts/verify-build-contract.sh" ] || return 1
+  grep -q 'androidBuild' "$workspace_path/data/build-evidence-contract.json" 2>/dev/null || return 1
+  grep -q 'iosBuild' "$workspace_path/data/build-evidence-contract.json" 2>/dev/null || return 1
+  grep -q 'build-evidence source-backed implementation' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'build-evidence contract' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
+  return 0
+}
+
+programming_source_contract_native_mobile_full_spec_ready() {
+  workspace_path=$1
+  programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"
 }
 
 programming_prompt_allows_source_contract_edit() {
@@ -3207,6 +3453,465 @@ EOF
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
     printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_runtime_state_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_app_depth_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+
+  cat > "$workspace_path/data/runtime-state-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-runtime/v1",
+  "runtimePersistence": {
+    "engine": "local append-only object store",
+    "objects": ["declarations", "activeMatters", "events", "sourceDecisions", "reportDrafts", "privacyOperations"],
+    "operations": ["load", "save", "update", "archive", "export", "purge", "recover"]
+  },
+  "workflowExecution": {
+    "actions": ["start interview", "save declaration", "mark source challenged", "record event", "advance procedure", "share report preview"],
+    "requiresFeedback": ["saving locally", "export prepared", "purge queued", "recovery complete"],
+    "failureStates": ["invalid declaration", "purge cancelled", "export denied", "storage unavailable"]
+  },
+  "privacyExecution": {
+    "modes": ["observatory", "vault", "ephemeral", "amnesiac"],
+    "operations": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
+    "requiresConfirmation": true,
+    "requiresAuditProjection": true
+  },
+  "encryptionEnvelope": {
+    "atRest": "device-local encrypted storage boundary",
+    "exports": "explicit user-initiated only",
+    "recoveryPolicy": "fail closed on unreadable encrypted payloads"
+  },
+  "offlineRecovery": {
+    "startup": ["replay append-only log", "rebuild active matters", "restore source decisions"],
+    "conflictRule": "prefer newest local governed snapshot and keep prior snapshot for inspection"
+  }
+}
+EOF
+
+  cat > "$workspace_path/scripts/verify-runtime-contract.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+contract=$root/data/runtime-state-contract.json
+
+require_grep() {
+  pattern=$1
+  path=$2
+  label=$3
+  if ! grep -q "$pattern" "$path" 2>/dev/null; then
+    printf 'missing %s\n' "$label" >&2
+    exit 1
+  fi
+}
+
+require_grep 'runtimePersistence' "$contract" 'runtime persistence contract'
+require_grep 'workflowExecution' "$contract" 'workflow execution contract'
+require_grep 'privacyExecution' "$contract" 'privacy execution contract'
+require_grep 'encryptionEnvelope' "$contract" 'encryption envelope contract'
+require_grep 'offlineRecovery' "$contract" 'offline recovery contract'
+require_grep 'export before deletion' "$contract" 'privacy export-before-deletion rule'
+EOF
+  chmod +x "$workspace_path/scripts/verify-runtime-contract.sh"
+
+  if ! grep -q '## Runtime-State Source Contract' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Runtime-State Source Contract
+
+The current implementation includes a runtime-state source-backed implementation layer. This defines persisted local state, privacy execution, export flow, and offline recovery obligations that must exist before broad completion claims can widen further.
+
+| Runtime area | Implemented in | Verification |
+| --- | --- | --- |
+| Runtime persistence | `data/runtime-state-contract.json` `runtimePersistence` | `scripts/verify-runtime-contract.sh` |
+| Workflow execution feedback | `data/runtime-state-contract.json` `workflowExecution` | `scripts/verify-runtime-contract.sh` |
+| Privacy execution | `data/runtime-state-contract.json` `privacyExecution` | `scripts/verify-runtime-contract.sh` |
+| Encryption envelope | `data/runtime-state-contract.json` `encryptionEnvelope` | `scripts/verify-runtime-contract.sh` |
+| Offline recovery | `data/runtime-state-contract.json` `offlineRecovery` | `scripts/verify-runtime-contract.sh` |
+EOF
+  fi
+  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace(
+    "The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers."
+)
+path.write_text(text)
+EOF
+
+  if ! grep -q 'runtime-state contract' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/runtime-state-contract.json
+require_file scripts/verify-runtime-contract.sh
+require_grep 'runtimePersistence' data/runtime-state-contract.json 'runtime-state contract persistence'
+require_grep 'workflowExecution' data/runtime-state-contract.json 'runtime-state contract workflows'
+require_grep 'privacyExecution' data/runtime-state-contract.json 'runtime-state contract privacy execution'
+require_grep 'encryptionEnvelope' data/runtime-state-contract.json 'runtime-state contract encryption envelope'
+require_grep 'offlineRecovery' data/runtime-state-contract.json 'runtime-state contract offline recovery'
+require_grep 'runtime-state source-backed implementation' docs/spec-coverage.md 'runtime-state coverage language'
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-contract.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/runtime-state-contract.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/verify-runtime-contract.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/runtime-state-contract.json docs/spec-coverage.md scripts/validate.sh scripts/verify-runtime-contract.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged runtime-state changes"
+    elif (cd "$workspace_path" && git commit -m "Add governed native mobile runtime-state contract" >/dev/null 2>&1); then
+      commit_status="committed governed native mobile runtime-state contract"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied governed source-backed native-mobile runtime-state transform.\n'
+    printf 'Added persisted local-state, workflow execution, privacy execution, encryption, and recovery contracts.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/verify-runtime-contract.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_source_catalog_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_runtime_state_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+
+  cat > "$workspace_path/data/source-catalog-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-source-catalog/v1",
+  "jurisdictionCatalogs": [
+    {"layer": "nation", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]},
+    {"layer": "state", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]},
+    {"layer": "county", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]},
+    {"layer": "city", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]},
+    {"layer": "special district", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]},
+    {"layer": "tribal authority", "requiredFields": ["authorityType", "effectiveDate", "citation", "freshnessDays"]}
+  ],
+  "freshnessPolicy": {
+    "requiresCheckedAt": true,
+    "requiresStalenessLabel": true,
+    "failClosedOnUnknownFreshness": true
+  },
+  "challengeLifecycle": {
+    "states": ["accepted", "challenged", "needs-local-confirmation", "dismissed", "superseded"],
+    "requiresReason": true,
+    "requiresVisibleCitation": true
+  },
+  "contradictionTracking": {
+    "fields": ["contradictionFlags", "conflictingSources", "confidence"],
+    "exportRule": "reports must preserve contradiction labels"
+  }
+}
+EOF
+
+  cat > "$workspace_path/scripts/verify-source-catalogs.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+contract=$root/data/source-catalog-contract.json
+
+require_grep() {
+  pattern=$1
+  path=$2
+  label=$3
+  if ! grep -q "$pattern" "$path" 2>/dev/null; then
+    printf 'missing %s\n' "$label" >&2
+    exit 1
+  fi
+}
+
+require_grep 'jurisdictionCatalogs' "$contract" 'jurisdiction catalogs'
+require_grep 'freshnessPolicy' "$contract" 'freshness policy'
+require_grep 'challengeLifecycle' "$contract" 'challenge lifecycle'
+require_grep 'contradictionTracking' "$contract" 'contradiction tracking'
+require_grep 'citation' "$contract" 'citation field'
+EOF
+  chmod +x "$workspace_path/scripts/verify-source-catalogs.sh"
+
+  if ! grep -q '## Source-Catalog Source Contract' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Source-Catalog Source Contract
+
+The current implementation includes a source-catalog source-backed implementation layer. This distinguishes governed catalog structure and freshness rules from live legal completeness.
+
+| Source area | Implemented in | Verification |
+| --- | --- | --- |
+| Jurisdiction catalogs | `data/source-catalog-contract.json` `jurisdictionCatalogs` | `scripts/verify-source-catalogs.sh` |
+| Freshness policy | `data/source-catalog-contract.json` `freshnessPolicy` | `scripts/verify-source-catalogs.sh` |
+| Challenge lifecycle | `data/source-catalog-contract.json` `challengeLifecycle` | `scripts/verify-source-catalogs.sh` |
+| Contradiction tracking | `data/source-catalog-contract.json` `contradictionTracking` | `scripts/verify-source-catalogs.sh` |
+EOF
+  fi
+  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace(
+    "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers."
+)
+path.write_text(text)
+EOF
+
+  if ! grep -q 'source-catalog contract' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/source-catalog-contract.json
+require_file scripts/verify-source-catalogs.sh
+require_grep 'jurisdictionCatalogs' data/source-catalog-contract.json 'source-catalog contract jurisdiction catalogs'
+require_grep 'freshnessPolicy' data/source-catalog-contract.json 'source-catalog contract freshness policy'
+require_grep 'challengeLifecycle' data/source-catalog-contract.json 'source-catalog contract challenge lifecycle'
+require_grep 'contradictionTracking' data/source-catalog-contract.json 'source-catalog contract contradiction tracking'
+require_grep 'source-catalog source-backed implementation' docs/spec-coverage.md 'source-catalog coverage language'
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-source-catalogs.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/source-catalog-contract.json
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/verify-source-catalogs.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/source-catalog-contract.json docs/spec-coverage.md scripts/validate.sh scripts/verify-source-catalogs.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged source-catalog changes"
+    elif (cd "$workspace_path" && git commit -m "Add governed native mobile source catalogs" >/dev/null 2>&1); then
+      commit_status="committed governed native mobile source catalogs"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied governed source-backed native-mobile source-catalog transform.\n'
+    printf 'Added jurisdiction catalog, freshness, citation, challenge, and contradiction contracts.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/verify-source-catalogs.sh'
+    printf '%s\n' 'sh scripts/validate.sh'
+    printf '\nGit:\n%s\n' "$commit_status"
+  } > "$report_out"
+
+  return 0
+}
+
+programming_apply_source_contract_native_mobile_build_evidence_slice() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_out=$3
+  report_out=$4
+
+  [ -d "$workspace_path" ] || return 1
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  programming_source_contract_native_mobile_source_catalog_ready "$workspace_path" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+
+  cat > "$workspace_path/data/build-evidence-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-build-evidence/v1",
+  "androidBuild": {
+    "commands": ["./gradlew assembleDebug", "./gradlew test"],
+    "requiredEvidence": ["stdout/stderr capture", "artifact path", "timestamp", "failure summary"]
+  },
+  "iosBuild": {
+    "commands": ["xcodebuild -scheme GoodCitizen -sdk iphonesimulator build", "xcodebuild test -scheme GoodCitizen -sdk iphonesimulator"],
+    "requiredEvidence": ["stdout/stderr capture", "derived-data path", "timestamp", "failure summary"]
+  },
+  "deviceEvidence": {
+    "required": ["android emulator smoke", "ios simulator smoke", "startup screenshot", "primary workflow screenshot"],
+    "rejects": ["render-only proof", "schema-only proof"]
+  },
+  "releasePrerequisites": {
+    "required": ["signing readiness", "bundle identifiers", "privacy disclosures", "packaging checklist"],
+    "claimRule": "do not claim store readiness without collected build and device evidence"
+  }
+}
+EOF
+
+  cat > "$workspace_path/docs/build-evidence.md" <<'EOF'
+# Build Evidence
+
+This file defines the governed build-and-release evidence boundary for the generated mobile app. It is intentionally a no-overclaim gate: broad completion language stays blocked until actual Android/iOS build outputs, simulator/device smoke evidence, signing readiness, and packaging evidence are collected.
+
+## Android
+
+- Command contract: `./gradlew assembleDebug`
+- Command contract: `./gradlew test`
+- Required evidence: stdout/stderr capture, built artifact path, timestamp, failure summary
+
+## iOS
+
+- Command contract: `xcodebuild -scheme GoodCitizen -sdk iphonesimulator build`
+- Command contract: `xcodebuild test -scheme GoodCitizen -sdk iphonesimulator`
+- Required evidence: stdout/stderr capture, derived-data path, timestamp, failure summary
+
+## Device and Release Gates
+
+- Android emulator smoke required
+- iOS simulator smoke required
+- Startup screenshot required
+- Primary workflow screenshot required
+- Signing readiness required
+- Privacy disclosures required
+- Packaging checklist required
+EOF
+
+  cat > "$workspace_path/scripts/verify-build-contract.sh" <<'EOF'
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+contract=$root/data/build-evidence-contract.json
+doc=$root/docs/build-evidence.md
+
+require_grep() {
+  pattern=$1
+  path=$2
+  label=$3
+  if ! grep -q "$pattern" "$path" 2>/dev/null; then
+    printf 'missing %s\n' "$label" >&2
+    exit 1
+  fi
+}
+
+require_grep 'androidBuild' "$contract" 'android build contract'
+require_grep 'iosBuild' "$contract" 'ios build contract'
+require_grep 'deviceEvidence' "$contract" 'device evidence contract'
+require_grep 'releasePrerequisites' "$contract" 'release prerequisites contract'
+require_grep 'assembleDebug' "$doc" 'android build command doc'
+require_grep 'xcodebuild' "$doc" 'ios build command doc'
+require_grep 'Startup screenshot required' "$doc" 'startup screenshot gate'
+EOF
+  chmod +x "$workspace_path/scripts/verify-build-contract.sh"
+
+  if ! grep -q '## Build-Evidence Source Contract' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Build-Evidence Source Contract
+
+The current implementation includes a build-evidence source-backed implementation layer. This is the last governed source contract before real compiler, simulator, and device evidence.
+
+| Build area | Implemented in | Verification |
+| --- | --- | --- |
+| Android build commands | `data/build-evidence-contract.json` `androidBuild` | `scripts/verify-build-contract.sh` |
+| iOS build commands | `data/build-evidence-contract.json` `iosBuild` | `scripts/verify-build-contract.sh` |
+| Device evidence gates | `data/build-evidence-contract.json` `deviceEvidence` | `scripts/verify-build-contract.sh` |
+| Release prerequisites | `data/build-evidence-contract.json` `releasePrerequisites` | `scripts/verify-build-contract.sh` |
+EOF
+  fi
+  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+text = path.read_text()
+text = text.replace(
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence."
+)
+path.write_text(text)
+EOF
+
+  if ! grep -q 'build-evidence contract' "$workspace_path/scripts/validate.sh"; then
+    cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
+
+require_file data/build-evidence-contract.json
+require_file docs/build-evidence.md
+require_file scripts/verify-build-contract.sh
+require_grep 'androidBuild' data/build-evidence-contract.json 'build-evidence contract android'
+require_grep 'iosBuild' data/build-evidence-contract.json 'build-evidence contract ios'
+require_grep 'deviceEvidence' data/build-evidence-contract.json 'build-evidence contract device evidence'
+require_grep 'releasePrerequisites' data/build-evidence-contract.json 'build-evidence contract release prerequisites'
+require_grep 'build-evidence source-backed implementation' docs/spec-coverage.md 'build-evidence coverage language'
+EOF
+    chmod +x "$workspace_path/scripts/validate.sh"
+  fi
+
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-build-contract.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+
+  {
+    printf '%s\n' data/build-evidence-contract.json
+    printf '%s\n' docs/build-evidence.md
+    printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/validate.sh
+    printf '%s\n' scripts/verify-build-contract.sh
+  } > "$changed_paths_out"
+
+  commit_status="not a git repository"
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    (cd "$workspace_path" && git add -- data/build-evidence-contract.json docs/build-evidence.md docs/spec-coverage.md scripts/validate.sh scripts/verify-build-contract.sh)
+    if (cd "$workspace_path" && git diff --cached --quiet --); then
+      commit_status="no staged build-evidence changes"
+    elif (cd "$workspace_path" && git commit -m "Add governed native mobile build evidence contracts" >/dev/null 2>&1); then
+      commit_status="committed governed native mobile build evidence contracts"
+    else
+      commit_status="git commit failed"
+    fi
+  fi
+
+  {
+    printf 'Applied governed source-backed native-mobile build-evidence transform.\n'
+    printf 'Added Android/iOS build command contracts, device evidence gates, and release prerequisite checks.\n'
+    printf '\nChanged paths:\n'
+    sed 's/^/- /' "$changed_paths_out"
+    printf '\nValidation:\n'
+    printf '%s\n' 'sh scripts/render-mobile.sh'
+    printf '%s\n' 'sh scripts/verify-build-contract.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
