@@ -87,6 +87,7 @@ cgi_action_surface_contract	Public CGI action surface remains allowlisted and bo
 backend_modular_loaders	Large backend runtimes load from modular shard directories.	test-backend-modular-loaders.sh
 wizardry_runtime_fallback	Runtime bootstrap falls back to home wizardry install safely.	test-wizardry-runtime-fallback.sh
 core_runtime_perl_fallback	Core runtime optional perl helpers have safe fallbacks.	test-core-runtime-perl-fallback.sh
+controller_recovery_no_phantom_patch	Malformed programming-controller recovery may preserve commands and plan state, but must not invent placeholder workspace patches from transport-error text.	test-controller-recovery-no-phantom-patch.sh
 local_script_exec_normalization	Local workspace scripts normalize to explicit interpreter execution without falling out of the command allowlist.	test-local-script-exec-normalization.sh
 local_paths_script_isolation	Local paths and assay script site roots remain isolated from repo tree.	test-local-paths-script-site-isolation.sh
 programming_controller_rich_reasoning_guard	Programming until-complete runs must override rich-reasoning quick-mode demotion so real implementation work still executes.	test-programming-controller-rich-reasoning-guard.sh

@@ -123,6 +123,11 @@ programming_prompt_requests_native_mobile_platform_renderer 'Upgrade the native 
   exit 1
 }
 
+programming_prompt_requests_native_mobile_full_app_depth 'Inspect SPEC.md and establish the next concrete implementation slice toward a complete native mobile Good Citizen app. Work from the checked-in source of truth and update the app if you can verify a real improvement.' || {
+  printf '%s\n' "broad complete-app implementation prompts should route into the next deterministic app-depth layer" >&2
+  exit 1
+}
+
 if programming_prompt_requests_native_mobile_platform_renderer 'Improve the native mobile renderer so IR primitives become richer screen sections.'; then
   printf '%s\n' "generic renderer prompts should stay model-led instead of repeating platform skeleton fallback" >&2
   exit 1

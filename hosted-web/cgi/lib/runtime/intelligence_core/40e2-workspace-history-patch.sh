@@ -1286,12 +1286,14 @@ EOF
   fi
 
   if [ "$current_mode" = "IMPLEMENT" ]; then
-    patch_candidate=$(extract_patch_section "$raw_text")
-    patch_candidate=$(normalize_patch_text "$patch_candidate")
-    recovered_patch_candidate=$(resolve_patch_candidate "$patch_candidate" || true)
-    if [ -n "$(trim "$recovered_patch_candidate")" ]; then
-      recovered_patch=$recovered_patch_candidate
-      recovered_checkpoint="Recovered malformed controller output and extracted unified diff patch candidate."
+    if printf '%s\n' "$raw_text" | grep -Eq '(^```diff$|^---[[:space:]]|^\+\+\+[[:space:]]|^diff --git )'; then
+      patch_candidate=$(extract_patch_section "$raw_text")
+      patch_candidate=$(normalize_patch_text "$patch_candidate")
+      recovered_patch_candidate=$(resolve_patch_candidate "$patch_candidate" || true)
+      if [ -n "$(trim "$recovered_patch_candidate")" ]; then
+        recovered_patch=$recovered_patch_candidate
+        recovered_checkpoint="Recovered malformed controller output and extracted unified diff patch candidate."
+      fi
     fi
   fi
 

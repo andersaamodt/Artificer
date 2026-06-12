@@ -1243,7 +1243,7 @@ programming_prompt_requests_native_mobile_full_app_depth() {
      programming_prompt_requests_native_mobile_source_expansion "$prompt_text"; then
     return 1
   fi
-  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|fully to-spec|100%|to spec|to the spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce|real product|not just schema|not just scaffolding|deepest honestly verifiable completion' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|complete native mobile .* app|toward a complete .* app|next concrete implementation slice toward a complete .* app|fully to-spec|100%|to spec|to the spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce|real product|not just schema|not just scaffolding|deepest honestly verifiable completion' || return 1
   return 0
 }
 
