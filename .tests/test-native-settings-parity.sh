@@ -39,10 +39,22 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native dictation should keep its own logging path: $file" >&2
     exit 1
   }
-  grep -Fq 'requestMicrophoneAccess()' "$file" || {
-    printf '%s\n' "Native dictation should request microphone access directly: $file" >&2
+  grep -Fq 'runBackend("dictation-start"' "$file" || {
+    printf '%s\n' "Native dictation should start through the shared backend capture path: $file" >&2
     exit 1
   }
+  grep -Fq 'runBackend("dictation-stop"' "$file" || {
+    printf '%s\n' "Native dictation should stop through the shared backend capture path: $file" >&2
+    exit 1
+  }
+  grep -Fq 'runBackend("dictation-levels"' "$file" || {
+    printf '%s\n' "Native dictation should poll levels through the shared backend capture path: $file" >&2
+    exit 1
+  }
+  if grep -q 'requestMicrophoneAccess()\|ManualDictationCaptureSession\|AVAudioEngine' "$file"; then
+    printf '%s\n' "Native dictation should not keep the old in-process microphone capture path: $file" >&2
+    exit 1
+  fi
   grep -q 'ApprovalRulesPreferencesTab(model: model)' "$file" || {
     printf '%s\n' "Native Settings should expose command approval rules in their own tab: $file" >&2
     exit 1
@@ -184,6 +196,15 @@ PY
   printf '%s\n' "Native backend command rules contract could not create an isolated workspace" >&2
   exit 1
 }
+
+rules_backend dictation-prewarm-get > "$rules_tmp/dictation-prewarm.json"
+python3 - "$rules_tmp/dictation-prewarm.json" <<'PY'
+import json
+import sys
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("enabled") is False, payload
+PY
 
 rules_backend session-create "$rules_workspace_id" "Rules Contract" default > "$rules_tmp/session.json"
 rules_conversation_id=$(python3 - "$rules_tmp/session.json" <<'PY'

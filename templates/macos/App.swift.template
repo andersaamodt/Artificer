@@ -1,6 +1,5 @@
 // Generated from templates/macos/App.swift.template. Regenerate with scripts/render-native-desktop.sh.
 import AppKit
-import AVFoundation
 import Combine
 import Darwin
 import Foundation
@@ -9,90 +8,6 @@ import UniformTypeIdentifiers
 
 private let fallbackProjectDir = "__PROJECT_DIR__"
 private let appDisplayName = "__APP_NAME__"
-
-private final class ManualDictationCaptureSession: @unchecked Sendable {
-  private let engine = AVAudioEngine()
-  private let audioURL: URL
-  private let lock = NSLock()
-  private var audioFile: AVAudioFile?
-  private var latestPowerDecibels: Float = -80.0
-
-  init(audioURL: URL) {
-    self.audioURL = audioURL
-  }
-
-  func start() throws {
-    try FileManager.default.createDirectory(at: audioURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let input = engine.inputNode
-    let format = input.outputFormat(forBus: 0)
-    let settings: [String: Any] = [
-      AVFormatIDKey: Int(kAudioFormatLinearPCM),
-      AVSampleRateKey: format.sampleRate,
-      AVNumberOfChannelsKey: Int(format.channelCount),
-      AVLinearPCMBitDepthKey: 32,
-      AVLinearPCMIsFloatKey: true,
-      AVLinearPCMIsBigEndianKey: false
-    ]
-    audioFile = try AVAudioFile(
-      forWriting: audioURL,
-      settings: settings,
-      commonFormat: .pcmFormatFloat32,
-      interleaved: false
-    )
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-      self?.handle(buffer: buffer)
-    }
-    engine.prepare()
-    try engine.start()
-  }
-
-  func stop() {
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    lock.lock()
-    audioFile = nil
-    lock.unlock()
-  }
-
-  func level() -> Double {
-    lock.lock()
-    let power = latestPowerDecibels
-    lock.unlock()
-    return max(0.06, min(1.0, pow(10.0, Double(power + 50.0) / 35.0)))
-  }
-
-  private func handle(buffer: AVAudioPCMBuffer) {
-    lock.lock()
-    defer { lock.unlock() }
-    do {
-      try audioFile?.write(from: buffer)
-    } catch {
-      audioFile = nil
-    }
-    latestPowerDecibels = averagePowerDecibels(buffer: buffer)
-  }
-
-  private func averagePowerDecibels(buffer: AVAudioPCMBuffer) -> Float {
-    guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else {
-      return -160.0
-    }
-    let channelCount = max(1, Int(buffer.format.channelCount))
-    let frameCount = Int(buffer.frameLength)
-    var sumSquares: Float = 0
-    for channel in 0..<channelCount {
-      let samples = channels[channel]
-      for frame in 0..<frameCount {
-        let sample = samples[frame]
-        sumSquares += sample * sample
-      }
-    }
-    let meanSquare = sumSquares / Float(channelCount * frameCount)
-    guard meanSquare > 0 else {
-      return -160.0
-    }
-    return 10.0 * log10(meanSquare)
-  }
-}
 
 private func plainText(from item: Any?) -> String? {
   if let string = item as? String {
@@ -6695,8 +6610,6 @@ private final class ArtificerModel: ObservableObject {
   @Published var programmerReviewRounds = 2
   @Published var selfActuation = false
   @Published var reflexiveKnowledge = false
-  private var dictationCaptureSession: ManualDictationCaptureSession?
-  private var dictationAudioURL: URL?
   private var dictationMeterTask: Task<Void, Never>?
   private var bootstrapStarted = false
   private var draftSaveTask: Task<Void, Never>?
@@ -10242,21 +10155,6 @@ private final class ArtificerModel: ObservableObject {
     statusMessage = mode == "tor" ? "Remote Bridge hosting over Tor." : "Remote Bridge hosting on your local network."
   }
 
-  func requestMicrophoneAccess() async -> Bool {
-    switch AVCaptureDevice.authorizationStatus(for: .audio) {
-    case .authorized:
-      return true
-    case .notDetermined:
-      return await withCheckedContinuation { continuation in
-        AVCaptureDevice.requestAccess(for: .audio) { granted in
-          continuation.resume(returning: granted)
-        }
-      }
-    default:
-      return false
-    }
-  }
-
   nonisolated func appendDictationLog(_ message: String) {
     _ = message
   }
@@ -10718,38 +10616,10 @@ private final class ArtificerModel: ObservableObject {
       return
     }
 
-    guard await requestMicrophoneAccess() else {
-      lastError = "Microphone access is required for dictation."
-      statusMessage = "Dictation needs microphone access."
-      setDictationComposerMessage("Microphone access is required.", isError: true)
-      return
-    }
-
-    let captureDir = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent(".local", isDirectory: true)
-      .appendingPathComponent("state", isDirectory: true)
-      .appendingPathComponent("artificer-native", isDirectory: true)
-      .appendingPathComponent("dictation", isDirectory: true)
-      .appendingPathComponent("native-capture", isDirectory: true)
-    do {
-      try FileManager.default.createDirectory(at: captureDir, withIntermediateDirectories: true)
-    } catch {
-      lastError = "Could not create dictation capture directory: \(error.localizedDescription)"
-      statusMessage = "Dictation could not start."
-      setDictationComposerMessage("Dictation could not start.", isError: true)
-      return
-    }
-
-    let audioURL = captureDir.appendingPathComponent("dictation-\(UUID().uuidString).caf")
-    let captureSession = ManualDictationCaptureSession(audioURL: audioURL)
-
-    do {
-      appendDictationLog("dictation capture starting")
-      try captureSession.start()
+    let result = await runBackend("dictation-start", dictationLanguage, trackBusy: false)
+    if let response = decode(DictationStartResponse.self, from: result) {
       appendDictationLog("dictation capture started")
-      let sessionID = UUID().uuidString
-      dictationCaptureSession = captureSession
-      dictationAudioURL = audioURL
+      let sessionID = response.session.id
       isDictating = true
       isDictationTranscribing = false
       dictationSessionID = sessionID
@@ -10759,57 +10629,43 @@ private final class ArtificerModel: ObservableObject {
       setDictationComposerMessage("", isError: false)
       dictationMeterTask?.cancel()
       dictationMeterTask = Task { @MainActor in
-        await pollNativeDictationLevels(sessionID: sessionID, captureSession: captureSession)
+        await pollDictationLevels(sessionID: sessionID)
       }
-    } catch {
-      lastError = "Dictation recording failed: \(error.localizedDescription)"
-      statusMessage = "Dictation could not start."
-      appendDictationLog("dictation capture failed: \(error.localizedDescription)")
-      setDictationComposerMessage(userFacingDictationCaptureError(error), isError: true)
-      NSSound.beep()
-      try? FileManager.default.removeItem(at: audioURL)
+      return
     }
+
+    if let data = result.stdout.data(using: .utf8),
+       let apiError = try? JSONDecoder().decode(APIErrorResponse.self, from: data),
+       !apiError.error.isEmpty {
+      lastError = apiError.error
+      statusMessage = "Dictation could not start."
+      setDictationComposerMessage(apiError.error, isError: true)
+      return
+    }
+    let fallbackMessage = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+    lastError = fallbackMessage.isEmpty ? "Dictation could not start." : fallbackMessage
+    statusMessage = "Dictation could not start."
+    setDictationComposerMessage(lastError, isError: true)
   }
 
   private func stopDictation() async {
     let sessionID = dictationSessionID
-    let captureSession = dictationCaptureSession
-    let audioURL = dictationAudioURL
     dictationMeterTask?.cancel()
     dictationMeterTask = nil
-    captureSession?.stop()
-    dictationCaptureSession = nil
-    dictationAudioURL = nil
     isDictating = false
     dictationSessionID = ""
     dictationStartedAt = nil
     dictationLevels = []
-    guard let audioURL, !sessionID.isEmpty else {
+    guard !sessionID.isEmpty else {
       return
     }
     isDictationTranscribing = true
     statusMessage = "Transcribing dictation."
     setDictationComposerMessage("Transcribing dictation...", isError: false)
-    Task { @MainActor in
-      await finishDictationTranscription(audioURL: audioURL, sessionID: sessionID)
-    }
-  }
-
-  private func finishDictationTranscription(audioURL: URL, sessionID: String) async {
+    let result = await runBackend("dictation-stop", sessionID, trackBusy: false)
     defer {
-      try? FileManager.default.removeItem(at: audioURL)
       isDictationTranscribing = false
     }
-
-    let size = ((try? FileManager.default.attributesOfItem(atPath: audioURL.path)[.size] as? NSNumber)?.intValue) ?? 0
-    guard size > 44 else {
-      lastError = "No audio was captured."
-      statusMessage = "Dictation captured no audio."
-      setDictationComposerMessage("No audio was captured.", isError: true)
-      return
-    }
-
-    let result = await runBackend("dictation-transcribe-file", audioURL.path, dictationLanguage, trackBusy: false)
     if let response = decode(DictationStopResponse.self, from: result) {
       appendDictatedText(response.text)
       return
@@ -10859,27 +10715,8 @@ private final class ArtificerModel: ObservableObject {
     dictationComposerIsError = isError
   }
 
-  private func userFacingDictationCaptureError(_ error: Error) -> String {
-    let description = error.localizedDescription
-    let nsError = error as NSError
-    if nsError.domain.contains("avfaudio") && nsError.code == 2_003_329_396 {
-      return "Microphone input is unavailable."
-    }
-    if description.contains("2003329396") || description.contains("kAUStartIO") {
-      return "Microphone input is unavailable."
-    }
-    return "Dictation could not start."
-  }
-
-  private func pollNativeDictationLevels(sessionID: String, captureSession: ManualDictationCaptureSession) async {
-    while isDictating && dictationSessionID == sessionID && !Task.isCancelled {
-      dictationLevels = Array((dictationLevels + [captureSession.level()]).suffix(24))
-      try? await Task.sleep(nanoseconds: 120_000_000)
-    }
-  }
-
   private func pollDictationLevels(sessionID: String) async {
-    while isDictating && dictationSessionID == sessionID {
+    while isDictating && dictationSessionID == sessionID && !Task.isCancelled {
       let result = await runBackend("dictation-levels", [sessionID], trackBusy: false)
       if let response = decode(DictationLevelsResponse.self, from: result), response.sessionID == sessionID || response.sessionID.isEmpty {
         if response.levels.isEmpty {

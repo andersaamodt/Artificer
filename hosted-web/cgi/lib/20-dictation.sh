@@ -47,7 +47,7 @@ dictation_shortcuts_set_values() {
 }
 
 dictation_prewarm_enabled() {
-  raw_value=$(trim "$(read_file_line "$dictation_prewarm_enabled_file" "1")")
+  raw_value=$(trim "$(read_file_line "$dictation_prewarm_enabled_file" "0")")
   case "$raw_value" in
     0|false|FALSE|False|no|NO|No|off|OFF|Off)
       printf '%s' "0"
@@ -295,4 +295,3 @@ dictation_language_get_json() {
     "$(json_escape "$language_value")" \
     "$languages_json"
 }
-
