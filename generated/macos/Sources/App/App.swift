@@ -124,6 +124,7 @@ private func decodeJSONString<T: Decodable>(_ type: T.Type, from string: String,
 
 @main
 struct ArtificerNativeApp: App {
+  @NSApplicationDelegateAdaptor(ArtificerAppDelegate.self) private var appDelegate
   @StateObject private var model: ArtificerModel
   private let statusItemController: ArtificerStatusItemController
   @Environment(\.openWindow) private var openWindow
@@ -134,10 +135,12 @@ struct ArtificerNativeApp: App {
     applyApplicationIcon()
     statusItemController = ArtificerStatusItemController(model: launchModel)
     _model = StateObject(wrappedValue: launchModel)
+    appDelegate.install(model: launchModel)
   }
 
   var body: some Scene {
-    WindowGroup("Artificer") {
+    let _ = configureLifecycleBridges()
+    Window("Artificer", id: "main") {
       RootView(model: model)
         .frame(minWidth: 1120, minHeight: 720)
         .font(.system(size: 14))
@@ -216,6 +219,84 @@ struct ArtificerNativeApp: App {
         .frame(width: 780, height: 560)
     }
     .windowResizability(.contentSize)
+  }
+
+  @MainActor
+  private func configureLifecycleBridges() {
+    statusItemController.revealMainWindow = { [appDelegate] in
+      appDelegate.presentMainWindow()
+    }
+  }
+}
+
+@MainActor
+private final class ArtificerAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+  private weak var model: ArtificerModel?
+  private var fallbackMainWindowController: NSWindowController?
+
+  func install(model: ArtificerModel) {
+    self.model = model
+  }
+
+  func presentMainWindow() {
+    if let window = currentMainWindow() {
+      NSApp.activate(ignoringOtherApps: true)
+      window.makeKeyAndOrderFront(nil)
+      return
+    }
+    guard let model else { return }
+    let controller = NSWindowController(window: makeMainWindow(model: model))
+    fallbackMainWindowController = controller
+    NSApp.activate(ignoringOtherApps: true)
+    controller.showWindow(nil)
+    controller.window?.makeKeyAndOrderFront(nil)
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.presentMainWindow()
+    }
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    presentMainWindow()
+    return true
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow else { return }
+    if fallbackMainWindowController?.window === window {
+      fallbackMainWindowController = nil
+    }
+  }
+
+  private func currentMainWindow() -> NSWindow? {
+    if let visibleFallback = fallbackMainWindowController?.window {
+      return visibleFallback
+    }
+    return NSApp.windows.first { window in
+      let identifier = window.identifier?.rawValue ?? ""
+      return identifier == "main" || window.title == "Artificer"
+    }
+  }
+
+  private func makeMainWindow(model: ArtificerModel) -> NSWindow {
+    let controller = NSHostingController(rootView: MainWindowContentView(model: model))
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
+      backing: .buffered,
+      defer: false
+    )
+    window.identifier = NSUserInterfaceItemIdentifier("main")
+    window.title = "Artificer"
+    window.minSize = NSSize(width: 1120, height: 720)
+    window.isReleasedWhenClosed = false
+    window.delegate = self
+    window.center()
+    window.contentViewController = controller
+    return window
   }
 }
 
@@ -298,6 +379,7 @@ private final class ArtificerStatusItemController: NSObject {
   private let model: ArtificerModel
   private var statusItem: NSStatusItem?
   private var cancellables: Set<AnyCancellable> = []
+  var revealMainWindow: (() -> Void)?
 
   init(model: ArtificerModel) {
     self.model = model
@@ -364,7 +446,14 @@ private final class ArtificerStatusItemController: NSObject {
   }
 
   @objc private func openArtificer() {
-    NSApp.activate(ignoringOtherApps: true)
+    if NSApp.windows.contains(where: { $0.isVisible }) {
+      NSApp.activate(ignoringOtherApps: true)
+      if let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) {
+        window.makeKeyAndOrderFront(nil)
+      }
+    } else {
+      revealMainWindow?()
+    }
   }
 
   @objc private func openArtificerWeb() {
@@ -484,6 +573,22 @@ private struct RootView: View {
     } else {
       SessionDetailView(model: model)
     }
+  }
+}
+
+private struct MainWindowContentView: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    RootView(model: model)
+      .frame(minWidth: 1120, minHeight: 720)
+      .font(.system(size: 14))
+      .onAppear {
+        model.bootstrapFromWindowAppear()
+      }
+      .task {
+        model.bootstrapFromWindowAppear()
+      }
   }
 }
 
@@ -7975,7 +8080,7 @@ private final class ArtificerModel: ObservableObject {
     if let stateResponse = decode(MultiAgentStateResponse.self, from: stateResult) {
       multiAgentCatalog = stateResponse.multiAgentCatalog
     }
-    if response == nil {
+    if response == nil || response?.projects.isEmpty == true {
       let result = await runBackend("projects", trackBusy: false)
       response = decode(ProjectsResponse.self, from: result)
     }
@@ -8389,7 +8494,7 @@ private final class ArtificerModel: ObservableObject {
     if let stateResponse = decode(MultiAgentStateResponse.self, from: stateResult) {
       multiAgentCatalog = stateResponse.multiAgentCatalog
     }
-    if response == nil {
+    if response == nil || response?.projects.isEmpty == true {
       let result = await runBackend("projects", trackBusy: false)
       response = decode(ProjectsResponse.self, from: result)
     }
@@ -10086,6 +10191,12 @@ private enum Backend {
       let errorPipe = Pipe()
       process.standardOutput = outputPipe
       process.standardError = errorPipe
+      let outputReader = Task.detached(priority: .utility) {
+        outputPipe.fileHandleForReading.readDataToEndOfFile()
+      }
+      let errorReader = Task.detached(priority: .utility) {
+        errorPipe.fileHandleForReading.readDataToEndOfFile()
+      }
 
       var didTimeOut = false
       let timeoutTimer: DispatchSourceTimer?
@@ -10113,12 +10224,14 @@ private enum Backend {
         process.waitUntilExit()
       } catch {
         timeoutTimer?.cancel()
+        outputReader.cancel()
+        errorReader.cancel()
         return CommandResult(exitCode: 127, stdout: "", stderr: "Failed to run backend: \(error.localizedDescription)")
       }
       timeoutTimer?.cancel()
 
-      let stdout = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-      let stderr = String(data: errorPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+      let stdout = String(data: await outputReader.value, encoding: .utf8) ?? ""
+      let stderr = String(data: await errorReader.value, encoding: .utf8) ?? ""
       if didTimeOut {
         return CommandResult(exitCode: 124, stdout: stdout, stderr: "Backend command timed out after \(Int(timeoutSeconds ?? 0))s.")
       }
