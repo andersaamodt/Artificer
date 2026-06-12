@@ -1065,7 +1065,7 @@ programming_prompt_is_source_contract_verification() {
 programming_prompt_primary_action_is_implementation() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//')
-  if printf '%s' "$prompt_lower" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|continue|repair|fix)[^a-z]'; then
+  if printf '%s' "$prompt_lower" | grep -Eq '^(make|implement|build|create|develop|produce|ship|update|deepen|extend|add|regenerate|complete|continue|repair|fix)[^a-z]'; then
     return 0
   fi
   return 1

@@ -7826,9 +7826,35 @@ private final class ArtificerModel: ObservableObject {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
     let result = await runBackend("decision-answer", projectID, sessionID, answer)
     if let response = decode(GenericSuccessResponse.self, from: result), response.success {
-      statusMessage = "Decision queued."
       await loadSelectedSession(status: nil, trackBusy: false)
       await loadQueueItems()
+      guard let session = selectedSession else {
+        statusMessage = "Decision queued."
+        return
+      }
+      let isStillAwaitingInput = session.decisionRequest != nil || session.approvalRequest != nil
+      let isAlreadyRunning = session.queue.running > 0 ||
+        session.queue.lastStatus == "running" ||
+        session.trace.events.contains(where: { $0.status == "running" })
+      let shouldResumeQueuedRun = !isStillAwaitingInput &&
+        !isAlreadyRunning &&
+        (session.queue.pending > 0 ||
+         session.queue.lastStatus == "queued" ||
+         session.queue.lastStatus == "approval_granted")
+      if shouldResumeQueuedRun {
+        await runNext(
+          projectID: projectID,
+          sessionID: sessionID,
+          statusWhileRunning: "Decision submitted. Thinking...",
+          statusWhenDone: "Decision applied."
+        )
+      } else if isAlreadyRunning {
+        statusMessage = "Decision submitted. Thinking..."
+      } else if isStillAwaitingInput {
+        statusMessage = "Decision queued."
+      } else {
+        statusMessage = "Decision applied."
+      }
     }
   }
 

@@ -134,6 +134,9 @@ programming_changed_files_summary() {
 
 programming_prompt_has_multiple_branches() {
   prompt_text=$1
+  if programming_prompt_requests_broad_spec_implementation "$prompt_text"; then
+    return 1
+  fi
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   if printf '%s' "$prompt_lower" | grep -Eq '([,;][[:space:]]*(add|update|wire|hook|connect|document|test|verify|refactor|rename|create|implement|fix|clean up|polish|write|extend|adjust|split))|(\band[[:space:]]+(add|update|wire|hook|connect|document|test|verify|refactor|rename|create|implement|fix|clean up|polish|write|extend|adjust|split))|(\b(if time remains|if time permits|also|then)\b)'; then
     return 0
@@ -141,8 +144,26 @@ programming_prompt_has_multiple_branches() {
   return 1
 }
 
+programming_prompt_requests_broad_spec_implementation() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  if ! printf '%s' "$prompt_lower" | grep -Eq '\b(make|build|create|implement|develop|ship|produce|complete)\b'; then
+    return 1
+  fi
+  if ! printf '%s' "$prompt_lower" | grep -Eq '\b(app|application|site|website|tool|project|product)\b'; then
+    return 1
+  fi
+  if ! printf '%s' "$prompt_lower" | grep -Eq 'according to (this|the) spec|to spec|to the spec|fully to-spec|fully to spec|100% fully to-spec|100% fully to spec|entire app|whole app|full app|complete app|real product|not just scaffolding|not just schema|independently produce'; then
+    return 1
+  fi
+  return 0
+}
+
 programming_prompt_prefers_bounded_narrow_execution() {
   prompt_text=$1
+  if programming_prompt_requests_broad_spec_implementation "$prompt_text"; then
+    return 1
+  fi
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   if printf '%s' "$prompt_lower" | grep -Eq 'keep changes narrow|keep this narrow|keep it narrow|keep changes scoped|keep scope tight|keep scope narrow|narrow and verify|verify what you can|one small verifiable|one small verified|small verifiable slice|small verified slice|multi-phase project|multi phase project|phased project|phase 1|phase one|phase 2|phase two|first phase|keep phase 1 shippable|keep phase one shippable|keep the first phase shippable|stop if phase 2 is not justified yet|stop if phase two is not justified yet|wait for me to justify the next deferred branch|justify the next deferred branch|phase 2 is not justified yet|phase two is not justified yet|larger multi-phase project|larger multi phase project|requested continuation phase:'; then
     return 0
@@ -387,6 +408,9 @@ programming_resume_target_branch_from_prompt_text() {
 
 programming_prompt_has_documentation_branch() {
   prompt_text=$1
+  if programming_prompt_requests_broad_spec_implementation "$prompt_text"; then
+    return 1
+  fi
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   if printf '%s' "$prompt_lower" | grep -Eq 'readme|documentation|document\b|docs?\b|usage\b'; then
     return 0
@@ -396,6 +420,9 @@ programming_prompt_has_documentation_branch() {
 
 programming_prompt_has_verification_branch() {
   prompt_text=$1
+  if programming_prompt_requests_broad_spec_implementation "$prompt_text"; then
+    return 1
+  fi
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   if printf '%s' "$prompt_lower" | grep -Eq 'tests?\b|verify\b|verification\b|spec\b|specs\b|test coverage\b|regression\b'; then
     return 0
@@ -1346,4 +1373,3 @@ security_mode_normalize_assistant_output() {
     "Risk Posture: $risk_line" \
     "Next Verification: Reproduce, verify mitigation, and record updated evidence."
 }
-

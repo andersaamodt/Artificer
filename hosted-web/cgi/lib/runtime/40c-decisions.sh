@@ -229,6 +229,20 @@ lowercase_text() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
 }
 
+decision_prompt_requests_broad_spec_implementation() {
+  prompt_lower=$(lowercase_text "$1")
+  if ! printf '%s' "$prompt_lower" | grep -Eq '\b(make|build|create|implement|develop|ship|produce|complete)\b'; then
+    return 1
+  fi
+  if ! printf '%s' "$prompt_lower" | grep -Eq '\b(app|application|site|website|tool|project|product)\b'; then
+    return 1
+  fi
+  if ! printf '%s' "$prompt_lower" | grep -Eq 'according to (this|the) spec|to spec|to the spec|fully to-spec|fully to spec|100% fully to-spec|100% fully to spec|entire app|whole app|full app|complete app|real product|not just scaffolding|not just schema|independently produce'; then
+    return 1
+  fi
+  return 0
+}
+
 decision_prompt_requests_explicit_choice() {
   prompt_lower=$(lowercase_text "$1")
   if printf '%s' "$prompt_lower" | grep -Eq '\bwhich\b'; then
@@ -316,6 +330,10 @@ decision_prompt_missing_inputs_should_pause() {
   prompt_text=$1
   run_mode_text=$(normalize_run_mode_name "${2:-}")
   contract_file_path=${3:-}
+
+  if [ "$run_mode_text" = "programming" ] && decision_prompt_requests_broad_spec_implementation "$prompt_text"; then
+    return 1
+  fi
 
   if ! decision_prompt_has_missing_required_inputs "$prompt_text"; then
     return 1
