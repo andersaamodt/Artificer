@@ -200,6 +200,103 @@ artificer_native_app_name() {
   jq -r '.app.name' "$root/app-blueprint/app.ir.yaml"
 }
 
+macos_bundle_signature_is_usable() {
+  bundle_path=${1-}
+  [ -d "$bundle_path" ] || return 1
+  command -v codesign >/dev/null 2>&1 || return 0
+  codesign --verify --deep --strict "$bundle_path" >/dev/null 2>&1
+}
+
+ensure_macos_bundle_signature() {
+  bundle_path=${1-}
+  [ -d "$bundle_path" ] || return 1
+  command -v codesign >/dev/null 2>&1 || return 0
+  if macos_bundle_signature_is_usable "$bundle_path"; then
+    return 0
+  fi
+  codesign --force --deep --sign - --identifier com.artificer.app "$bundle_path" >/dev/null 2>&1 || return 1
+  macos_bundle_signature_is_usable "$bundle_path"
+}
+
+scrub_macos_bundle_launch_metadata() {
+  bundle_path=${1-}
+  [ -d "$bundle_path" ] || return 1
+  command -v xattr >/dev/null 2>&1 || return 0
+  for attr_name in \
+    com.apple.quarantine \
+    com.apple.provenance \
+    com.apple.macl \
+    com.apple.FinderInfo \
+    com.apple.ResourceFork
+  do
+    xattr -r -d "$attr_name" "$bundle_path" >/dev/null 2>&1 || true
+  done
+}
+
+macos_bundle_launch_policy_usable() {
+  bundle_path=${1-}
+  [ -d "$bundle_path" ] || return 1
+  spctl_command=${ARTIFICER_SPCTL_COMMAND:-spctl}
+  executable_name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle_path/Contents/Info.plist" 2>/dev/null || true)
+  [ -n "$executable_name" ] || return 1
+  executable_path="$bundle_path/Contents/MacOS/$executable_name"
+  [ -x "$executable_path" ] || return 1
+  /bin/sh -c '
+    spctl_cmd=$1
+    executable=$2
+    command -v "$spctl_cmd" >/dev/null 2>&1 || exit 0
+    "$spctl_cmd" -a -t exec "$executable" >/dev/null 2>&1
+  ' sh "$spctl_command" "$executable_path"
+}
+
+artificer_install_macos_bundle_atomically() {
+  staged_bundle=${1-}
+  target_bundle=${2-}
+  [ -d "$staged_bundle" ] || return 1
+  [ -n "$target_bundle" ] || return 1
+  target_parent=$(dirname "$target_bundle")
+  mkdir -p "$target_parent"
+  install_tmp_dir=$(mktemp -d "$target_parent/.Artificer.app.install.XXXXXX")
+  install_tmp_bundle="$install_tmp_dir/$(basename "$target_bundle")"
+  install_backup_bundle="$target_parent/.Artificer.app.previous"
+  rm -rf "$install_backup_bundle"
+  mv "$staged_bundle" "$install_tmp_bundle"
+  if ! macos_bundle_launch_policy_usable "$install_tmp_bundle"; then
+    status=66
+    if [ -d "$target_bundle" ]; then
+      status=65
+    fi
+    rm -rf "$install_tmp_dir"
+    return "$status"
+  fi
+  if [ -d "$target_bundle" ]; then
+    mv "$target_bundle" "$install_backup_bundle"
+  fi
+  mv "$install_tmp_bundle" "$target_bundle"
+  rmdir "$install_tmp_dir" >/dev/null 2>&1 || true
+  launch_policy_ok=0
+  if macos_bundle_launch_policy_usable "$target_bundle"; then
+    launch_policy_ok=1
+    for settle_delay in 1 2 2; do
+      sleep "$settle_delay"
+      if ! macos_bundle_launch_policy_usable "$target_bundle"; then
+        launch_policy_ok=0
+        break
+      fi
+    done
+  fi
+  if [ "$launch_policy_ok" -ne 1 ]; then
+    rm -rf "$target_bundle"
+    status=66
+    if [ -d "$install_backup_bundle" ]; then
+      mv "$install_backup_bundle" "$target_bundle"
+      status=65
+    fi
+    return "$status"
+  fi
+  rm -rf "$install_backup_bundle"
+}
+
 artificer_build_native_macos_bundle() {
   root=${1-}
   bundle=${2-}
@@ -270,7 +367,6 @@ artificer_build_native_macos_bundle() {
 </dict></plist>
 PLIST
 
-  if command -v codesign >/dev/null 2>&1; then
-    codesign --force --deep --sign - --identifier com.artificer.app "$bundle" >/dev/null 2>&1 || true
-  fi
+  scrub_macos_bundle_launch_metadata "$bundle"
+  ensure_macos_bundle_signature "$bundle" >/dev/null 2>&1 || true
 }

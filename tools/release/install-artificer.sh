@@ -89,8 +89,25 @@ chmod +x "$shim"
 
 install_macos_bundle() {
   target=$1
-  mkdir -p "$(dirname "$target")"
-  artificer_build_native_macos_bundle "$root" "$target"
+  stage_dir=$(mktemp -d "${TMPDIR:-/tmp}/artificer-install-macos.XXXXXX")
+  trap 'rm -rf "$stage_dir"' EXIT HUP INT TERM
+  staged_bundle="$stage_dir/Artificer.app"
+  artificer_build_native_macos_bundle "$root" "$staged_bundle"
+  if artificer_install_macos_bundle_atomically "$staged_bundle" "$target"; then
+    :
+  else
+    status=$?
+    rm -rf "$stage_dir"
+    trap - EXIT HUP INT TERM
+    if [ "$status" -eq 65 ]; then
+      printf '%s\n' "install-artificer: refusing to replace the existing macOS app because the newly built bundle failed launch-policy validation" >&2
+    elif [ "$status" -eq 66 ]; then
+      printf '%s\n' "install-artificer: refusing to install the macOS app because the newly built bundle failed launch-policy validation" >&2
+    fi
+    return "$status"
+  fi
+  rm -rf "$stage_dir"
+  trap - EXIT HUP INT TERM
 }
 
 os=$(uname -s 2>/dev/null || printf unknown)
@@ -103,12 +120,11 @@ case "$os" in
     else
       target_app="/Applications/Artificer.app"
     fi
-    if mkdir -p "$(dirname "$target_app")" >/dev/null 2>&1 && rm -rf "$target_app" >/dev/null 2>&1; then
+    if mkdir -p "$(dirname "$target_app")" >/dev/null 2>&1; then
       install_macos_bundle "$target_app"
       printf '%s\n' "installed_app=$target_app"
     else
       target_app="$home_dir/Applications/Artificer.app"
-      rm -rf "$target_app"
       install_macos_bundle "$target_app"
       printf '%s\n' "installed_app=$target_app"
     fi
