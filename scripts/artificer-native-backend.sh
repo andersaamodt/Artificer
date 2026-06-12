@@ -7,6 +7,7 @@ Usage: artificer-native-backend.sh ACTION [ARGS...]
 
 Actions:
   doctor
+  state-root
   prefs-get
   prefs-set-core-root CORE_ROOT
   desktop-prefs-get
@@ -193,6 +194,10 @@ desktop_prefs_dir() {
 
 desktop_prefs_file() {
   printf '%s\n' "$(desktop_prefs_dir)/ui-prefs.env"
+}
+
+legacy_voice_state_dir() {
+  printf '%s\n' "${XDG_STATE_HOME:-$home/.local/state}/artificer-native/voice-automations"
 }
 
 run_path_command_compat() {
@@ -427,6 +432,7 @@ bool_pref_value() {
 }
 
 read_desktop_pref() {
+  prune_legacy_voice_runtime
   key=$(canonical_desktop_pref_key "$1")
   file=$(desktop_prefs_file)
   [ -f "$file" ] || return 1
@@ -434,6 +440,7 @@ read_desktop_pref() {
 }
 
 write_desktop_pref() {
+  prune_legacy_voice_runtime
   key=$(canonical_desktop_pref_key "$1")
   value=$(bool_pref_value "$2")
   mkdir -p "$(desktop_prefs_dir)"
@@ -447,6 +454,7 @@ write_desktop_pref() {
 }
 
 write_desktop_value() {
+  prune_legacy_voice_runtime
   key=$(canonical_desktop_value_key "$1")
   value=$2
   reject_line_breaks "$value" "desktop preference value"
@@ -461,10 +469,33 @@ write_desktop_value() {
 }
 
 read_desktop_value() {
+  prune_legacy_voice_runtime
   key=$(canonical_desktop_value_key "$1")
   file=$(desktop_prefs_file)
   [ -f "$file" ] || return 1
   awk -F= -v wanted="$key" '$1 == wanted { print substr($0, index($0, "=") + 1); found = 1 } END { exit found ? 0 : 1 }' "$file"
+}
+
+prune_legacy_voice_runtime() {
+  if [ "${ARTIFICER_LEGACY_VOICE_PRUNED-0}" = 1 ]; then
+    return 0
+  fi
+  ARTIFICER_LEGACY_VOICE_PRUNED=1
+
+  file=$(desktop_prefs_file)
+  if [ -f "$file" ]; then
+    tmp_file=$(mktemp "${TMPDIR:-/tmp}/artificer-native-desktop-prefs.XXXXXX")
+    awk -F= '$1 !~ /^voice_/' "$file" > "$tmp_file"
+    if cmp -s "$file" "$tmp_file"; then
+      rm -f "$tmp_file"
+    else
+      mv "$tmp_file" "$file"
+    fi
+  fi
+
+  rm -rf "$(legacy_voice_state_dir)"
+  rm -f "$home/Library/LaunchAgents/com.artificer.voice-automations.plist" \
+        "$home/Library/LaunchAgents/com.artificer.voice-commands.plist"
 }
 
 workspace_exists() {
@@ -567,9 +598,15 @@ candidate_core_roots() {
   if [ -n "${ARTIFICER_CORE_ROOT-}" ]; then
     printf '%s\n' "$ARTIFICER_CORE_ROOT"
   fi
+  case "$project_dir" in
+    *.app/Contents/Resources/artificer-app)
+      printf '%s\n' "$project_dir"
+      ;;
+  esac
   if value=$(read_pref core_root 2>/dev/null); then
     [ -n "$value" ] && printf '%s\n' "$value"
   fi
+  printf '%s\n' "$project_dir"
   printf '%s\n' "$project_dir/vendor/artificer"
   printf '%s\n' "$project_dir/../artificer"
   printf '%s\n' "$home/git/artificer-nonnative"
@@ -922,6 +959,9 @@ case "$action" in
     [ -n "$artificer_core_bin" ] && compiled_core_ready=true
     printf '{"success":true,"project_dir":%s,"core_root":%s,"compiled_core_bin":%s,"prefs_file":%s,"core_ready":%s,"compiled_core_ready":%s,"jq_ready":%s,"python3_ready":%s,"ollama_cli_ready":%s}\n' \
       "$project_json" "$core_json" "$compiled_core_json" "$prefs_json" "$core_ready" "$compiled_core_ready" "$jq_status" "$python_status" "$ollama_status"
+    ;;
+  state-root)
+    artificer_state_root_dir
     ;;
   core-status)
     run_artificer_core status

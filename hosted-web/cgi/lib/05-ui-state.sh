@@ -95,4 +95,3 @@ ui_state_write_value_for_key() {
   mv "$tmp_file" "$state_file"
   return 0
 }
-

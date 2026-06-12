@@ -968,10 +968,10 @@
     dictateStartedAt: 0,
     dictateElapsedMs: 0,
     dictateWaveLevels: [],
-    dictationShortcutHold: storageGet("artificer.dictationShortcutHold", "none"),
-    dictationShortcutToggle: storageGet("artificer.dictationShortcutToggle", "none"),
-    dictationPrewarmEnabled: storageGet("artificer.dictationPrewarmEnabled", "1") !== "0",
-    dictationLanguage: storageGet("artificer.dictationLanguage", "auto"),
+    dictationShortcutHold: "none",
+    dictationShortcutToggle: "none",
+    dictationPrewarmEnabled: false,
+    dictationLanguage: "auto",
     dictationLanguages: [{ value: "auto", label: "Auto-detect" }],
     dictateHotkeyHoldActive: false,
     dictateHotkeyHoldTrigger: "",
@@ -1270,9 +1270,22 @@
   var dictationPreparePromise = null;
   var dictationPrepareReadyUntil = 0;
   var dictationPrepareLoopTimer = null;
+  var dictationUserIntentAt = 0;
   var dictatePointerHandledAt = 0;
   var dictateStopPointerHandledAt = 0;
   var dictationShortcutLastToggleAtByTrigger = {};
+
+  function markDictationUserIntent() {
+    dictationUserIntentAt = Date.now();
+  }
+
+  function hasFreshDictationUserIntent(maxAgeMs) {
+    var ageLimit = Number(maxAgeMs || 0);
+    if (!isFinite(ageLimit) || ageLimit <= 0) {
+      ageLimit = 2500;
+    }
+    return Date.now() - Number(dictationUserIntentAt || 0) <= ageLimit;
+  }
 
   if (state.sortMode !== "updated" && state.sortMode !== "created") {
     state.sortMode = "updated";

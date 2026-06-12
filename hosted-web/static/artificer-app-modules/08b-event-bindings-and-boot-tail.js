@@ -310,10 +310,7 @@
     });
 
     on(el.runPrompt, "focus", function () {
-      requestDictationPrepare({ silent: true }).catch(function () {
-        return null;
-      });
-      startDictationPrepareLoop();
+      return null;
     });
 
     on(el.runPrompt, "blur", function () {
@@ -665,9 +662,6 @@
 
     document.addEventListener("visibilitychange", function () {
       if (dictationPrepareLoopShouldRun()) {
-        requestDictationPrepare({ silent: true }).catch(function () {
-          return null;
-        });
         startDictationPrepareLoop();
         return;
       }
@@ -678,9 +672,6 @@
       if (!dictationPrepareLoopShouldRun()) {
         return;
       }
-      requestDictationPrepare({ silent: true }).catch(function () {
-        return null;
-      });
       startDictationPrepareLoop();
     });
 

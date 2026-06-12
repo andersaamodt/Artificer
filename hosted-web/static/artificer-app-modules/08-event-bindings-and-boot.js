@@ -2311,16 +2311,8 @@
     }
 
     if (el.dictateBtn) {
-      on(el.dictateBtn, "mouseenter", function () {
-        requestDictationPrepare({ silent: true }).catch(function () {
-          return null;
-        });
-      });
       on(el.dictateBtn, "focus", function () {
-        requestDictationPrepare({ silent: true }).catch(function () {
-          return null;
-        });
-        startDictationPrepareLoop();
+        return null;
       });
       on(el.dictateBtn, "blur", function () {
         if (!dictationPrepareLoopShouldRun()) {
@@ -2330,6 +2322,14 @@
       on(el.dictateBtn, "mousedown", function (event) {
         if (event && event.button !== 0) {
           return;
+        }
+        markDictationUserIntent();
+        state.dictationPrewarmArmed = true;
+        requestDictationPrepare({ silent: true }).catch(function () {
+          return null;
+        });
+        if (dictationPrepareLoopShouldRun()) {
+          startDictationPrepareLoop();
         }
         var startedAtMs = Date.now();
         dictatePointerHandledAt = Date.now();

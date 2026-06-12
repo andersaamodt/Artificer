@@ -230,6 +230,10 @@
       startBackendPollLoop();
       return Promise.resolve(true);
     }
+    if (!hasFreshDictationUserIntent(3000)) {
+      startBackendPollLoop();
+      return Promise.resolve(false);
+    }
 
     dictationWaveStartPromise = Promise.resolve(true).then(function () {
       var AudioContextCtor = window.AudioContext || window.webkitAudioContext;

@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 
 private let fallbackProjectDir = "/Users/andersaamodt/git/artificer"
 private let appDisplayName = "Artificer"
+
 private final class ManualDictationCaptureSession: @unchecked Sendable {
   private let engine = AVAudioEngine()
   private let audioURL: URL
@@ -6708,6 +6709,7 @@ private final class ArtificerModel: ObservableObject {
   private var sessionTraceHydrationKeys: Set<String> = []
   private var pendingPromptMessagesBySessionKey: [String: [Message]] = [:]
   private var pendingPromptStatusBySessionKey: [String: String] = [:]
+  private var startupStateRootCache: URL?
 
   let runModes = ["instant", "auto", "programming", "pentest", "security-audit", "chat", "teacher", "report", "text-perfecter", "gui-testing", "assistant"]
   let effortPresets = ["auto", "low", "medium", "high", "extra-high"]
@@ -8345,10 +8347,11 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func bootstrap() async {
-    await refreshDoctor()
+    await loadDesktopPrefs()
     await hydrateStartupSidebar()
     startDesktopPrefsSync()
     Task { [weak self] in
+      await self?.refreshDoctor()
       await self?.refreshBootstrapSurfaces()
     }
   }
@@ -8580,9 +8583,35 @@ private final class ArtificerModel: ObservableObject {
   }
 
   private func startupStateRootURL() -> URL {
+    if let startupStateRootCache {
+      return startupStateRootCache
+    }
     let environment = ProcessInfo.processInfo.environment
     if let explicit = environment["ARTIFICER_DATA_ROOT"], !explicit.isEmpty {
-      return URL(fileURLWithPath: explicit, isDirectory: true)
+      let resolved = URL(fileURLWithPath: explicit, isDirectory: true)
+      startupStateRootCache = resolved
+      return resolved
+    }
+    if let script = Backend.scriptURL() {
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/bin/sh")
+      process.arguments = [script.path, "state-root"]
+      let outputPipe = Pipe()
+      process.standardOutput = outputPipe
+      process.standardError = Pipe()
+      do {
+        try process.run()
+        process.waitUntilExit()
+        let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+          .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if process.terminationStatus == 0 && !output.isEmpty {
+          let resolved = URL(fileURLWithPath: output, isDirectory: true)
+          startupStateRootCache = resolved
+          return resolved
+        }
+      } catch {
+        // Fall through to the bundled helper and local-state fallbacks.
+      }
     }
     let home = FileManager.default.homeDirectoryForCurrentUser
     let wizardryDir = environment["WIZARDRY_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
@@ -8605,20 +8634,26 @@ private final class ArtificerModel: ObservableObject {
         let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
           .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if process.terminationStatus == 0 && !output.isEmpty {
-          return URL(fileURLWithPath: output, isDirectory: true)
+          let resolved = URL(fileURLWithPath: output, isDirectory: true)
+          startupStateRootCache = resolved
+          return resolved
         }
       } catch {
         // Fall through to the standard local-state fallback.
       }
     }
     if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
-      return URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+      let resolved = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
         .appendingPathComponent("artificer", isDirectory: true)
+      startupStateRootCache = resolved
+      return resolved
     }
-    return home
+    let resolved = home
       .appendingPathComponent(".local", isDirectory: true)
       .appendingPathComponent("state", isDirectory: true)
       .appendingPathComponent("artificer", isDirectory: true)
+    startupStateRootCache = resolved
+    return resolved
   }
 
   private func prepareSelectedSessionForStartup() async {
@@ -10226,29 +10261,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   nonisolated func appendDictationLog(_ message: String) {
-    let logURL = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent(".local", isDirectory: true)
-      .appendingPathComponent("state", isDirectory: true)
-      .appendingPathComponent("artificer-native", isDirectory: true)
-      .appendingPathComponent("dictation", isDirectory: true)
-      .appendingPathComponent("dictation.log")
-    let timestamp = ISO8601DateFormatter().string(from: Date())
-    let line = "\(timestamp) \(message)\n"
-    do {
-      try FileManager.default.createDirectory(at: logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-      if let data = line.data(using: .utf8) {
-        if FileManager.default.fileExists(atPath: logURL.path),
-           let handle = try? FileHandle(forWritingTo: logURL) {
-          try handle.seekToEnd()
-          try handle.write(contentsOf: data)
-          try handle.close()
-        } else {
-          try data.write(to: logURL)
-        }
-      }
-    } catch {
-      // Best-effort diagnostics only.
-    }
+    _ = message
   }
 
   func setDesktopValue(_ key: String, value: String) async {
@@ -11145,7 +11158,7 @@ private enum Backend {
       .compactMap { Int32($0) }
   }
 
-  private static func scriptURL() -> URL? {
+  fileprivate static func scriptURL() -> URL? {
     let fileManager = FileManager.default
     let environment = ProcessInfo.processInfo.environment
     if let override = environment["ARTIFICER_NATIVE_BACKEND"], !override.isEmpty {

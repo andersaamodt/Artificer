@@ -112,15 +112,11 @@
       state.dictationInstallError = "";
       storageSet("artificer.dictationLanguage", selectedLanguage);
       if (!installed) {
+        state.dictationPrewarmArmed = false;
         dictationPrepareReadyUntil = 0;
         stopDictationPrepareLoop();
-      } else if (state.dictationPrewarmEnabled) {
-        requestDictationPrepare({ silent: true }).catch(function () {
-          return null;
-        });
-        if (dictationPrepareLoopShouldRun()) {
-          startDictationPrepareLoop();
-        }
+      } else if (state.dictationPrewarmEnabled && state.dictationPrewarmArmed) {
+        startDictationPrepareLoop();
       }
       if (!installed && !state.dictateBusy) {
         state.dictateRecording = false;
@@ -138,7 +134,7 @@
       state.dictationBackend = "";
       state.dictationPreferredBackend = "";
       state.dictationLanguages = DICTATION_LANGUAGE_DEFAULT_OPTIONS.slice();
-      state.dictationLanguage = normalizeDictationLanguageValue(storageGet("artificer.dictationLanguage", "auto"), state.dictationLanguages);
+      state.dictationLanguage = "auto";
       state.dictateRecording = false;
       state.dictateSessionId = "";
       setDictationPhase("idle");
@@ -165,13 +161,17 @@
       state.dictationPrewarmEnabled = !!enabled;
       storageSet("artificer.dictationPrewarmEnabled", enabled ? "1" : "0");
       if (!enabled) {
+        state.dictationPrewarmArmed = false;
         dictationPrepareReadyUntil = 0;
         stopDictationPrepareLoop();
       }
       return enabled;
     }).catch(function () {
-      state.dictationPrewarmEnabled = storageGet("artificer.dictationPrewarmEnabled", "1") !== "0";
-      return state.dictationPrewarmEnabled;
+      state.dictationPrewarmEnabled = false;
+      state.dictationPrewarmArmed = false;
+      dictationPrepareReadyUntil = 0;
+      stopDictationPrepareLoop();
+      return false;
     });
   }
 
@@ -188,8 +188,8 @@
       return selectedLanguage;
     }).catch(function () {
       state.dictationLanguages = DICTATION_LANGUAGE_DEFAULT_OPTIONS.slice();
-      state.dictationLanguage = normalizeDictationLanguageValue(storageGet("artificer.dictationLanguage", "auto"), state.dictationLanguages);
-      return state.dictationLanguage;
+      state.dictationLanguage = "auto";
+      return "auto";
     });
   }
 
@@ -198,6 +198,7 @@
     state.dictationPrewarmEnabled = next;
     storageSet("artificer.dictationPrewarmEnabled", next ? "1" : "0");
     if (!next) {
+      state.dictationPrewarmArmed = false;
       dictationPrepareReadyUntil = 0;
       stopDictationPrepareLoop();
       return apiPost("dictate_disarm", {}, { timeoutMs: 12000 }).catch(function () {
@@ -215,12 +216,13 @@
       if (!response || !response.success) {
         throw new Error((response && response.error) || "Could not save dictation prewarm setting");
       }
+      state.dictationPrewarmArmed = true;
       return true;
     });
   }
 
   function dictationPrepareLoopShouldRun() {
-    if (!state.dictationInstalled || !state.dictationPrewarmEnabled || state.dictateRecording || state.dictateBusy) {
+    if (!state.dictationInstalled || !state.dictationPrewarmEnabled || !state.dictationPrewarmArmed || state.dictateRecording || state.dictateBusy) {
       return false;
     }
     if (typeof document === "undefined") {
@@ -257,6 +259,9 @@
   function requestDictationPrepare(options) {
     var opts = options && typeof options === "object" ? options : {};
     if (!state.dictationInstalled || !state.dictationPrewarmEnabled || state.dictateRecording || state.dictateBusy) {
+      return Promise.resolve(false);
+    }
+    if (!hasFreshDictationUserIntent(3000)) {
       return Promise.resolve(false);
     }
     var now = Date.now();

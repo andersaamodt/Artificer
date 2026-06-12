@@ -997,6 +997,9 @@
     if (state.dictateBusy || state.dictateRecording || !el.runPrompt) {
       return Promise.resolve(false);
     }
+    if (!hasFreshDictationUserIntent(3000)) {
+      return Promise.resolve(false);
+    }
     var stopAfterStart = false;
     dictationPrepareReadyUntil = 0;
     stopDictationPrepareLoop();
@@ -1227,6 +1230,7 @@
     if (!shouldHandleDictationShortcutTrigger(trigger)) {
       return;
     }
+    markDictationUserIntent();
     var holdTrigger = normalizeDictationShortcut("hold", state.dictationShortcutHold);
     var toggleTrigger = normalizeDictationShortcut("toggle", state.dictationShortcutToggle);
     var bothSame = holdTrigger !== "none" && holdTrigger === toggleTrigger;
@@ -1325,6 +1329,7 @@
     if (!trigger) {
       return;
     }
+    markDictationUserIntent();
     var holdTrigger = normalizeDictationShortcut("hold", state.dictationShortcutHold);
     var toggleTrigger = normalizeDictationShortcut("toggle", state.dictationShortcutToggle);
     var bothSame = holdTrigger !== "none" && holdTrigger === toggleTrigger;
@@ -1396,6 +1401,7 @@
     if (event && typeof event.preventDefault === "function") {
       event.preventDefault();
     }
+    markDictationUserIntent();
     if (state.dictateBusy) {
       showTransientNotice("Finishing dictation...");
       return Promise.resolve();
