@@ -172,6 +172,8 @@ nl='
 cr=$(printf '\r')
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
+wizardry_dir=${WIZARDRY_DIR:-"$home/.wizardry"}
+PATH="$wizardry_dir/spells/.imps/cgi:$PATH:/usr/local/bin:/opt/homebrew/bin:${CARGO_HOME:-$home/.cargo}/bin:$home/.local/bin:/usr/bin"
 
 config_root() {
   printf '%s\n' "${XDG_CONFIG_HOME:-"$home/.config"}/wizardry-apps/artificer-native"
@@ -187,6 +189,33 @@ desktop_prefs_dir() {
 
 desktop_prefs_file() {
   printf '%s\n' "$(desktop_prefs_dir)/ui-prefs.env"
+}
+
+run_path_command_compat() {
+  cmd_name=$1
+  shift
+  cmd_path=$(command -v "$cmd_name" 2>/dev/null || true)
+  if [ -n "$cmd_path" ] && [ -f "$cmd_path" ]; then
+    sh "$cmd_path" "$@"
+    return $?
+  fi
+  "$cmd_name" "$@"
+}
+
+artificer_state_root_dir() {
+  if [ -n "${ARTIFICER_DATA_ROOT-}" ]; then
+    printf '%s\n' "$ARTIFICER_DATA_ROOT"
+    return 0
+  fi
+  if command -v get-site-data-dir >/dev/null 2>&1; then
+    run_path_command_compat get-site-data-dir "artificer"
+    return 0
+  fi
+  printf '%s\n' "${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$home/.local/state}/artificer}"
+}
+
+workspaces_root_dir() {
+  printf '%s\n' "$(artificer_state_root_dir)/workspaces"
 }
 
 reject_line_breaks() {
@@ -434,6 +463,47 @@ read_desktop_value() {
   awk -F= -v wanted="$key" '$1 == wanted { print substr($0, index($0, "=") + 1); found = 1 } END { exit found ? 0 : 1 }' "$file"
 }
 
+workspace_exists() {
+  workspace_id=$1
+  [ -n "$workspace_id" ] || return 1
+  [ -d "$(workspaces_root_dir)/$workspace_id" ]
+}
+
+workspace_for_conversation() {
+  conversation_id=$1
+  [ -n "$conversation_id" ] || return 1
+  for ws_dir in "$(workspaces_root_dir)"/*; do
+    [ -d "$ws_dir" ] || continue
+    if [ -d "$ws_dir/conversations/$conversation_id" ]; then
+      basename "$ws_dir"
+      return 0
+    fi
+  done
+  return 1
+}
+
+normalize_desktop_selection() {
+  workspace_id=$1
+  conversation_id=$2
+  normalized_workspace_id=$workspace_id
+  normalized_conversation_id=$conversation_id
+
+  if [ -n "$normalized_workspace_id" ] && ! workspace_exists "$normalized_workspace_id"; then
+    normalized_workspace_id=
+  fi
+
+  if [ -n "$normalized_conversation_id" ]; then
+    conversation_workspace_id=$(workspace_for_conversation "$normalized_conversation_id" 2>/dev/null || printf '')
+    if [ -n "$conversation_workspace_id" ]; then
+      normalized_workspace_id=$conversation_workspace_id
+    else
+      normalized_conversation_id=
+    fi
+  fi
+
+  printf '%s\n%s\n' "$normalized_workspace_id" "$normalized_conversation_id"
+}
+
 desktop_prefs_json() {
   background_mode=$(read_desktop_pref background_mode 2>/dev/null || printf '%s\n' 0)
   menu_bar_icon=$(read_desktop_pref menu_bar_icon 2>/dev/null || printf '%s\n' 0)
@@ -460,6 +530,17 @@ desktop_prefs_json() {
   remote_lan=$(bool_pref_value "$remote_lan" 2>/dev/null || printf '%s\n' 0)
   remote_allow_execute=$(bool_pref_value "$remote_allow_execute" 2>/dev/null || printf '%s\n' 0)
   remote_allow_self_actuation=$(bool_pref_value "$remote_allow_self_actuation" 2>/dev/null || printf '%s\n' 0)
+  normalized_selection=$(normalize_desktop_selection "$selected_workspace_id" "$selected_conversation_id")
+  selected_workspace_id_normalized=$(printf '%s\n' "$normalized_selection" | sed -n '1p')
+  selected_conversation_id_normalized=$(printf '%s\n' "$normalized_selection" | sed -n '2p')
+  if [ "$selected_workspace_id" != "$selected_workspace_id_normalized" ]; then
+    write_desktop_value selected_workspace_id "$selected_workspace_id_normalized"
+  fi
+  if [ "$selected_conversation_id" != "$selected_conversation_id_normalized" ]; then
+    write_desktop_value selected_conversation_id "$selected_conversation_id_normalized"
+  fi
+  selected_workspace_id=$selected_workspace_id_normalized
+  selected_conversation_id=$selected_conversation_id_normalized
   printf '{"success":true,"background_mode":%s,"menu_bar_icon":%s,"theme_id":%s,"organize_mode":%s,"organize_sort":%s,"organize_show":%s,"workspace_order":%s,"conversation_order_by_workspace":%s,"selected_workspace_id":%s,"selected_conversation_id":%s,"remote_bridge":%s,"remote_tor":%s,"remote_lan":%s,"remote_allow_execute":%s,"remote_allow_self_actuation":%s}\n' \
     "$([ "$background_mode" = 1 ] && printf true || printf false)" \
     "$([ "$menu_bar_icon" = 1 ] && printf true || printf false)" \
@@ -1048,6 +1129,9 @@ case "$action" in
     conversation_id=${2-}
     reject_line_breaks "$workspace_id" "workspace id"
     reject_line_breaks "$conversation_id" "conversation id"
+    normalized_selection=$(normalize_desktop_selection "$workspace_id" "$conversation_id")
+    workspace_id=$(printf '%s\n' "$normalized_selection" | sed -n '1p')
+    conversation_id=$(printf '%s\n' "$normalized_selection" | sed -n '2p')
     write_desktop_value selected_workspace_id "$workspace_id"
     write_desktop_value selected_conversation_id "$conversation_id"
     printf '{"success":true}\n'

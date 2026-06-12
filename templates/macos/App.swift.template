@@ -8544,6 +8544,7 @@ private final class ArtificerModel: ObservableObject {
       sessions = []
     }
     normalizeLoadedSelection()
+    seedSelectedSessionFromLoadedSummaries()
   }
 
   private func enrichProjectCatalogAfterStartup() async {
@@ -8576,6 +8577,7 @@ private final class ArtificerModel: ObservableObject {
       expandedProjectIDs.insert(selectedProjectID)
     }
     normalizeLoadedSelection()
+    seedSelectedSessionFromLoadedSummaries()
   }
 
   private func normalizeLoadedSelection() {
@@ -8595,21 +8597,40 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  private func sanitizedSelectedConversationID(
-    _ candidate: String?,
-    workspaceID: String?,
-    conversationOrder: [String: [String]]
-  ) -> String? {
-    guard let candidate else { return nil }
-    let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedCandidate.isEmpty else { return nil }
-    guard let workspaceID else { return trimmedCandidate }
-    let trimmedWorkspaceID = workspaceID.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedWorkspaceID.isEmpty else { return trimmedCandidate }
-    guard let orderedIDs = conversationOrder[trimmedWorkspaceID], !orderedIDs.isEmpty else {
-      return trimmedCandidate
+  private func seedSelectedSessionFromLoadedSummaries() {
+    guard activeDraftProjectID == nil else { return }
+    guard let selectedProjectID else { return }
+    let loadedSessions = sessionsByProject[selectedProjectID] ?? sessions
+    guard !loadedSessions.isEmpty else { return }
+    if let selectedSessionID {
+      guard selectedSession == nil,
+            let summary = loadedSessions.first(where: { $0.id == selectedSessionID }) else { return }
+      let key = archiveKey(projectID: selectedProjectID, sessionID: selectedSessionID)
+      selectedSession = sessionDetailsByKey[key] ?? SessionDetail(summary: summary)
+      return
     }
-    return orderedIDs.contains(trimmedCandidate) ? trimmedCandidate : nil
+    guard selectedSession == nil, let firstSummary = loadedSessions.first else { return }
+    selectedSessionID = firstSummary.id
+    let key = archiveKey(projectID: selectedProjectID, sessionID: firstSummary.id)
+    selectedSession = sessionDetailsByKey[key] ?? SessionDetail(summary: firstSummary)
+  }
+
+  private func canonicalSelectedTarget(
+    workspaceID: String?,
+    conversationID: String?,
+    conversationOrder: [String: [String]]
+  ) -> (workspaceID: String?, conversationID: String?) {
+    let trimmedWorkspaceID = workspaceID?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let workspaceCandidate = (trimmedWorkspaceID?.isEmpty == false) ? trimmedWorkspaceID : nil
+    let trimmedConversationID = conversationID?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let conversationCandidate = (trimmedConversationID?.isEmpty == false) ? trimmedConversationID : nil
+    guard let conversationCandidate else {
+      return (workspaceCandidate, nil)
+    }
+    if let owner = conversationOrder.first(where: { $0.value.contains(conversationCandidate) })?.key {
+      return (owner, conversationCandidate)
+    }
+    return (workspaceCandidate, conversationCandidate)
   }
 
   func loadPreferences() async {
@@ -9872,19 +9893,18 @@ private final class ArtificerModel: ObservableObject {
     organizeShow = canonicalOrganizeShow(prefs["organize_show"] ?? organizeShow)
     workspaceOrderIDs = decodeJSONString([String].self, from: prefs["workspace_order"] ?? "[]", fallback: [])
     conversationOrderIDsByWorkspace = decodeJSONString([String: [String]].self, from: prefs["conversation_order_by_workspace"] ?? "{}", fallback: [:])
-    if let value = prefs["selected_workspace_id"], !value.isEmpty {
+    let selection = canonicalSelectedTarget(
+      workspaceID: prefs["selected_workspace_id"],
+      conversationID: prefs["selected_conversation_id"],
+      conversationOrder: conversationOrderIDsByWorkspace
+    )
+    if let value = selection.workspaceID {
       selectedProjectID = value
       expandedProjectIDs.insert(value)
-    }
-    if let value = sanitizedSelectedConversationID(
-      prefs["selected_conversation_id"],
-      workspaceID: selectedProjectID,
-      conversationOrder: conversationOrderIDsByWorkspace
-    ) {
-      selectedSessionID = value
     } else {
-      selectedSessionID = nil
+      selectedProjectID = nil
     }
+    selectedSessionID = selection.conversationID
     normalizeLoadedSelection()
   }
 
@@ -9969,17 +9989,15 @@ private final class ArtificerModel: ObservableObject {
     organizeShow = canonicalOrganizeShow(prefs.organizeShow)
     workspaceOrderIDs = decodeJSONString([String].self, from: prefs.workspaceOrder, fallback: [])
     conversationOrderIDsByWorkspace = decodeJSONString([String: [String]].self, from: prefs.conversationOrderByWorkspace, fallback: [:])
-    if !prefs.selectedWorkspaceID.isEmpty {
-      selectedProjectID = prefs.selectedWorkspaceID
-    }
-    if let value = sanitizedSelectedConversationID(
-      prefs.selectedConversationID,
-      workspaceID: selectedProjectID,
+    let selection = canonicalSelectedTarget(
+      workspaceID: prefs.selectedWorkspaceID,
+      conversationID: prefs.selectedConversationID,
       conversationOrder: conversationOrderIDsByWorkspace
-    ) {
-      selectedSessionID = value
-    } else {
-      selectedSessionID = nil
+    )
+    selectedProjectID = selection.workspaceID
+    selectedSessionID = selection.conversationID
+    if let selectedProjectID {
+      expandedProjectIDs.insert(selectedProjectID)
     }
     normalizeLoadedSelection()
     pruneSidebarOrdering()
