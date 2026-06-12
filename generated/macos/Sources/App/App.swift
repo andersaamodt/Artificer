@@ -8907,6 +8907,7 @@ private final class ArtificerModel: ObservableObject {
     showingAutomations = false
     showingTriage = false
     selectedProjectID = projectID
+    activeDraftProjectID = nil
     selectedSessionID = nil
     selectedSession = nil
     expandedProjectIDs.insert(projectID)
