@@ -52,6 +52,10 @@ programming_apply_source_contract_native_mobile_scaffold \
     exit 1
   }
 
+expected_ir="$workspace/app-blueprint/mobile.ir.yaml"
+expected_android_java_dir=$(programming_native_mobile_android_java_dir_from_ir "$expected_ir")
+expected_ios_product=$(programming_native_mobile_ios_product_name_from_ir "$expected_ir")
+
 for required in \
   app-blueprint/mobile.ir.yaml \
   schemas/native-mobile-ir-v1.json \
@@ -59,8 +63,8 @@ for required in \
   docs/spec-coverage.md \
   scripts/validate.sh \
   scripts/render-mobile.sh \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt \
-  generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+  "$expected_android_java_dir/AtlasActivity.kt" \
+  "generated/mobile/ios/$expected_ios_product/${expected_ios_product}App.swift"
 do
   [ -f "$workspace/$required" ] || {
     printf '%s\n' "missing scaffold file: $required" >&2
@@ -191,8 +195,8 @@ for required_expansion_path in \
   docs/spec-coverage.md \
   scripts/validate.sh \
   scripts/render-mobile.sh \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt \
-  generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+  "$expected_android_java_dir/AtlasActivity.kt" \
+  "generated/mobile/ios/$expected_ios_product/${expected_ios_product}App.swift"
 do
   grep -q "^$required_expansion_path$" "$expansion_changed_paths" || {
     printf '%s\n' "expansion did not report changed path: $required_expansion_path" >&2
@@ -236,12 +240,12 @@ grep -q 'recurring obligations' "$workspace/docs/spec-coverage.md" || {
   exit 1
 }
 
-grep -q 'ScenarioSimulator' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt" || {
+grep -q 'ScenarioSimulator' "$workspace/$expected_android_java_dir/AtlasActivity.kt" || {
   printf '%s\n' "expanded Android artifact missing ScenarioSimulator projection" >&2
   exit 1
 }
 
-grep -q 'PurgeControls' "$workspace/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" || {
+grep -q 'PurgeControls' "$workspace/generated/mobile/ios/$expected_ios_product/${expected_ios_product}App.swift" || {
   printf '%s\n' "expanded iOS artifact missing PurgeControls projection" >&2
   exit 1
 }
@@ -296,7 +300,7 @@ grep -q 'Good Citizen' "$workspace/app-blueprint/mobile.ir.yaml" || {
   exit 1
 }
 
-grep -q 'Threat Acknowledged' "$workspace/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" || {
+grep -q 'Threat Acknowledged' "$workspace/generated/mobile/ios/$expected_ios_product/${expected_ios_product}App.swift" || {
   printf '%s\n' "iOS generated artifact missing governed obligation status" >&2
   exit 1
 }
@@ -466,7 +470,7 @@ for required_platform_path in \
   generated/mobile/android/app/build.gradle \
   generated/mobile/android/app/src/main/AndroidManifest.xml \
   generated/mobile/android/app/src/main/res/values/styles.xml \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java \
+  "$expected_android_java_dir/MainActivity.java" \
   generated/mobile/ios/project.yml \
   generated/mobile/ios/Host/App.swift \
   generated/mobile/ios/Host/ContentView.swift
@@ -511,7 +515,7 @@ for required_ui_section in \
   'Purge Controls' \
   'Reports'
 do
-  grep -q "$required_ui_section" "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" || {
+  grep -q "$required_ui_section" "$workspace/$expected_android_java_dir/MainActivity.java" || {
     printf '%s\n' "Android platform renderer missing UI section: $required_ui_section" >&2
     exit 1
   }
@@ -709,7 +713,7 @@ grep -q 'TabView' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
   exit 1
 }
 
-if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"; then
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/$expected_android_java_dir/MainActivity.java"; then
   printf '%s\n' "runtime-depth renderer upgrade should not emit undefined Android content-container references" >&2
   exit 1
 fi
@@ -991,9 +995,9 @@ for required_runtime_shell_path in \
   scripts/render-runtime-shell.sh \
   scripts/validate.sh \
   scripts/verify-runtime-shell.sh \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java \
-  generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java \
+  "$expected_android_java_dir/AtlasRuntimeSnapshot.java" \
+  "$expected_android_java_dir/AtlasRuntimeStore.java" \
+  "$expected_android_java_dir/MainActivity.java" \
   generated/mobile/ios/Host/AtlasRuntimeStore.swift \
   generated/mobile/ios/Host/ContentView.swift
 do
@@ -1090,7 +1094,7 @@ if ! programming_source_contract_native_mobile_runtime_shell_ready "$workspace";
   exit 1
 fi
 
-if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"; then
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' "$workspace/$expected_android_java_dir/MainActivity.java"; then
   printf '%s\n' "platform renderer reruns should keep Android container references valid after runtime-shell preservation" >&2
   exit 1
 fi

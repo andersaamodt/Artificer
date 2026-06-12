@@ -1148,7 +1148,7 @@ Outcome: Verified the source-backed native mobile UI sections and generated Andr
 Verification Evidence: Ran render, validation, and tracked-status checks from the generated project.
 Command Anchors: sh scripts/render-mobile.sh (ok), sh scripts/validate.sh (ok), and git status --short --untracked-files=no (ok).
 Claim-to-Evidence Map:
-Additional Claim Map Entry: Android sectioned UI -> anchor: generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java plus sh scripts/validate.sh (ok) -> verification method: rerun render and validate Atlas, Discovery, Simulation, Events, Procedures, Deadlines, Mitigations, Privacy, Reports, and Source Inspection sections -> invalidation trigger: generated Android output collapses back to a flat list or omits a required section.
+Additional Claim Map Entry: Android sectioned UI -> anchor: generated/mobile/android/app/src/main/java/<derived-package>/MainActivity.java plus sh scripts/validate.sh (ok) -> verification method: rerun render and validate Atlas, Discovery, Simulation, Events, Procedures, Deadlines, Mitigations, Privacy, Reports, and Source Inspection sections -> invalidation trigger: generated Android output collapses back to a flat list or omits a required section.
 Additional Claim Map Entry: iOS sectioned UI -> anchor: generated/mobile/ios/Host/ContentView.swift plus sh scripts/validate.sh (ok) -> verification method: rerun render and validate workflow, events, deadlines, mitigations, and source-inspection sections -> invalidation trigger: SwiftUI projection omits the source-backed sections.
 Additional Claim Map Entry: clean committed worktree -> anchor: git status --short --untracked-files=no (ok) -> verification method: rerun tracked-status check after renderer writes -> invalidation trigger: tracked changes remain uncommitted or generated output is not reproducible.
 Verification Status: Verified for source-backed UI-section projection readiness over generated Android and iOS artifacts.
@@ -1390,12 +1390,15 @@ programming_prompt_primary_action_is_implementation() {
 
 programming_source_contract_native_mobile_scaffold_ready() {
   workspace_path=$1
+  ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
+  android_java_dir=$(programming_native_mobile_android_java_dir_from_ir "$ir_path") || return 1
+  ios_product=$(programming_native_mobile_ios_product_name_from_ir "$ir_path") || return 1
   [ -f "$workspace_path/app-blueprint/mobile.ir.yaml" ] || return 1
   [ -f "$workspace_path/scripts/render-mobile.sh" ] || return 1
   [ -f "$workspace_path/scripts/validate.sh" ] || return 1
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
-  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt" ] || return 1
-  [ -f "$workspace_path/generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift" ] || return 1
+  [ -f "$workspace_path/$android_java_dir/AtlasActivity.kt" ] || return 1
+  [ -f "$workspace_path/generated/mobile/ios/$ios_product/${ios_product}App.swift" ] || return 1
   return 0
 }
 
@@ -1423,8 +1426,10 @@ programming_source_contract_native_mobile_platform_ready() {
 
 programming_source_contract_native_mobile_ui_sections_ready() {
   workspace_path=$1
+  ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
+  android_java_dir=$(programming_native_mobile_android_java_dir_from_ir "$ir_path") || return 1
   programming_source_contract_native_mobile_platform_ready "$workspace_path" || return 1
-  android_activity="$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java"
+  android_activity="$workspace_path/$android_java_dir/MainActivity.java"
   ios_content="$workspace_path/generated/mobile/ios/Host/ContentView.swift"
   [ -f "$android_activity" ] || return 1
   [ -f "$ios_content" ] || return 1
@@ -1567,20 +1572,22 @@ programming_source_contract_native_mobile_local_build_smoke_ready() {
 
 programming_source_contract_native_mobile_runtime_shell_ready() {
   workspace_path=$1
+  ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
+  android_java_dir=$(programming_native_mobile_android_java_dir_from_ir "$ir_path") || return 1
   programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path" || return 1
   [ -f "$workspace_path/data/runtime-shell-contract.json" ] || return 1
   [ -f "$workspace_path/scripts/render-runtime-shell.sh" ] || return 1
   [ -f "$workspace_path/scripts/verify-runtime-shell.sh" ] || return 1
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
-  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java" ] || return 1
-  [ -f "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java" ] || return 1
+  [ -f "$workspace_path/$android_java_dir/AtlasRuntimeStore.java" ] || return 1
+  [ -f "$workspace_path/$android_java_dir/AtlasRuntimeSnapshot.java" ] || return 1
   [ -f "$workspace_path/generated/mobile/ios/Host/AtlasRuntimeStore.swift" ] || return 1
   grep -q 'runtimeProjection' "$workspace_path/data/runtime-shell-contract.json" 2>/dev/null || return 1
   grep -q 'persistencePaths' "$workspace_path/data/runtime-shell-contract.json" 2>/dev/null || return 1
   grep -q 'generated runtime-shell layer' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
   grep -q 'verify-runtime-shell.sh' "$workspace_path/scripts/validate.sh" 2>/dev/null || return 1
-  grep -q 'AtlasRuntimeStore' "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" 2>/dev/null || return 1
-  grep -q 'Runtime Shell' "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" 2>/dev/null || return 1
+  grep -q 'AtlasRuntimeStore' "$workspace_path/$android_java_dir/MainActivity.java" 2>/dev/null || return 1
+  grep -q 'Runtime Shell' "$workspace_path/$android_java_dir/MainActivity.java" 2>/dev/null || return 1
   grep -q 'AtlasRuntimeStore' "$workspace_path/generated/mobile/ios/Host/ContentView.swift" 2>/dev/null || return 1
   grep -q 'Runtime Shell' "$workspace_path/generated/mobile/ios/Host/ContentView.swift" 2>/dev/null || return 1
   return 0
@@ -1640,6 +1647,73 @@ programming_app_id_from_name() {
   printf '%s\n' "$app_id"
 }
 
+programming_native_mobile_ir_app_id() {
+  ir_path=$1
+  [ -f "$ir_path" ] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  app_id=$(jq -r '.app.id // empty' "$ir_path" 2>/dev/null)
+  [ -n "$(trim "$app_id")" ] || return 1
+  printf '%s\n' "$app_id"
+}
+
+programming_native_mobile_ir_app_name() {
+  ir_path=$1
+  [ -f "$ir_path" ] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  app_name=$(jq -r '.app.name // empty' "$ir_path" 2>/dev/null)
+  [ -n "$(trim "$app_name")" ] || return 1
+  printf '%s\n' "$app_name"
+}
+
+programming_native_mobile_package_part_from_app_id() {
+  app_id=$1
+  package_part=$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+  [ -n "$package_part" ] || package_part="source_contract_app"
+  printf '%s\n' "$package_part"
+}
+
+programming_native_mobile_android_package_from_app_id() {
+  app_id=$1
+  package_part=$(programming_native_mobile_package_part_from_app_id "$app_id")
+  printf 'app.generated.%s\n' "$package_part"
+}
+
+programming_native_mobile_android_pkg_dir_from_app_id() {
+  app_id=$1
+  android_package=$(programming_native_mobile_android_package_from_app_id "$app_id")
+  printf '%s\n' "$android_package" | tr '.' '/'
+}
+
+programming_native_mobile_ios_product_name_from_app_name() {
+  app_name=$1
+  product_name=$(printf '%s\n' "$app_name" | awk '
+    {
+      for (i = 1; i <= NF; i++) {
+        gsub(/[^[:alnum:]]/, "", $i)
+        if ($i == "") continue
+        first = substr($i, 1, 1)
+        rest = substr($i, 2)
+        printf "%s%s", toupper(first), rest
+      }
+    }
+  ')
+  [ -n "$product_name" ] || product_name="SourceContractApp"
+  printf '%s\n' "$product_name"
+}
+
+programming_native_mobile_ios_product_name_from_ir() {
+  ir_path=$1
+  app_name=$(programming_native_mobile_ir_app_name "$ir_path") || return 1
+  programming_native_mobile_ios_product_name_from_app_name "$app_name"
+}
+
+programming_native_mobile_android_java_dir_from_ir() {
+  ir_path=$1
+  app_id=$(programming_native_mobile_ir_app_id "$ir_path") || return 1
+  android_pkg_dir=$(programming_native_mobile_android_pkg_dir_from_app_id "$app_id") || return 1
+  printf 'generated/mobile/android/app/src/main/java/%s\n' "$android_pkg_dir"
+}
+
 programming_apply_source_contract_native_mobile_scaffold() {
   workspace_path=$1
   prompt_text=$2
@@ -1652,16 +1726,16 @@ programming_apply_source_contract_native_mobile_scaffold() {
 
   app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
   app_id=$(programming_app_id_from_name "$app_name")
-  package_name=$(printf '%s' "$app_id" | sed 's/-/_/g')
-  package_dir=$(printf '%s' "$package_name" | sed 's#\.#/#g')
-  [ -n "$package_dir" ] || package_dir="source_contract_app"
+  android_package=$(programming_native_mobile_android_package_from_app_id "$app_id")
+  android_pkg_dir=$(programming_native_mobile_android_pkg_dir_from_app_id "$app_id")
+  ios_product=$(programming_native_mobile_ios_product_name_from_app_name "$app_name")
 
   mkdir -p \
     "$workspace_path/app-blueprint" \
     "$workspace_path/data" \
     "$workspace_path/docs" \
-    "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/$package_dir" \
-    "$workspace_path/generated/mobile/ios/GoodCitizen" \
+    "$workspace_path/generated/mobile/android/app/src/main/java/$android_pkg_dir" \
+    "$workspace_path/generated/mobile/ios/$ios_product" \
     "$workspace_path/schemas" \
     "$workspace_path/scripts"
 
@@ -1910,8 +1984,24 @@ require_file app-blueprint/mobile.ir.yaml
 require_file schemas/native-mobile-ir-v1.json
 require_file data/domain-fixture.json
 require_file docs/spec-coverage.md
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
-require_file generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+app_id=$(jq -r '.app.id' app-blueprint/mobile.ir.yaml)
+app_name=$(jq -r '.app.name' app-blueprint/mobile.ir.yaml)
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasActivity.kt
+require_file generated/mobile/ios/$ios_product/${ios_product}App.swift
 
 require_grep 'native-mobile-ir/v1' app-blueprint/mobile.ir.yaml 'native mobile IR version'
 require_grep 'AtlasDashboard' app-blueprint/mobile.ir.yaml 'atlas dashboard'
@@ -1936,12 +2026,29 @@ require_grep 'stays on the device' README.md 'on-device privacy language'
 printf '%s\n' 'status=ok'
 EOF
 
-  cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
 set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
-mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
+app_id=$(jq -r '.app.id' app-blueprint/mobile.ir.yaml)
+app_name=$(jq -r '.app.name' app-blueprint/mobile.ir.yaml)
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
+
+mkdir -p generated/mobile/android/app/src/main/java/$android_pkg_dir generated/mobile/ios/$ios_product
 
 cat > generated/mobile/android/README.md <<'ANDROID'
 # Android Generated Artifact
@@ -1949,12 +2056,12 @@ cat > generated/mobile/android/README.md <<'ANDROID'
 This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
 ANDROID
 
-cat > generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt <<'KOTLIN'
-package app.goodcitizen.good_citizen
+cat > generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasActivity.kt <<KOTLIN
+package $android_package
 
 data class AtlasMetric(val name: String, val value: String)
 
-object GoodCitizenAtlas {
+object ${ios_product}Atlas {
     val realms = listOf("Civic", "Place", "Voluntary")
     val statuses = listOf("Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged")
     val metrics = listOf(
@@ -1976,7 +2083,7 @@ cat > generated/mobile/ios/README.md <<'IOS'
 This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
 IOS
 
-cat > generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift <<'SWIFT'
+cat > generated/mobile/ios/$ios_product/${ios_product}App.swift <<SWIFT
 import Foundation
 
 struct AtlasMetric {
@@ -1984,7 +2091,7 @@ struct AtlasMetric {
     let meaning: String
 }
 
-enum GoodCitizenAtlas {
+enum ${ios_product}Atlas {
     static let realms = ["Civic", "Place", "Voluntary"]
     static let statuses = ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"]
     static let metrics = [
@@ -2016,9 +2123,9 @@ EOF
     printf '%s\n' scripts/validate.sh
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' generated/mobile/android/README.md
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf 'generated/mobile/android/app/src/main/java/%s/AtlasActivity.kt\n' "$android_pkg_dir"
     printf '%s\n' generated/mobile/ios/README.md
-    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+    printf 'generated/mobile/ios/%s/%sApp.swift\n' "$ios_product" "$ios_product"
   } > "$changed_paths_out"
 
   commit_status="not a git repository"
@@ -2064,13 +2171,15 @@ programming_apply_source_contract_native_mobile_expansion() {
 
   app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
   app_id=$(programming_app_id_from_name "$app_name")
+  android_pkg_dir=$(programming_native_mobile_android_pkg_dir_from_app_id "$app_id")
+  ios_product=$(programming_native_mobile_ios_product_name_from_app_name "$app_name")
 
   mkdir -p \
     "$workspace_path/app-blueprint" \
     "$workspace_path/data" \
     "$workspace_path/docs" \
-    "$workspace_path/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen" \
-    "$workspace_path/generated/mobile/ios/GoodCitizen" \
+    "$workspace_path/generated/mobile/android/app/src/main/java/$android_pkg_dir" \
+    "$workspace_path/generated/mobile/ios/$ios_product" \
     "$workspace_path/scripts"
 
   cat > "$workspace_path/app-blueprint/mobile.ir.yaml" <<EOF
@@ -2340,8 +2449,24 @@ require_file app-blueprint/mobile.ir.yaml
 require_file schemas/native-mobile-ir-v1.json
 require_file data/domain-fixture.json
 require_file docs/spec-coverage.md
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
-require_file generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+app_id=$(jq -r '.app.id' app-blueprint/mobile.ir.yaml)
+app_name=$(jq -r '.app.name' app-blueprint/mobile.ir.yaml)
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasActivity.kt
+require_file generated/mobile/ios/$ios_product/${ios_product}App.swift
 
 require_grep 'native-mobile-ir/v1' app-blueprint/mobile.ir.yaml 'native mobile IR version'
 require_grep 'AtlasDashboard' app-blueprint/mobile.ir.yaml 'atlas dashboard'
@@ -2380,12 +2505,29 @@ require_grep 'stays on the device' README.md 'on-device privacy language'
 printf '%s\n' 'status=ok'
 EOF
 
-  cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
 set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
-mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
+app_id=$(jq -r '.app.id' app-blueprint/mobile.ir.yaml)
+app_name=$(jq -r '.app.name' app-blueprint/mobile.ir.yaml)
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
+
+mkdir -p generated/mobile/android/app/src/main/java/$android_pkg_dir generated/mobile/ios/$ios_product
 
 cat > generated/mobile/android/README.md <<'ANDROID'
 # Android Generated Artifact
@@ -2393,15 +2535,15 @@ cat > generated/mobile/android/README.md <<'ANDROID'
 This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
 ANDROID
 
-cat > generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt <<'KOTLIN'
-package app.goodcitizen.good_citizen
+cat > generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasActivity.kt <<KOTLIN
+package $android_package
 
 data class AtlasMetric(val name: String, val value: String)
 data class AtlasEvent(val name: String, val triggers: List<String>)
 data class ProcedurePath(val name: String, val steps: List<String>)
 data class SimulationScenario(val title: String, val adds: List<String>)
 
-object GoodCitizenAtlas {
+object ${ios_product}Atlas {
     val realms = listOf("Civic", "Place", "Voluntary")
     val statuses = listOf("Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged")
     val metrics = listOf(
@@ -2434,7 +2576,7 @@ cat > generated/mobile/ios/README.md <<'IOS'
 This directory is generated from app-blueprint/mobile.ir.yaml by scripts/render-mobile.sh.
 IOS
 
-cat > generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift <<'SWIFT'
+cat > generated/mobile/ios/$ios_product/${ios_product}App.swift <<SWIFT
 import Foundation
 
 struct AtlasMetric {
@@ -2447,7 +2589,7 @@ struct SimulationScenario {
     let adds: [String]
 }
 
-enum GoodCitizenAtlas {
+enum ${ios_product}Atlas {
     static let realms = ["Civic", "Place", "Voluntary"]
     static let statuses = ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"]
     static let metrics = [
@@ -2487,9 +2629,9 @@ EOF
     printf '%s\n' scripts/validate.sh
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' generated/mobile/android/README.md
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf 'generated/mobile/android/app/src/main/java/%s/AtlasActivity.kt\n' "$android_pkg_dir"
     printf '%s\n' generated/mobile/ios/README.md
-    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+    printf 'generated/mobile/ios/%s/%sApp.swift\n' "$ios_product" "$ios_product"
   } > "$changed_paths_out"
 
   commit_status="not a git repository"
@@ -2568,8 +2710,20 @@ case "$app_id:$app_name" in
 esac
 package_part=$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
 [ -n "$package_part" ] || package_part=source_contract_app
-android_package="app.goodcitizen.$package_part"
-ios_bundle="app.goodcitizen.$package_part"
+android_package="app.generated.$package_part"
+ios_bundle="app.generated.$package_part"
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
 if [ -f "$version_file" ]; then
   app_version=$(tr -d ' \t\r\n' <"$version_file")
 else
@@ -2588,7 +2742,7 @@ mkdir -p \
   "$android_dir/app/src/main/java/$android_pkg_dir" \
   "$android_dir/app/src/main/res/values" \
   "$ios_dir/Host" \
-  "$ios_dir/GoodCitizen"
+  "$ios_dir/$ios_product"
 
 screen_titles=$(jq -r '.app.screens[].title' "$ir_path")
 primary_title=$(printf '%s\n' "$screen_titles" | sed -n '1p')
@@ -2854,7 +3008,7 @@ JAVA
 cat > "$android_dir/app/src/main/java/$android_pkg_dir/AtlasActivity.kt" <<KOTLIN
 package $android_package
 
-object GoodCitizenAtlas {
+object ${ios_product}Atlas {
     val eventTypes = mutableListOf<String>().apply {
 $event_java
     }
@@ -2873,7 +3027,7 @@ KOTLIN
 cat > "$ios_dir/project.yml" <<YAML
 name: $app_id-native-mobile
 options:
-  bundleIdPrefix: app.goodcitizen
+  bundleIdPrefix: app.generated
 targets:
   $app_id:
     type: application
@@ -2892,7 +3046,7 @@ cat > "$ios_dir/Host/App.swift" <<'SWIFT'
 import SwiftUI
 
 @main
-struct GoodCitizenNativeMobileApp: App {
+struct ${ios_product}NativeMobileApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -3064,10 +3218,10 @@ $ios_report_items
 }
 SWIFT
 
-cat > "$ios_dir/GoodCitizen/GoodCitizenApp.swift" <<SWIFT
+cat > "$ios_dir/$ios_product/${ios_product}App.swift" <<SWIFT
 import Foundation
 
-enum GoodCitizenAtlas {
+enum ${ios_product}Atlas {
     static let eventTypes = [
 $event_items
     ]
@@ -3138,27 +3292,43 @@ require_file generated/mobile/ios/Host/ContentView.swift
 
 jq -e '.version == "native-mobile-ir/v1" and .app.id and .app.name and (.app.screens | length > 0)' app-blueprint/mobile.ir.yaml >/dev/null
 sh scripts/render-mobile.sh >/dev/null
+app_id=$(jq -r '.app.id' app-blueprint/mobile.ir.yaml)
+app_name=$(jq -r '.app.name' app-blueprint/mobile.ir.yaml)
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+ios_product=$(printf '%s\n' "$app_name" | awk '
+  {
+    for (i = 1; i <= NF; i++) {
+      gsub(/[^[:alnum:]]/, "", $i)
+      if ($i == "") continue
+      first = substr($i, 1, 1)
+      rest = substr($i, 2)
+      printf "%s%s", toupper(first), rest
+    }
+  }
+')
+[ -n "$ios_product" ] || ios_product=SourceContractApp
 
 require_grep 'com.android.application' generated/mobile/android/build.gradle 'Android Gradle plugin'
 require_grep 'applicationId' generated/mobile/android/app/build.gradle 'Android application id'
 require_grep 'MainActivity' generated/mobile/android/app/src/main/AndroidManifest.xml 'Android launcher activity'
-require_grep 'class MainActivity' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android MainActivity source'
+require_grep 'class MainActivity' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android MainActivity source'
 require_grep 'Theme.Material.Light.NoActionBar' generated/mobile/android/app/src/main/res/values/styles.xml 'Android style'
-if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java; then
+if grep -q 'addMetricCard(content\|addMatterCard(content\|addLabelCard(content' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java; then
   printf '%s\n' 'generated Android MainActivity must not reference an undefined content container' >&2
   exit 1
 fi
 require_grep 'type: application' generated/mobile/ios/project.yml 'iOS app target'
 require_grep 'SwiftUI' generated/mobile/ios/Host/App.swift 'iOS SwiftUI app'
 require_grep 'TabView' generated/mobile/ios/Host/ContentView.swift 'iOS tab shell'
-require_grep 'Atlas Overview' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android atlas overview section'
-require_grep 'Active Matters' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android active matters section'
-require_grep 'Jurisdictions' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android jurisdictions section'
-require_grep 'Discovery Workflows' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android discovery section'
-require_grep 'Simulation' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android simulation section'
-require_grep 'Source Records' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android source records section'
-require_grep 'Privacy Modes' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android privacy modes section'
-require_grep 'Purge Controls' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android purge controls section'
+require_grep 'Atlas Overview' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android atlas overview section'
+require_grep 'Active Matters' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android active matters section'
+require_grep 'Jurisdictions' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android jurisdictions section'
+require_grep 'Discovery Workflows' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android discovery section'
+require_grep 'Simulation' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android simulation section'
+require_grep 'Source Records' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android source records section'
+require_grep 'Privacy Modes' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android privacy modes section'
+require_grep 'Purge Controls' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'Android purge controls section'
 require_grep 'Section("Active Matters")' generated/mobile/ios/Host/ContentView.swift 'iOS active matters section'
 require_grep 'Section("Jurisdictions")' generated/mobile/ios/Host/ContentView.swift 'iOS jurisdictions section'
 require_grep 'Section("Discovery Workflows")' generated/mobile/ios/Host/ContentView.swift 'iOS workflow section'
@@ -3269,11 +3439,11 @@ EOF
 require_file data/runtime-shell-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeStore.java
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeSnapshot.java
 require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
-require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'android runtime shell section'
+require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'android runtime shell section'
 require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
   fi
@@ -3290,12 +3460,12 @@ EOF
     printf '%s\n' generated/mobile/android/app/build.gradle
     printf '%s\n' generated/mobile/android/app/src/main/AndroidManifest.xml
     printf '%s\n' generated/mobile/android/app/src/main/res/values/styles.xml
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasActivity.kt
+    printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$android_pkg_dir"
+    printf 'generated/mobile/android/app/src/main/java/%s/AtlasActivity.kt\n' "$android_pkg_dir"
     printf '%s\n' generated/mobile/ios/project.yml
     printf '%s\n' generated/mobile/ios/Host/App.swift
     printf '%s\n' generated/mobile/ios/Host/ContentView.swift
-    printf '%s\n' generated/mobile/ios/GoodCitizen/GoodCitizenApp.swift
+    printf 'generated/mobile/ios/%s/%sApp.swift\n' "$ios_product" "$ios_product"
   } > "$changed_paths_out"
 
   commit_status="not a git repository"
@@ -4006,8 +4176,11 @@ programming_apply_source_contract_native_mobile_build_evidence_slice() {
   programming_source_contract_native_mobile_source_catalog_ready "$workspace_path" || return 1
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
   [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  build_ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
+  build_app_name=$(programming_native_mobile_ir_app_name "$build_ir_path") || build_app_name=$(programming_spec_app_name "$workspace_path" "$prompt_text")
+  build_ios_product=$(programming_native_mobile_ios_product_name_from_app_name "$build_app_name")
 
-  cat > "$workspace_path/data/build-evidence-contract.json" <<'EOF'
+  cat > "$workspace_path/data/build-evidence-contract.json" <<EOF
 {
   "contractKind": "source-backed-native-mobile-build-evidence/v1",
   "androidBuild": {
@@ -4015,7 +4188,7 @@ programming_apply_source_contract_native_mobile_build_evidence_slice() {
     "requiredEvidence": ["stdout/stderr capture", "artifact path", "timestamp", "failure summary"]
   },
   "iosBuild": {
-    "commands": ["xcodebuild -scheme GoodCitizen -sdk iphonesimulator build", "xcodebuild test -scheme GoodCitizen -sdk iphonesimulator"],
+    "commands": ["xcodebuild -scheme $build_ios_product -sdk iphonesimulator build", "xcodebuild test -scheme $build_ios_product -sdk iphonesimulator"],
     "requiredEvidence": ["stdout/stderr capture", "derived-data path", "timestamp", "failure summary"]
   },
   "deviceEvidence": {
@@ -4029,21 +4202,21 @@ programming_apply_source_contract_native_mobile_build_evidence_slice() {
 }
 EOF
 
-  cat > "$workspace_path/docs/build-evidence.md" <<'EOF'
+  cat > "$workspace_path/docs/build-evidence.md" <<EOF
 # Build Evidence
 
 This file defines the governed build-and-release evidence boundary for the generated mobile app. It is intentionally a no-overclaim gate: broad completion language stays blocked until actual Android/iOS build outputs, simulator/device smoke evidence, signing readiness, and packaging evidence are collected.
 
 ## Android
 
-- Command contract: `./gradlew assembleDebug`
-- Command contract: `./gradlew test`
+- Command contract: ./gradlew assembleDebug
+- Command contract: ./gradlew test
 - Required evidence: stdout/stderr capture, built artifact path, timestamp, failure summary
 
 ## iOS
 
-- Command contract: `xcodebuild -scheme GoodCitizen -sdk iphonesimulator build`
-- Command contract: `xcodebuild test -scheme GoodCitizen -sdk iphonesimulator`
+- Command contract: xcodebuild -scheme $build_ios_product -sdk iphonesimulator build
+- Command contract: xcodebuild test -scheme $build_ios_product -sdk iphonesimulator
 - Required evidence: stdout/stderr capture, derived-data path, timestamp, failure summary
 
 ## Device and Release Gates
@@ -4479,18 +4652,21 @@ programming_apply_source_contract_native_mobile_runtime_shell_slice() {
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
   [ -f "$workspace_path/scripts/validate.sh" ] || return 1
   [ -f "$workspace_path/scripts/render-mobile.sh" ] || return 1
+  runtime_shell_ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
+  runtime_shell_app_id=$(programming_native_mobile_ir_app_id "$runtime_shell_ir_path") || runtime_shell_app_id=$(programming_app_id_from_name "$(programming_spec_app_name "$workspace_path" "$prompt_text")")
+  runtime_shell_android_pkg_dir=$(programming_native_mobile_android_pkg_dir_from_app_id "$runtime_shell_app_id")
 
-  cat > "$workspace_path/data/runtime-shell-contract.json" <<'EOF'
+  cat > "$workspace_path/data/runtime-shell-contract.json" <<EOF
 {
   "contractKind": "source-backed-native-mobile-runtime-shell/v1",
   "runtimeProjection": {
     "generatedArtifacts": [
-      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java",
-      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java",
+      "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java",
+      "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java",
       "generated/mobile/ios/Host/AtlasRuntimeStore.swift"
     ],
     "surfaceBindings": [
-      "generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java",
+      "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java",
       "generated/mobile/ios/Host/ContentView.swift"
     ],
     "requiresNormalRenderPipeline": true
@@ -4525,7 +4701,7 @@ command -v jq >/dev/null 2>&1 || { printf '%s\n' 'render-runtime-shell: jq is re
 render_runtime_app_id=$(jq -r '.app.id' "$render_runtime_ir_path")
 render_runtime_package_part=$(printf '%s' "$render_runtime_app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
 [ -n "$render_runtime_package_part" ] || render_runtime_package_part=source_contract_app
-render_runtime_android_package="app.goodcitizen.$render_runtime_package_part"
+render_runtime_android_package="app.generated.$render_runtime_package_part"
 render_runtime_android_pkg_dir=$(printf '%s' "$render_runtime_android_package" | tr '.' '/')
 render_runtime_android_java_dir=$render_runtime_android_dir/app/src/main/java/$render_runtime_android_pkg_dir
 render_runtime_ios_host_dir=$render_runtime_ios_dir/Host
@@ -4707,9 +4883,12 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
-android_main=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
-android_store=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
-android_snapshot=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+app_id=$(jq -r '.app.id' "$root/app-blueprint/mobile.ir.yaml")
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+android_main=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
+android_store=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeStore.java
+android_snapshot=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeSnapshot.java
 ios_content=$root/generated/mobile/ios/Host/ContentView.swift
 ios_store=$root/generated/mobile/ios/Host/AtlasRuntimeStore.swift
 
@@ -4771,11 +4950,11 @@ EOF
 require_file data/runtime-shell-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
-require_file generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeStore.java
+require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeSnapshot.java
 require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
-require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'android runtime shell section'
+require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'android runtime shell section'
 require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
     chmod +x "$workspace_path/scripts/validate.sh"
@@ -4790,16 +4969,16 @@ EOF
     printf '%s\n' scripts/render-runtime-shell.sh
     printf '%s\n' scripts/validate.sh
     printf '%s\n' scripts/verify-runtime-shell.sh
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java
-    printf '%s\n' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
+    printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
+    printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
+    printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
     printf '%s\n' generated/mobile/ios/Host/AtlasRuntimeStore.swift
     printf '%s\n' generated/mobile/ios/Host/ContentView.swift
   } > "$changed_paths_out"
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeSnapshot.java generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/AtlasRuntimeStore.java generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
