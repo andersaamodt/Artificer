@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 
 private let fallbackProjectDir = "/Users/andersaamodt/git/artificer"
 private let appDisplayName = "Artificer"
+private let localSessionPreviewMessageLimit = 48
 
 private func plainText(from item: Any?) -> String? {
   if let string = item as? String {
@@ -8640,9 +8641,16 @@ private final class ArtificerModel: ObservableObject {
     guard FileManager.default.fileExists(atPath: conversationURL.path) else { return nil }
     let queue = queueStateFromFilesystem(conversationURL)
     let messagesURL = conversationURL.appendingPathComponent("messages", isDirectory: true)
-    let messages = listFileURLs(at: messagesURL)
+    let messageFiles = listFileURLs(at: messagesURL)
       .filter { $0.pathExtension == "txt" }
       .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    let recentMessageFiles: ArraySlice<URL>
+    if messageFiles.count > localSessionPreviewMessageLimit {
+      recentMessageFiles = messageFiles.suffix(localSessionPreviewMessageLimit)
+    } else {
+      recentMessageFiles = ArraySlice(messageFiles)
+    }
+    let messages = recentMessageFiles
       .compactMap(messageFromFilesystem)
     return SessionDetail(
       id: sessionID,
