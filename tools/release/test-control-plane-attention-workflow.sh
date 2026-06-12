@@ -74,7 +74,6 @@ project_json=$(run_client project add --path "$repo_root" --name "Artificer Repo
 workspace_id=$(json_query "$project_json" '((data.get("workspace") or {}).get("id") or "")')
 session_json=$(run_client session create --workspace-id "$workspace_id" --title "Attention Smoke")
 conversation_id=$(json_query "$session_json" '((data.get("session") or {}).get("id") or "")')
-run_client session message --workspace-id "$workspace_id" --conversation-id "$conversation_id" --prompt "Inspect README.md and ask before dangerous commands." --run-mode programming >/dev/null
 
 invoke_post "action=assay_inject_approval_request&workspace_id=$workspace_id&conversation_id=$conversation_id&command=./deploy.sh%20--env%20prod&reason=attention-test" >/dev/null
 attention_json=$(run_client attention list)
@@ -94,6 +93,7 @@ attention_json=$(run_client attention list)
 decision_json=$(run_client attention decision-answer --workspace-id "$workspace_id" --conversation-id "$conversation_id" --answer "Wait for logs")
 [ "$(json_query "$decision_json" 'data.get("success")')" = "true" ] || fail "decision answer failed"
 [ "$(json_query "$decision_json" '(((data.get("session") or {}).get("decision_request")) is None)')" = "true" ] || fail "decision answer should clear decision request"
+[ "$(json_query "$decision_json" '((data.get("session") or {}).get("queue") or {}).get("pending", 0) >= 1')" = "true" ] || fail "decision answer should queue a continuation"
 [ "$(json_query "$decision_json" 'len(((data.get("session") or {}).get("messages") or [])) >= 2')" = "true" ] || fail "decision answer should append a decision message"
 
 printf '%s\n' "ok control-plane attention workflow: approval and decision requests are listed, answered, and reflected back into session state"
