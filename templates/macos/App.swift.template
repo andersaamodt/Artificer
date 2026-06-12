@@ -3918,10 +3918,39 @@ private struct PromptTextEditor: NSViewRepresentable {
 }
 
 private final class PromptNSTextView: NSTextView {
+  private static weak var activeInstance: PromptNSTextView?
+  private static var latestKnownText = ""
+
   var onSend: (() -> Void)?
   var onImmediateSend: (() -> Void)?
 
+  class func currentComposerText() -> String? {
+    if let activeInstance {
+      return activeInstance.string
+    }
+    return latestKnownText
+  }
+
+  private func trackAsActiveComposer() {
+    Self.activeInstance = self
+    Self.latestKnownText = string
+  }
+
+  override func becomeFirstResponder() -> Bool {
+    let accepted = super.becomeFirstResponder()
+    if accepted {
+      trackAsActiveComposer()
+    }
+    return accepted
+  }
+
+  override func didChangeText() {
+    super.didChangeText()
+    trackAsActiveComposer()
+  }
+
   override func keyDown(with event: NSEvent) {
+    trackAsActiveComposer()
     let relevantModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
     let isReturn = event.keyCode == 36 || event.keyCode == 76
     if isReturn && (relevantModifiers == .command || relevantModifiers == .control) {
@@ -8083,7 +8112,19 @@ private final class ArtificerModel: ObservableObject {
 
   private func reconcilePendingPrompts(with session: SessionDetail) {
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
-    guard let pending = pendingPromptMessagesBySessionKey[key], !pending.isEmpty else { return }
+    let sessionIsRunning =
+      session.queue.running > 0 ||
+      session.queue.lastStatus == "running" ||
+      session.trace.events.contains(where: { $0.status == "running" })
+    guard let pending = pendingPromptMessagesBySessionKey[key], !pending.isEmpty else {
+      if sessionIsRunning {
+        pendingPromptStatusBySessionKey[key] = "Thinking..."
+      } else {
+        pendingPromptStatusBySessionKey.removeValue(forKey: key)
+      }
+      optimisticPromptRevision += 1
+      return
+    }
     let remaining = pending.filter { message in
       !messagesContainUserPrompt(session.messages, content: message.content)
     }
@@ -8092,7 +8133,7 @@ private final class ArtificerModel: ObservableObject {
     } else {
       pendingPromptMessagesBySessionKey[key] = remaining
     }
-    if session.queue.running > 0 || session.queue.lastStatus == "running" || session.trace.events.contains(where: { $0.status == "running" }) {
+    if sessionIsRunning {
       pendingPromptStatusBySessionKey[key] = "Thinking..."
     } else if remaining.isEmpty {
       pendingPromptStatusBySessionKey.removeValue(forKey: key)
@@ -8136,6 +8177,12 @@ private final class ArtificerModel: ObservableObject {
 
   func preserveCurrentPromptDraft() {
     updateActivePromptDraft(prompt)
+  }
+
+  private func synchronizePromptFromLiveComposer() {
+    guard let liveText = PromptNSTextView.currentComposerText(), liveText != prompt else { return }
+    prompt = liveText
+    updateActivePromptDraft(liveText)
   }
 
   func restorePromptDraft(for session: SessionDetail) {
@@ -8415,17 +8462,7 @@ private final class ArtificerModel: ObservableObject {
     if selectedProjectID != nil { return true }
     if !workspaceOrderIDs.isEmpty { return true }
     if !conversationOrderIDsByWorkspace.isEmpty { return true }
-    let environment = ProcessInfo.processInfo.environment
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    let stateRoot: URL
-    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
-      stateRoot = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
-    } else {
-      stateRoot = home.appendingPathComponent(".local", isDirectory: true)
-        .appendingPathComponent("state", isDirectory: true)
-    }
-    let workspacesURL = stateRoot
-      .appendingPathComponent("artificer", isDirectory: true)
+    let workspacesURL = startupStateRootURL()
       .appendingPathComponent("workspaces", isDirectory: true)
     guard let entries = try? FileManager.default.contentsOfDirectory(
       at: workspacesURL,
@@ -8502,7 +8539,6 @@ private final class ArtificerModel: ObservableObject {
   private func loadStartupSidebarCacheFromDisk() -> Bool {
     let expectsProjects = startupSnapshotExpectsProjects()
     let cacheURL = startupStateRootURL()
-      .appendingPathComponent("artificer", isDirectory: true)
       .appendingPathComponent("state-light-cache.json")
     guard let data = try? Data(contentsOf: cacheURL),
           let response = try? JSONDecoder().decode(StartupSidebarResponse.self, from: data) else {
@@ -8517,13 +8553,44 @@ private final class ArtificerModel: ObservableObject {
 
   private func startupStateRootURL() -> URL {
     let environment = ProcessInfo.processInfo.environment
+    if let explicit = environment["ARTIFICER_DATA_ROOT"], !explicit.isEmpty {
+      return URL(fileURLWithPath: explicit, isDirectory: true)
+    }
     let home = FileManager.default.homeDirectoryForCurrentUser
+    let wizardryDir = environment["WIZARDRY_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
+      .appendingPathComponent(".wizardry", isDirectory: true).path
+    let bundledSiteDataCommand = URL(fileURLWithPath: wizardryDir, isDirectory: true)
+      .appendingPathComponent("spells", isDirectory: true)
+      .appendingPathComponent(".imps", isDirectory: true)
+      .appendingPathComponent("cgi", isDirectory: true)
+      .appendingPathComponent("get-site-data-dir")
+    if FileManager.default.fileExists(atPath: bundledSiteDataCommand.path) {
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/bin/sh")
+      process.arguments = [bundledSiteDataCommand.path, "artificer"]
+      let outputPipe = Pipe()
+      process.standardOutput = outputPipe
+      process.standardError = Pipe()
+      do {
+        try process.run()
+        process.waitUntilExit()
+        let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+          .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if process.terminationStatus == 0 && !output.isEmpty {
+          return URL(fileURLWithPath: output, isDirectory: true)
+        }
+      } catch {
+        // Fall through to the standard local-state fallback.
+      }
+    }
     if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
       return URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
     }
     return home
       .appendingPathComponent(".local", isDirectory: true)
       .appendingPathComponent("state", isDirectory: true)
+      .appendingPathComponent("artificer", isDirectory: true)
   }
 
   private func applyStartupSidebarSnapshot(_ response: StartupSidebarResponse, priorSelection: String?) {
@@ -9508,6 +9575,7 @@ private final class ArtificerModel: ObservableObject {
 
   private func sendPrompt(runAfterQueue: Bool) async {
     guard !isSubmittingPrompt else { return }
+    synchronizePromptFromLiveComposer()
     var text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let projectID = selectedProjectID, !text.isEmpty || !pendingAttachments.isEmpty else { return }
     let originalPrompt = prompt
@@ -9602,14 +9670,18 @@ private final class ArtificerModel: ObservableObject {
     startSubmissionRefresh(projectID: projectID, sessionID: sessionID)
     defer { stopSubmissionRefresh() }
     let result = await runBackend("session-run-next", projectID, sessionID)
-    if let response = decode(SessionResponse.self, from: result) {
+    if let response = decode(SessionRunNextResponse.self, from: result) {
       cacheSessionDetail(response.session)
       selectedSession = response.session
       reconcilePendingPrompts(with: response.session)
-      await loadAllSessions(status: nil)
       await loadQueueItems()
-      await loadGitStatusAndBranches()
-      statusMessage = statusWhenDone
+      if response.hasItem || response.session.queue.running > 0 || response.session.queue.pending > 0 {
+        await loadAllSessions(status: nil)
+        await loadGitStatusAndBranches()
+        statusMessage = statusWhenDone
+      } else {
+        statusMessage = "Nothing queued."
+      }
     } else {
       setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Thinking failed.")
     }
@@ -12177,6 +12249,18 @@ private struct SessionsResponse: Decodable {
 private struct SessionResponse: Decodable {
   let success: Bool
   let session: SessionDetail
+}
+
+private struct SessionRunNextResponse: Decodable {
+  let success: Bool
+  let hasItem: Bool
+  let session: SessionDetail
+
+  enum CodingKeys: String, CodingKey {
+    case success
+    case hasItem = "has_item"
+    case session
+  }
 }
 
 private struct SessionTraceResponse: Decodable {
