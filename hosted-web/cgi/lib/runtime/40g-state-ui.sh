@@ -1224,17 +1224,17 @@ promote_scratch_files() {
 }
 
 state_light_cache_ttl_sec() {
-  ttl_raw=${ARTIFICER_STATE_LIGHT_CACHE_TTL_SEC:-6}
+  ttl_raw=${ARTIFICER_STATE_LIGHT_CACHE_TTL_SEC:-300}
   case "$ttl_raw" in
     ""|*[!0-9]*)
-      ttl_raw=6
+      ttl_raw=300
       ;;
   esac
   if [ "$ttl_raw" -lt 1 ]; then
     ttl_raw=1
   fi
-  if [ "$ttl_raw" -gt 120 ]; then
-    ttl_raw=120
+  if [ "$ttl_raw" -gt 86400 ]; then
+    ttl_raw=86400
   fi
   printf '%s' "$ttl_raw"
 }

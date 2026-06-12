@@ -7049,6 +7049,9 @@ private final class ArtificerModel: ObservableObject {
     if activeDraftProjectID != nil || selectedSession != nil {
       return false
     }
+    if selectedSessionID != nil {
+      return true
+    }
     if creatingSessionProjectIDs.contains(selectedProjectID) {
       return true
     }
@@ -8285,19 +8288,7 @@ private final class ArtificerModel: ObservableObject {
 
   var startupPresentationReady: Bool {
     guard startupSidebarReady else { return false }
-    if projects.isEmpty {
-      return !startupSnapshotExpectsProjects()
-    }
-    let visibleProjectIDs = Set(projects.map(\.id))
-    let loadedProjectIDs = Set(sessionsByProject.keys).intersection(visibleProjectIDs)
-    guard loadedProjectIDs.count >= visibleProjectIDs.count else { return false }
-    if let selectedProjectID {
-      guard sessionsByProject[selectedProjectID] != nil else { return false }
-      if selectedSessionID != nil && selectedSession == nil {
-        return false
-      }
-    }
-    return true
+    return !projects.isEmpty || !startupSnapshotExpectsProjects()
   }
 
   var dictationElapsedText: String {
@@ -8377,19 +8368,47 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
-    if await loadStartupSidebarSnapshot() {
-      await loadWorkspaceDraftSummaries(for: projects)
-      await loadSessionsForSelection(status: "Threads loaded.")
+    if loadStartupSidebarCacheFromDisk() {
       startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: true)
+      }
+      return
+    }
+    if await loadStartupSidebarSnapshot() {
+      startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
+      }
       return
     }
     guard await loadStartupProjectSnapshot() else {
       statusMessage = "Runtime is still loading."
       return
     }
-    await loadWorkspaceDraftSummaries(for: projects)
-    await loadAllSessions(status: "Threads loaded.", includeAllProjects: true)
     startupSidebarReady = true
+    statusMessage = "Threads loaded."
+    Task { [weak self] in
+      await self?.finishStartupHydration(refreshSidebarSnapshot: false, includeAllProjects: true)
+    }
+  }
+
+  private func finishStartupHydration(
+    refreshSidebarSnapshot: Bool,
+    includeAllProjects: Bool = false
+  ) async {
+    if refreshSidebarSnapshot {
+      let _ = await refreshStartupSidebarSnapshotFromBackend()
+    }
+    await loadWorkspaceDraftSummaries(for: projects)
+    if includeAllProjects {
+      await loadAllSessions(status: "Threads loaded.", includeAllProjects: true)
+    } else {
+      await loadSessionsForSelection(status: "Threads loaded.")
+    }
+    await enrichProjectCatalogAfterStartup()
   }
 
   private func startupSnapshotExpectsProjects() -> Bool {
@@ -8470,6 +8489,43 @@ private final class ArtificerModel: ObservableObject {
     return true
   }
 
+  private func refreshStartupSidebarSnapshotFromBackend() async -> Bool {
+    let prior = selectedProjectID
+    let result = await runBackend("projects-state-light", trackBusy: false)
+    guard let response = decode(StartupSidebarResponse.self, from: result) else {
+      return false
+    }
+    applyStartupSidebarSnapshot(response, priorSelection: prior)
+    return true
+  }
+
+  private func loadStartupSidebarCacheFromDisk() -> Bool {
+    let expectsProjects = startupSnapshotExpectsProjects()
+    let cacheURL = startupStateRootURL()
+      .appendingPathComponent("artificer", isDirectory: true)
+      .appendingPathComponent("state-light-cache.json")
+    guard let data = try? Data(contentsOf: cacheURL),
+          let response = try? JSONDecoder().decode(StartupSidebarResponse.self, from: data) else {
+      return false
+    }
+    if response.workspaces.isEmpty && expectsProjects {
+      return false
+    }
+    applyStartupSidebarSnapshot(response, priorSelection: selectedProjectID)
+    return true
+  }
+
+  private func startupStateRootURL() -> URL {
+    let environment = ProcessInfo.processInfo.environment
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
+      return URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+    }
+    return home
+      .appendingPathComponent(".local", isDirectory: true)
+      .appendingPathComponent("state", isDirectory: true)
+  }
+
   private func applyStartupSidebarSnapshot(_ response: StartupSidebarResponse, priorSelection: String?) {
     let snapshotProjects = response.workspaces.map(\.project)
     applyProjectCatalog(snapshotProjects, priorSelection: priorSelection)
@@ -8487,6 +8543,7 @@ private final class ArtificerModel: ObservableObject {
     } else {
       sessions = []
     }
+    normalizeLoadedSelection()
   }
 
   private func enrichProjectCatalogAfterStartup() async {
@@ -8518,6 +8575,41 @@ private final class ArtificerModel: ObservableObject {
     if let selectedProjectID {
       expandedProjectIDs.insert(selectedProjectID)
     }
+    normalizeLoadedSelection()
+  }
+
+  private func normalizeLoadedSelection() {
+    guard let selectedProjectID else {
+      selectedSessionID = nil
+      selectedSession = nil
+      return
+    }
+    if let selectedSession, selectedSession.workspaceID != selectedProjectID {
+      self.selectedSession = nil
+    }
+    guard let loadedSessions = sessionsByProject[selectedProjectID] else { return }
+    guard let selectedSessionID else { return }
+    if !loadedSessions.contains(where: { $0.id == selectedSessionID }) {
+      self.selectedSessionID = nil
+      self.selectedSession = nil
+    }
+  }
+
+  private func sanitizedSelectedConversationID(
+    _ candidate: String?,
+    workspaceID: String?,
+    conversationOrder: [String: [String]]
+  ) -> String? {
+    guard let candidate else { return nil }
+    let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedCandidate.isEmpty else { return nil }
+    guard let workspaceID else { return trimmedCandidate }
+    let trimmedWorkspaceID = workspaceID.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedWorkspaceID.isEmpty else { return trimmedCandidate }
+    guard let orderedIDs = conversationOrder[trimmedWorkspaceID], !orderedIDs.isEmpty else {
+      return trimmedCandidate
+    }
+    return orderedIDs.contains(trimmedCandidate) ? trimmedCandidate : nil
   }
 
   func loadPreferences() async {
@@ -9784,9 +9876,16 @@ private final class ArtificerModel: ObservableObject {
       selectedProjectID = value
       expandedProjectIDs.insert(value)
     }
-    if let value = prefs["selected_conversation_id"], !value.isEmpty {
+    if let value = sanitizedSelectedConversationID(
+      prefs["selected_conversation_id"],
+      workspaceID: selectedProjectID,
+      conversationOrder: conversationOrderIDsByWorkspace
+    ) {
       selectedSessionID = value
+    } else {
+      selectedSessionID = nil
     }
+    normalizeLoadedSelection()
   }
 
   func setDesktopPref(_ key: String, enabled: Bool) async {
@@ -9873,9 +9972,16 @@ private final class ArtificerModel: ObservableObject {
     if !prefs.selectedWorkspaceID.isEmpty {
       selectedProjectID = prefs.selectedWorkspaceID
     }
-    if !prefs.selectedConversationID.isEmpty {
-      selectedSessionID = prefs.selectedConversationID
+    if let value = sanitizedSelectedConversationID(
+      prefs.selectedConversationID,
+      workspaceID: selectedProjectID,
+      conversationOrder: conversationOrderIDsByWorkspace
+    ) {
+      selectedSessionID = value
+    } else {
+      selectedSessionID = nil
     }
+    normalizeLoadedSelection()
     pruneSidebarOrdering()
     remoteBridgeEnabled = prefs.remoteBridge
     remoteTorEnabled = prefs.remoteTor
