@@ -1463,7 +1463,7 @@ programming_source_contract_native_mobile_ui_sections_ready() {
 programming_source_contract_native_mobile_runtime_progression_ready() {
   workspace_path=$1
   programming_source_contract_native_mobile_ui_sections_ready "$workspace_path" && return 0
-  programming_source_contract_native_mobile_app_depth_ready "$workspace_path" && return 0
+  programming_source_contract_native_mobile_platform_ready "$workspace_path" && return 0
   return 1
 }
 
@@ -1714,6 +1714,46 @@ programming_native_mobile_android_java_dir_from_ir() {
   printf 'generated/mobile/android/app/src/main/java/%s\n' "$android_pkg_dir"
 }
 
+programming_native_mobile_spec_coverage_summary_set() {
+  coverage_path=$1
+  target_sentence=$2
+  [ -f "$coverage_path" ] || return 1
+  [ -n "$(trim "$target_sentence")" ] || return 1
+
+  python3 - "$coverage_path" "$target_sentence" <<'EOF'
+import sys
+
+coverage_path = sys.argv[1]
+target = sys.argv[2]
+known = [
+    "The scaffold is intentionally offline-first. Legal source data, jurisdiction catalogs, encryption, and live map geometry remain future implementation layers; the v1 skeleton establishes the typed source-of-truth and validation contract.",
+    "The current implementation is scaffold-depth and offline-first. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers.",
+    "The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence.",
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence.",
+]
+
+with open(coverage_path, "r", encoding="utf-8") as fh:
+    text = fh.read()
+
+updated = text
+for sentence in known:
+    if sentence in updated:
+        updated = updated.replace(sentence, target)
+
+if target not in updated:
+    stripped = updated.rstrip()
+    updated = (stripped + "\n\n" if stripped else "") + target + "\n"
+
+if updated != text:
+    with open(coverage_path, "w", encoding="utf-8") as fh:
+        fh.write(updated)
+EOF
+}
+
 programming_apply_source_contract_native_mobile_scaffold() {
   workspace_path=$1
   prompt_text=$2
@@ -1763,7 +1803,14 @@ EOF
       "realms": ["Civic", "Place", "Voluntary"],
       "metrics": ["Legibility", "Compliance", "Threat Exposure", "Burden", "Complexity", "Confidence"],
       "statusValues": ["Compliant", "Noncompliance Observed", "Unchecked", "Indeterminate", "Potential", "Threat Acknowledged"],
-      "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
+      "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
+      "eventTypes": ["moved", "bought vehicle", "received notice", "started business", "subscription renewed", "life object changed"],
+      "procedureSteps": ["notice", "final notice", "fine", "hearing", "cure period", "suspension", "collections", "appeal"],
+      "simulationScenarios": ["move jurisdiction", "buy vehicle", "adopt pet", "start home business", "miss renewal", "receive agency letter"],
+      "mitigationOptions": ["comply", "obtain permit", "keep record", "challenge decision", "request extension", "accept risk"],
+      "deadlineTypes": ["filing", "renewal", "notice response", "hearing date", "recurring payment", "record retention"],
+      "sourceInspection": ["authority type", "effective date", "jurisdictional scope", "confidence", "contradiction flags", "challenge path"],
+      "purgeControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
     },
     "screens": [
       {
@@ -1894,7 +1941,9 @@ EOF
         "burden": "medium",
         "risk": "medium",
         "source": "state vehicle code placeholder",
-        "procedure": ["notice", "fine", "registration hold"]
+        "procedure": ["notice", "fine", "registration hold"],
+        "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
+        "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
       },
       {
         "id": "pet.license",
@@ -1905,7 +1954,9 @@ EOF
         "burden": "low",
         "risk": "low",
         "source": "municipal animal rule placeholder",
-        "procedure": ["notice", "fee"]
+        "procedure": ["notice", "fee"],
+        "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
+        "mitigations": ["apply for license", "upload proof of vaccination"]
       },
       {
         "id": "subscription.renewal",
@@ -1916,11 +1967,33 @@ EOF
         "burden": "recurring",
         "risk": "low",
         "source": "service terms placeholder",
-        "procedure": ["renewal notice", "billing"]
+        "procedure": ["renewal notice", "billing"],
+        "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
+        "mitigations": ["cancel before renewal", "export contract terms"]
       }
     ],
+    "events": [
+      {"id": "event.move", "type": "moved", "triggers": ["vehicle.registration", "pet.license"]},
+      {"id": "event.notice", "type": "received notice", "triggers": ["notice.response.deadline"]},
+      {"id": "event.business", "type": "started business", "triggers": ["business.license", "sales.tax"]},
+      {"id": "event.subscription", "type": "subscription renewed", "triggers": ["subscription.renewal"]}
+    ],
+    "procedures": [
+      {"id": "notice.response", "steps": ["notice", "cure period", "hearing", "appeal"], "escalatesTo": "fine"},
+      {"id": "license.failure", "steps": ["notice", "final notice", "fine", "collections"], "escalatesTo": "collections"}
+    ],
+    "simulations": [
+      {"id": "move.jurisdiction", "title": "Move to another city", "adds": ["voter.address", "pet.license"], "changes": ["tax district"]},
+      {"id": "start.business", "title": "Start a home business", "adds": ["business.license", "sales.tax"]}
+    ],
     "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas"],
-    "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
+    "sourceInspection": [
+      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
+      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
+      {"sourceId": "subscription.terms.placeholder", "authorityType": "contract", "effectiveDate": "placeholder", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
+    ],
+    "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
+    "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
   }
 }
 EOF
@@ -3791,9 +3864,9 @@ programming_apply_source_contract_native_mobile_app_depth_slice() {
 }
 EOF
 
-  coverage_tmp="$workspace_path/docs/spec-coverage.md.tmp"
-  sed 's/The current implementation is scaffold-depth and offline-first\. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers\./The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers./' \
-    "$workspace_path/docs/spec-coverage.md" > "$coverage_tmp" && mv "$coverage_tmp" "$workspace_path/docs/spec-coverage.md"
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
+    "The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers."
   if ! grep -q '## App-Depth Source Contract' "$workspace_path/docs/spec-coverage.md"; then
     cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
 
@@ -3959,17 +4032,9 @@ The current implementation includes a runtime-state source-backed implementation
 | Offline recovery | `data/runtime-state-contract.json` `offlineRecovery` | `scripts/verify-runtime-contract.sh` |
 EOF
   fi
-  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    "The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers.",
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
     "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers."
-)
-path.write_text(text)
-EOF
 
   if ! grep -q 'runtime-state contract' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
@@ -4103,17 +4168,9 @@ The current implementation includes a source-catalog source-backed implementatio
 | Contradiction tracking | `data/source-catalog-contract.json` `contradictionTracking` | `scripts/verify-source-catalogs.sh` |
 EOF
   fi
-  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers.",
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
     "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers."
-)
-path.write_text(text)
-EOF
 
   if ! grep -q 'source-catalog contract' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
@@ -4274,17 +4331,9 @@ The current implementation includes a build-evidence source-backed implementatio
 | Release prerequisites | `data/build-evidence-contract.json` `releasePrerequisites` | `scripts/verify-build-contract.sh` |
 EOF
   fi
-  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers.",
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
     "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence."
-)
-path.write_text(text)
-EOF
 
   if ! grep -q 'build-evidence contract' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
@@ -4577,17 +4626,9 @@ The current implementation includes a local build smoke evidence layer. This rec
 | Blocker honesty | `docs/build-evidence.md` `Local Build Smoke` | `scripts/verify-build-smoke.sh` |
 EOF
   fi
-  python3 - "$workspace_path/docs/spec-coverage.md" <<'EOF'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-text = path.read_text()
-text = text.replace(
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence.",
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
     "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence."
-)
-path.write_text(text)
-EOF
 
   if ! grep -q 'build-smoke evidence' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
@@ -4952,12 +4993,9 @@ The current implementation includes a generated runtime-shell layer. This binds 
 EOF
   fi
 
-  runtime_shell_old_sentence='The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence.'
-  runtime_shell_new_sentence='The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence.'
-  if grep -qF "$runtime_shell_old_sentence" "$workspace_path/docs/spec-coverage.md" 2>/dev/null; then
-    runtime_shell_tmp_doc=$(mktemp)
-    sed "s|$runtime_shell_old_sentence|$runtime_shell_new_sentence|" "$workspace_path/docs/spec-coverage.md" > "$runtime_shell_tmp_doc" && mv "$runtime_shell_tmp_doc" "$workspace_path/docs/spec-coverage.md"
-  fi
+  programming_native_mobile_spec_coverage_summary_set \
+    "$workspace_path/docs/spec-coverage.md" \
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
   if ! grep -q 'verify-runtime-shell.sh' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'

@@ -4266,6 +4266,22 @@ Repeated malformed controller recoveries triggered deterministic best-effort fin
           stream_emit_line "$stream_output_file" "Step $iteration governed gate withheld DONE: $governed_gate_reason"
         fi
       fi
+      if [ "$next_mode" = "DONE" ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         ! programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
+        next_mode="IMPLEMENT"
+        transition_reason_runtime="native-mobile full-spec frontier not reached"
+        done_claim="no"
+        state_set "$state_file" "blocking" "native-mobile full-spec frontier not reached"
+        if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
+          assistant_output=""
+        fi
+        stream_emit_line "$stream_output_file" "Step $iteration completion gate withheld DONE: native-mobile full-spec frontier not reached."
+      fi
 
       state_set "$state_file" "mode" "$next_mode"
       state_set "$state_file" "transition_reason" "$transition_reason_runtime"
@@ -4967,6 +4983,16 @@ EOF
     fi
 
     source_contract_verified_final_after_programming=$(trim "${source_contract_verify_preserved_final-}")
+    if [ -n "$source_contract_verified_final_after_programming" ] && \
+       [ "$final_state_mode" = "DONE" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+       programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path" && \
+       ! printf '%s' "$source_contract_verified_final_after_programming" | grep -qi 'runtime-shell layer'; then
+      source_contract_verified_final_after_programming=""
+    fi
     if [ -z "$source_contract_verified_final_after_programming" ] && \
        [ "$final_state_mode" = "DONE" ] && \
        [ "$programming_capability_active" -eq 1 ] && \
