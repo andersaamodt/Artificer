@@ -1012,6 +1012,21 @@ done
   exit 1
 }
 
+(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null) || {
+  printf '%s\n' "runtime-shell renderer should be idempotent across reruns" >&2
+  exit 1
+}
+
+if [ "$(grep -c 'AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);' "$workspace/$expected_android_java_dir/MainActivity.java")" -ne 1 ]; then
+  printf '%s\n' "runtime-shell reruns should keep exactly one Android runtime-store binding" >&2
+  exit 1
+fi
+
+if [ "$(grep -c '@StateObject private var runtimeStore = AtlasRuntimeStore()' "$workspace/generated/mobile/ios/Host/ContentView.swift")" -ne 1 ]; then
+  printf '%s\n' "runtime-shell reruns should keep exactly one iOS runtime-store binding" >&2
+  exit 1
+fi
+
 for generated_script in \
   scripts/validate.sh \
   scripts/render-mobile.sh \

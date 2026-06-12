@@ -4828,9 +4828,14 @@ final class AtlasRuntimeStore: ObservableObject {
 SWIFT
 
   render_runtime_main_activity=$render_runtime_android_java_dir/MainActivity.java
-  if [ -f "$render_runtime_main_activity" ] && ! grep -q 'AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);' "$render_runtime_main_activity" 2>/dev/null; then
+  if [ -f "$render_runtime_main_activity" ]; then
     render_runtime_tmp_main=$(mktemp)
     awk '
+      /AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore\(this\);/ { next }
+      /AtlasRuntimeSnapshot runtimeSnapshot = runtimeStore.loadDefaultState\(\);/ { next }
+      /addSubtitle\(root, runtimeSnapshot.summaryLine\(\)\);/ { next }
+      /addLabelCard\(root, "Runtime Shell", runtimeSnapshot.runtimeShellDetail\(\)\);/ { next }
+      /addSubtitle\(root, "Offline-first atlas of obligations, deadlines, source confidence, and active matters."\);/ { next }
       /LinearLayout root = new LinearLayout\(this\);/ && render_runtime_insert_store == 0 {
         print
         print "        AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);"
@@ -4838,20 +4843,30 @@ SWIFT
         render_runtime_insert_store = 1
         next
       }
-      /addSubtitle\(root, "Offline-first atlas of obligations, deadlines, source confidence, and active matters."\);/ && render_runtime_insert_section == 0 {
+      /addSectionTitle\(root, "Atlas Overview"\);/ && render_runtime_insert_section == 0 {
         print "        addSubtitle(root, runtimeSnapshot.summaryLine());"
         print "        addLabelCard(root, \"Runtime Shell\", runtimeSnapshot.runtimeShellDetail());"
         render_runtime_insert_section = 1
-        next
       }
       { print }
     ' "$render_runtime_main_activity" > "$render_runtime_tmp_main" && mv "$render_runtime_tmp_main" "$render_runtime_main_activity"
   fi
 
   render_runtime_content_view=$render_runtime_ios_host_dir/ContentView.swift
-  if [ -f "$render_runtime_content_view" ] && ! grep -q '@StateObject private var runtimeStore = AtlasRuntimeStore()' "$render_runtime_content_view" 2>/dev/null; then
+  if [ -f "$render_runtime_content_view" ]; then
     render_runtime_tmp_swift=$(mktemp)
     awk '
+      /@StateObject private var runtimeStore = AtlasRuntimeStore\(\)/ { next }
+      /Section\("Runtime Shell"\) \{/ {
+        render_runtime_skip_section = 1
+        next
+      }
+      render_runtime_skip_section == 1 {
+        if ($0 ~ /^[[:space:]]+}$/) {
+          render_runtime_skip_section = 0
+        }
+        next
+      }
       /^struct ContentView: View \{$/ && render_runtime_added_state == 0 {
         print
         print "    @StateObject private var runtimeStore = AtlasRuntimeStore()"
