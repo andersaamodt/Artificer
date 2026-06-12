@@ -797,6 +797,127 @@ api_get_state() {
   api_get state
 }
 
+emit_projects_state_light_fast() {
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$(artificer_state_root_dir)/state.revision" <<'PY'
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+state_revision_file = sys.argv[2]
+
+def read_text(path, default=""):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            value = handle.read().strip()
+            return value if value else default
+    except OSError:
+        return default
+
+def read_int(path, default=0):
+    try:
+        return int(read_text(path, str(default)))
+    except ValueError:
+        return default
+
+def queue_state(conv_dir):
+    queue_dir = os.path.join(conv_dir, "queue")
+    last_status = read_text(os.path.join(queue_dir, "last_status"), "")
+    running = 1 if (
+        os.path.isfile(os.path.join(queue_dir, "running.txt"))
+        or os.path.isfile(os.path.join(queue_dir, "running.id"))
+    ) else 0
+    done = 1 if running == 0 and last_status == "done" else 0
+    return {
+        "queue_pending": "0",
+        "queue_running": str(running),
+        "queue_done": str(done),
+        "queue_last_status": last_status,
+        "queue_first_id": "",
+        "decision_request": None,
+        "approval_request": None,
+    }
+
+state_revision = read_text(state_revision_file, "0")
+payload = {
+    "success": True,
+    "state_revision": state_revision,
+    "workspaces": [],
+    "triage": {"count": "0", "cards": []},
+    "multi_agent_catalog": {
+        "curated_residents": [],
+        "target_types": [],
+        "escalation_classes": [],
+    },
+    "automations": [],
+}
+
+try:
+    workspace_ids = sorted(
+        entry for entry in os.listdir(workspaces_dir)
+        if os.path.isdir(os.path.join(workspaces_dir, entry))
+    )
+except OSError:
+    workspace_ids = []
+
+for workspace_id in workspace_ids:
+    ws_dir = os.path.join(workspaces_dir, workspace_id)
+    workspace_path = read_text(os.path.join(ws_dir, "path"), "")
+    draft_path = os.path.join(ws_dir, "draft-first-message.txt")
+    workspace = {
+        "id": workspace_id,
+        "name": read_text(os.path.join(ws_dir, "name"), workspace_id),
+        "path": workspace_path,
+        "path_exists": "1" if workspace_path and os.path.isdir(workspace_path) else "0",
+        "draft_exists": "1" if os.path.isfile(draft_path) and os.path.getsize(draft_path) > 0 else "0",
+        "multi_agent_background_residents": "0",
+        "multi_agent_residents": [],
+        "multi_agent_unratified_amendments": [],
+        "multi_agent_toggles": {
+            "context_sharing": 1,
+            "dilemma_surfacing": 1,
+            "amendments": 1,
+            "interpretation_log": 1,
+            "commitments": 1,
+            "attention_policies": 1,
+        },
+        "conversations": [],
+    }
+    conv_parent = os.path.join(ws_dir, "conversations")
+    try:
+        conversation_ids = [
+            entry for entry in os.listdir(conv_parent)
+            if os.path.isdir(os.path.join(conv_parent, entry))
+        ]
+    except OSError:
+        conversation_ids = []
+    conversations = []
+    for conversation_id in conversation_ids:
+        conv_dir = os.path.join(conv_parent, conversation_id)
+        conversation = {
+            "id": conversation_id,
+            "title": read_text(os.path.join(conv_dir, "title"), conversation_id),
+            "model": read_text(os.path.join(conv_dir, "model"), ""),
+            "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
+            "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
+        }
+        conversation.update(queue_state(conv_dir))
+        conversations.append(conversation)
+    conversations.sort(
+        key=lambda item: (
+            -int(item.get("updated", "0") or "0"),
+            -int(item.get("created", "0") or "0"),
+            item.get("id", ""),
+        )
+    )
+    workspace["conversations"] = conversations
+    payload["workspaces"].append(workspace)
+
+print(json.dumps(payload, separators=(",", ":")))
+PY
+}
+
 api_post() {
   action_name=$1
   shift
@@ -1246,10 +1367,14 @@ case "$action" in
     api_get_state
     ;;
   projects-state-light)
-    api_get_state light 1
+    if ! emit_projects_state_light_fast; then
+      api_get_state light 1
+    fi
     ;;
   projects-state-light-uncached)
-    api_get_state light 0
+    if ! emit_projects_state_light_fast; then
+      api_get_state light 0
+    fi
     ;;
   project-add)
     path_value=${1-}

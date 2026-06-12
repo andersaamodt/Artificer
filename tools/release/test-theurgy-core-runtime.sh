@@ -23,10 +23,61 @@ core="$repo_root/target/debug/artificer-core"
   exit 1
 }
 
+mkdir -p \
+  "$tmp_state/workspaces/ws-1/conversations/conv-1/queue" \
+  "$tmp_state/workspaces/ws-2/conversations/conv-2/queue"
+printf '%s\n' "Workspace One" > "$tmp_state/workspaces/ws-1/name"
+printf '%s\n' "$repo_root" > "$tmp_state/workspaces/ws-1/path"
+printf '%s\n' "Conversation One" > "$tmp_state/workspaces/ws-1/conversations/conv-1/title"
+printf '%s\n' "qwen3.5:9b" > "$tmp_state/workspaces/ws-1/conversations/conv-1/model"
+printf '%s\n' "10" > "$tmp_state/workspaces/ws-1/conversations/conv-1/created"
+printf '%s\n' "40" > "$tmp_state/workspaces/ws-1/conversations/conv-1/updated"
+printf '%s\n' "done" > "$tmp_state/workspaces/ws-1/conversations/conv-1/queue/last_status"
+printf '%s\n' "Workspace Two" > "$tmp_state/workspaces/ws-2/name"
+printf '%s\n' "/definitely/missing/path" > "$tmp_state/workspaces/ws-2/path"
+printf '%s\n' "draft" > "$tmp_state/workspaces/ws-2/draft-first-message.txt"
+printf '%s\n' "Conversation Two" > "$tmp_state/workspaces/ws-2/conversations/conv-2/title"
+printf '%s\n' "mistral:latest" > "$tmp_state/workspaces/ws-2/conversations/conv-2/model"
+printf '%s\n' "20" > "$tmp_state/workspaces/ws-2/conversations/conv-2/created"
+printf '%s\n' "30" > "$tmp_state/workspaces/ws-2/conversations/conv-2/updated"
+printf '%s\n' "running" > "$tmp_state/workspaces/ws-2/conversations/conv-2/queue/last_status"
+printf '%s\n' "pid-1" > "$tmp_state/workspaces/ws-2/conversations/conv-2/queue/running.id"
+printf '%s\n' "55" > "$tmp_state/state.revision"
+
 ARTIFICER_STATE_ROOT="$tmp_state" "$core" status | grep '"runtime":"theurgy-rust"' >/dev/null || {
   printf '%s\n' "artificer-core status did not report theurgy Rust runtime" >&2
   exit 1
 }
+
+ARTIFICER_DATA_ROOT="$tmp_state" "$core" startup-sidebar > "$tmp_state/startup-sidebar.json"
+python3 - "$tmp_state/startup-sidebar.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("state_revision") == "55", payload
+workspaces = payload.get("workspaces") or []
+assert [item.get("name") for item in workspaces] == ["Workspace One", "Workspace Two"], workspaces
+first, second = workspaces
+assert first.get("path_exists") is True, first
+assert first.get("conversations")[0].get("queue_done") == 1, first
+assert first.get("conversations")[0].get("queue_running") == 0, first
+assert second.get("path_exists") is False, second
+assert second.get("draft_exists") is True, second
+assert second.get("conversations")[0].get("queue_running") == 1, second
+assert second.get("conversations")[0].get("queue_last_status") == "running", second
+PY
+
+ARTIFICER_DATA_ROOT="$tmp_state" ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" projects-state-light > "$tmp_state/projects-state-light.json"
+python3 - "$tmp_state/projects-state-light.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert len(payload.get("workspaces") or []) == 2, payload
+PY
 
 ARTIFICER_STATE_ROOT="$tmp_state" "$repo_root/scripts/artificer-native-backend.sh" core-capabilities | grep '"persistent_memory"' >/dev/null || {
   printf '%s\n' "native backend did not expose compiled core capabilities" >&2

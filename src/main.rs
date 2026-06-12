@@ -67,6 +67,7 @@ fn run(args: Vec<String>) -> Result<()> {
         }
         "status" => status(),
         "capabilities" => capabilities(),
+        "startup-sidebar" => startup_sidebar(),
         "desktop-snapshot" => desktop_snapshot(),
         "run-context" => run_context(&args[2..]),
         "memory" => memory(&args[2..]),
@@ -79,7 +80,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, desktop-snapshot, run-context, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, memory, image, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -330,6 +331,182 @@ fn capability_registry() -> Vec<Capability> {
             description: "Local dictation input retained separately from removed spoken command automation.",
         },
     ]
+}
+
+#[derive(Clone, Debug)]
+struct StartupConversationRecord {
+    id: String,
+    title: String,
+    model: String,
+    created: i64,
+    updated: i64,
+    queue_pending: i64,
+    queue_running: i64,
+    queue_done: i64,
+    queue_last_status: String,
+}
+
+impl StartupConversationRecord {
+    fn json(&self) -> String {
+        format!(
+            "{{\"id\":{},\"title\":{},\"model\":{},\"created\":{},\"updated\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{}}}",
+            json_string(&self.id),
+            json_string(&self.title),
+            json_string(&self.model),
+            self.created,
+            self.updated,
+            self.queue_pending,
+            self.queue_running,
+            self.queue_done,
+            json_string(&self.queue_last_status)
+        )
+    }
+}
+
+#[derive(Clone, Debug)]
+struct StartupWorkspaceRecord {
+    id: String,
+    name: String,
+    path: String,
+    path_exists: bool,
+    draft_exists: bool,
+    conversations: Vec<StartupConversationRecord>,
+}
+
+impl StartupWorkspaceRecord {
+    fn json(&self) -> String {
+        let conversations = self
+            .conversations
+            .iter()
+            .map(StartupConversationRecord::json)
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            "{{\"id\":{},\"name\":{},\"path\":{},\"path_exists\":{},\"draft_exists\":{},\"multi_agent_background_residents\":\"0\",\"multi_agent_residents\":[],\"multi_agent_unratified_amendments\":[],\"multi_agent_toggles\":{{\"context_sharing\":1,\"dilemma_surfacing\":1,\"amendments\":1,\"interpretation_log\":1,\"commitments\":1,\"attention_policies\":1}},\"conversations\":[{}]}}",
+            json_string(&self.id),
+            json_string(&self.name),
+            json_string(&self.path),
+            json_bool(self.path_exists),
+            json_bool(self.draft_exists),
+            conversations
+        )
+    }
+}
+
+fn startup_sidebar() -> Result<()> {
+    let app_root = app_state_root();
+    let revision = read_i64_file(&app_root.join("state.revision"), 0);
+    let workspaces = load_startup_sidebar_records(&app_root.join("workspaces"))?;
+    let workspaces_json = workspaces
+        .iter()
+        .map(StartupWorkspaceRecord::json)
+        .collect::<Vec<_>>()
+        .join(",");
+    println!(
+        "{{\"success\":true,\"state_revision\":{},\"workspaces\":[{}],\"triage\":{{\"count\":\"0\",\"cards\":[]}},\"multi_agent_catalog\":{{\"curated_residents\":[],\"target_types\":[],\"escalation_classes\":[]}},\"automations\":[]}}",
+        json_string(&revision.to_string()),
+        workspaces_json
+    );
+    Ok(())
+}
+
+fn load_startup_sidebar_records(workspaces_dir: &Path) -> Result<Vec<StartupWorkspaceRecord>> {
+    if !workspaces_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut workspaces = fs::read_dir(workspaces_dir)?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_dir() {
+                return None;
+            }
+            let id = entry.file_name().to_string_lossy().trim().to_string();
+            if id.is_empty() {
+                return None;
+            }
+            Some((id, path))
+        })
+        .map(|(id, path)| load_startup_workspace_record(id, &path))
+        .collect::<Result<Vec<_>>>()?;
+    workspaces.sort_by(|left, right| {
+        left.name
+            .to_ascii_lowercase()
+            .cmp(&right.name.to_ascii_lowercase())
+    });
+    Ok(workspaces)
+}
+
+fn load_startup_workspace_record(id: String, path: &Path) -> Result<StartupWorkspaceRecord> {
+    let workspace_path = read_trimmed_file(&path.join("path")).unwrap_or_default();
+    let mut conversations = load_startup_conversation_records(&path.join("conversations"))?;
+    conversations.sort_by(|left, right| {
+        right
+            .updated
+            .cmp(&left.updated)
+            .then(right.created.cmp(&left.created))
+    });
+    Ok(StartupWorkspaceRecord {
+        name: read_trimmed_file(&path.join("name")).unwrap_or_else(|| id.clone()),
+        path_exists: !workspace_path.is_empty() && Path::new(&workspace_path).is_dir(),
+        draft_exists: file_size(&path.join("draft-first-message.txt")) > 0,
+        path: workspace_path,
+        id,
+        conversations,
+    })
+}
+
+fn load_startup_conversation_records(
+    conversations_dir: &Path,
+) -> Result<Vec<StartupConversationRecord>> {
+    if !conversations_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    fs::read_dir(conversations_dir)?
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_dir() {
+                return None;
+            }
+            let id = entry.file_name().to_string_lossy().trim().to_string();
+            if id.is_empty() {
+                return None;
+            }
+            Some((id, path))
+        })
+        .map(|(id, path)| load_startup_conversation_record(id, &path))
+        .collect()
+}
+
+fn load_startup_conversation_record(
+    id: String,
+    conversation_dir: &Path,
+) -> Result<StartupConversationRecord> {
+    let queue_dir = conversation_dir.join("queue");
+    let queue_last_status = read_trimmed_file(&queue_dir.join("last_status")).unwrap_or_default();
+    let queue_running =
+        if queue_dir.join("running.txt").is_file() || queue_dir.join("running.id").is_file() {
+            1
+        } else {
+            0
+        };
+    let queue_done = if queue_running == 0 && queue_last_status == "done" {
+        1
+    } else {
+        0
+    };
+    Ok(StartupConversationRecord {
+        title: read_trimmed_file(&conversation_dir.join("title")).unwrap_or_else(|| id.clone()),
+        model: read_trimmed_file(&conversation_dir.join("model")).unwrap_or_default(),
+        created: read_i64_file(&conversation_dir.join("created"), 0),
+        updated: read_i64_file(&conversation_dir.join("updated"), 0),
+        queue_pending: 0,
+        queue_running,
+        queue_done,
+        queue_last_status,
+        id,
+    })
 }
 
 fn capability_json(capability: &Capability) -> String {
@@ -1381,7 +1558,10 @@ fn run_osascript(script: &str, envs: &[(&str, &str)]) -> Result<bool> {
 
 fn run_osascript_capture(script: &str, envs: &[(&str, &str)]) -> Result<Option<String>> {
     let mut command = Command::new("osascript");
-    command.arg("-").stdin(Stdio::piped()).stdout(Stdio::piped());
+    command
+        .arg("-")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
     for (key, value) in envs {
         command.env(key, value);
     }
@@ -1393,9 +1573,7 @@ fn run_osascript_capture(script: &str, envs: &[(&str, &str)]) -> Result<Option<S
             let output = child.wait_with_output()?;
             if output.status.success() {
                 Ok(Some(
-                    String::from_utf8_lossy(&output.stdout)
-                        .trim()
-                        .to_string(),
+                    String::from_utf8_lossy(&output.stdout).trim().to_string(),
                 ))
             } else {
                 Ok(None)
@@ -1693,6 +1871,19 @@ fn config_root() -> PathBuf {
     home_dir().join(".config/artificer/core")
 }
 
+fn app_state_root() -> PathBuf {
+    if let Ok(value) = env::var("ARTIFICER_DATA_ROOT") {
+        return PathBuf::from(value);
+    }
+    if let Ok(value) = env::var("ARTIFICER_STATE_ROOT") {
+        return PathBuf::from(value);
+    }
+    if let Ok(value) = env::var("XDG_STATE_HOME") {
+        return PathBuf::from(value).join("artificer");
+    }
+    home_dir().join(".local/state/artificer")
+}
+
 fn home_dir() -> PathBuf {
     env::var("HOME")
         .map(PathBuf::from)
@@ -1900,6 +2091,22 @@ fn is_true(value: &str) -> bool {
 
 fn json_string_path(path: &Path) -> String {
     json_string(&path.display().to_string())
+}
+
+fn read_trimmed_file(path: &Path) -> Option<String> {
+    fs::read_to_string(path)
+        .ok()
+        .map(|text| text.trim().to_string())
+}
+
+fn read_i64_file(path: &Path, default: i64) -> i64 {
+    read_trimmed_file(path)
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(default)
+}
+
+fn file_size(path: &Path) -> u64 {
+    fs::metadata(path).map(|meta| meta.len()).unwrap_or(0)
 }
 
 fn json_field(line: &str, key: &str) -> Option<String> {
