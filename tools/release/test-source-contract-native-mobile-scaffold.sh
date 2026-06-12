@@ -1008,6 +1008,43 @@ done
   exit 1
 }
 
+for generated_script in \
+  scripts/validate.sh \
+  scripts/render-mobile.sh \
+  scripts/verify-runtime-contract.sh \
+  scripts/verify-source-catalogs.sh \
+  scripts/verify-build-contract.sh \
+  scripts/collect-build-smoke.sh \
+  scripts/verify-build-smoke.sh \
+  scripts/render-runtime-shell.sh \
+  scripts/verify-runtime-shell.sh
+do
+  grep -q '^PATH=/usr/bin:/bin:/usr/sbin:/sbin' "$workspace/$generated_script" || {
+    printf '%s\n' "generated script missing safe PATH bootstrap: $generated_script" >&2
+    exit 1
+  }
+done
+
+for restricted_script in \
+  scripts/render-mobile.sh \
+  scripts/verify-runtime-contract.sh \
+  scripts/verify-source-catalogs.sh \
+  scripts/verify-build-contract.sh \
+  scripts/collect-build-smoke.sh \
+  scripts/verify-build-smoke.sh \
+  scripts/render-runtime-shell.sh \
+  scripts/verify-runtime-shell.sh \
+  scripts/validate.sh
+do
+  (
+    cd "$workspace" &&
+    env -i HOME="$HOME" PATH='' /bin/sh "$restricted_script" >/dev/null
+  ) || {
+    printf '%s\n' "generated script failed under restricted PATH: $restricted_script" >&2
+    exit 1
+  }
+done
+
 programming_source_contract_native_mobile_runtime_shell_ready "$workspace" || {
   printf '%s\n' "runtime-shell readiness should detect generated governed runtime-shell integration" >&2
   exit 1

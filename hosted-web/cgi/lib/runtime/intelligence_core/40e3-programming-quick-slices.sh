@@ -1893,6 +1893,7 @@ EOF
 cat > "$workspace_path/scripts/validate.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 require_file() {
   [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
@@ -1938,6 +1939,7 @@ EOF
   cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
 
@@ -2321,6 +2323,7 @@ EOF
   cat > "$workspace_path/scripts/validate.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 require_file() {
   [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
@@ -2380,6 +2383,7 @@ EOF
   cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 mkdir -p generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen generated/mobile/ios/GoodCitizen
 
@@ -2543,6 +2547,7 @@ programming_apply_source_contract_native_mobile_platform_renderer() {
   cat > "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 ir_path=app-blueprint/mobile.ir.yaml
 fixture_path=data/domain-fixture.json
@@ -3103,6 +3108,7 @@ EOF
   cat > "$workspace_path/scripts/validate.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 require_file() {
   [ -f "$1" ] || { printf '%s\n' "missing required file: $1" >&2; exit 1; }
@@ -3743,6 +3749,7 @@ EOF
   cat > "$workspace_path/scripts/verify-runtime-contract.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 contract=$root/data/runtime-state-contract.json
@@ -3888,6 +3895,7 @@ EOF
   cat > "$workspace_path/scripts/verify-source-catalogs.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 contract=$root/data/source-catalog-contract.json
@@ -4052,6 +4060,7 @@ EOF
   cat > "$workspace_path/scripts/verify-build-contract.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 contract=$root/data/build-evidence-contract.json
@@ -4173,6 +4182,7 @@ programming_apply_source_contract_native_mobile_local_build_smoke_slice() {
   cat > "$workspace_path/scripts/collect-build-smoke.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 evidence_dir=$root/evidence/build
@@ -4317,6 +4327,7 @@ EOF
   cat > "$workspace_path/scripts/verify-build-smoke.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 evidence=$root/evidence/build/local-build-smoke.json
@@ -4499,6 +4510,7 @@ EOF
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 render_runtime_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 render_runtime_ir_path=$render_runtime_root/app-blueprint/mobile.ir.yaml
@@ -4692,6 +4704,7 @@ EOF
   cat > "$workspace_path/scripts/verify-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 android_main=$root/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java
