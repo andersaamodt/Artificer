@@ -8330,21 +8330,21 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
-    if loadStartupSidebarCacheFromDisk() {
-      await prepareSelectedSessionForStartup()
-      startupSidebarReady = true
-      statusMessage = "Threads loaded."
-      Task { [weak self] in
-        await self?.finishStartupHydration(refreshSidebarSnapshot: true)
-      }
-      return
-    }
     if loadStartupSidebarSnapshotFromFilesystem() {
       await prepareSelectedSessionForStartup()
       startupSidebarReady = true
       statusMessage = "Threads loaded."
       Task { [weak self] in
         await self?.finishStartupHydration(refreshSidebarSnapshot: false)
+      }
+      return
+    }
+    if loadStartupSidebarCacheFromDisk() {
+      await prepareSelectedSessionForStartup()
+      startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: true)
       }
       return
     }
@@ -8494,15 +8494,98 @@ private final class ArtificerModel: ObservableObject {
     return true
   }
 
+  private func desktopPrefsFileURL() -> URL {
+    let environment = ProcessInfo.processInfo.environment
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let configRoot: URL
+    if let xdgConfigHome = environment["XDG_CONFIG_HOME"], !xdgConfigHome.isEmpty {
+      configRoot = URL(fileURLWithPath: xdgConfigHome, isDirectory: true)
+    } else {
+      configRoot = home.appendingPathComponent(".config", isDirectory: true)
+    }
+    return configRoot
+      .appendingPathComponent("artificer", isDirectory: true)
+      .appendingPathComponent("ui-prefs.env")
+  }
+
+  private func startupStateRootLooksUsable(_ url: URL) -> Bool {
+    let fileManager = FileManager.default
+    if fileManager.fileExists(atPath: url.appendingPathComponent("workspaces", isDirectory: true).path) {
+      return true
+    }
+    if fileManager.fileExists(atPath: url.appendingPathComponent("state-light-cache.json").path) {
+      return true
+    }
+    return false
+  }
+
+  private func persistStartupStateRootPreference(_ url: URL) {
+    let normalizedPath = url.path.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !normalizedPath.isEmpty else { return }
+    let prefsURL = desktopPrefsFileURL()
+    let fileManager = FileManager.default
+    let existingContent = (try? String(contentsOf: prefsURL, encoding: .utf8)) ?? ""
+    let existingLines = existingContent.isEmpty
+      ? []
+      : existingContent.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    if existingLines.contains(where: { line in
+      guard line.hasPrefix("state_root=") else { return false }
+      return String(line.dropFirst("state_root=".count)) == normalizedPath
+    }) {
+      return
+    }
+    var nextLines = existingLines.filter { !$0.hasPrefix("state_root=") }
+    nextLines.append("state_root=\(normalizedPath)")
+    let nextContent = nextLines.joined(separator: "\n") + "\n"
+    do {
+      try fileManager.createDirectory(at: prefsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try nextContent.write(to: prefsURL, atomically: true, encoding: .utf8)
+    } catch {
+      // Keep startup on the fast path even if preference persistence fails.
+    }
+  }
+
+  private func cacheStartupStateRoot(_ url: URL) -> URL {
+    startupStateRootCache = url
+    persistStartupStateRootPreference(url)
+    return url
+  }
+
   private func startupStateRootURL() -> URL {
     if let startupStateRootCache {
       return startupStateRootCache
     }
     let environment = ProcessInfo.processInfo.environment
     if let explicit = environment["ARTIFICER_DATA_ROOT"], !explicit.isEmpty {
-      let resolved = URL(fileURLWithPath: explicit, isDirectory: true)
-      startupStateRootCache = resolved
-      return resolved
+      return cacheStartupStateRoot(URL(fileURLWithPath: explicit, isDirectory: true))
+    }
+    if let explicit = environment["ARTIFICER_STATE_ROOT"], !explicit.isEmpty {
+      return cacheStartupStateRoot(URL(fileURLWithPath: explicit, isDirectory: true))
+    }
+    if let content = try? String(contentsOf: desktopPrefsFileURL(), encoding: .utf8) {
+      let prefs = parseLaunchDesktopPrefs(content)
+      if let persistedStateRoot = prefs["state_root"], !persistedStateRoot.isEmpty {
+        let persistedURL = URL(fileURLWithPath: persistedStateRoot, isDirectory: true)
+        if startupStateRootLooksUsable(persistedURL) {
+          return cacheStartupStateRoot(persistedURL)
+        }
+      }
+    }
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
+      let xdgURL = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
+      if startupStateRootLooksUsable(xdgURL) {
+        return cacheStartupStateRoot(xdgURL)
+      }
+    } else {
+      let defaultURL = home
+        .appendingPathComponent(".local", isDirectory: true)
+        .appendingPathComponent("state", isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
+      if startupStateRootLooksUsable(defaultURL) {
+        return cacheStartupStateRoot(defaultURL)
+      }
     }
     if let script = Backend.scriptURL() {
       let process = Process()
@@ -8517,15 +8600,12 @@ private final class ArtificerModel: ObservableObject {
         let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
           .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if process.terminationStatus == 0 && !output.isEmpty {
-          let resolved = URL(fileURLWithPath: output, isDirectory: true)
-          startupStateRootCache = resolved
-          return resolved
+          return cacheStartupStateRoot(URL(fileURLWithPath: output, isDirectory: true))
         }
       } catch {
         // Fall through to the bundled helper and local-state fallbacks.
       }
     }
-    let home = FileManager.default.homeDirectoryForCurrentUser
     let wizardryDir = environment["WIZARDRY_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
       .appendingPathComponent(".wizardry", isDirectory: true).path
     let bundledSiteDataCommand = URL(fileURLWithPath: wizardryDir, isDirectory: true)
@@ -8546,26 +8626,24 @@ private final class ArtificerModel: ObservableObject {
         let output = String(data: outputPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
           .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if process.terminationStatus == 0 && !output.isEmpty {
-          let resolved = URL(fileURLWithPath: output, isDirectory: true)
-          startupStateRootCache = resolved
-          return resolved
+          return cacheStartupStateRoot(URL(fileURLWithPath: output, isDirectory: true))
         }
       } catch {
         // Fall through to the standard local-state fallback.
       }
     }
     if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
-      let resolved = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
-        .appendingPathComponent("artificer", isDirectory: true)
-      startupStateRootCache = resolved
-      return resolved
+      return cacheStartupStateRoot(
+        URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+          .appendingPathComponent("artificer", isDirectory: true)
+      )
     }
-    let resolved = home
-      .appendingPathComponent(".local", isDirectory: true)
-      .appendingPathComponent("state", isDirectory: true)
-      .appendingPathComponent("artificer", isDirectory: true)
-    startupStateRootCache = resolved
-    return resolved
+    return cacheStartupStateRoot(
+      home
+        .appendingPathComponent(".local", isDirectory: true)
+        .appendingPathComponent("state", isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
+    )
   }
 
   private func prepareSelectedSessionForStartup() async {

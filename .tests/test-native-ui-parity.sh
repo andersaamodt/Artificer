@@ -48,6 +48,9 @@ require_text "$template" "health.installedModelCount) installed" "native compact
 require_text "$template" "StartupSplashView(model: model)" "native startup splash gate"
 require_text "$template" "startupSidebarReady" "native startup sidebar hydration gate"
 require_text "$template" "hydrateStartupSidebar" "native startup sidebar hydration"
+require_text "$template" "desktopPrefsFileURL()" "native launch prefs path helper"
+require_text "$template" "startupStateRootLooksUsable" "native startup state-root validation"
+require_text "$template" "persistStartupStateRootPreference" "native startup state-root persistence"
 require_text "$template" "await loadProjects()" "native startup loads projects before reveal"
 require_text "$template" "NSApplication.shared.applicationIconImage" "native runtime app icon"
 require_text "$template" ".frame(width: 112, height: 112)" "native splash app icon size"
@@ -85,6 +88,16 @@ import re
 import sys
 
 source = open(sys.argv[1], encoding="utf-8").read()
+hydrate = re.search(r"func hydrateStartupSidebar\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not hydrate:
+    raise SystemExit("Native hydrateStartupSidebar body is missing")
+hydrate_body = hydrate.group("body")
+filesystem_index = hydrate_body.find("if loadStartupSidebarSnapshotFromFilesystem()")
+cache_index = hydrate_body.find("if loadStartupSidebarCacheFromDisk()")
+if filesystem_index == -1 or cache_index == -1:
+    raise SystemExit("Native startup hydration is missing filesystem or cache fast-path checks")
+if filesystem_index > cache_index:
+    raise SystemExit("Native startup hydration must prefer the filesystem snapshot before the stale cache")
 match = re.search(r"ToolbarItemGroup\(placement: \.primaryAction\) \{(?P<body>.*?)\n      \}", source, re.S)
 if not match:
     raise SystemExit("Native primary toolbar group is missing")
@@ -137,7 +150,7 @@ require_text "$template" "Deny + remember" "native remembered command deny contr
 require_text "$template" "Regex pattern" "native approval regex pattern control"
 require_text "$template" "DecisionRequestCard" "native hosted-style decision card"
 require_text "$template" "TextField(\"Other\", text: \$otherAnswer)" "native decision other input"
-require_text "$template" "RunTaskStatusView" "native run task progress monitor"
+require_text "$template" "PendingTasksPanel" "native run task progress monitor"
 require_text "$template" "taskStatus = try? container.decodeIfPresent(RunTaskStatus.self" "native run task status decoding"
 require_text "$template" "Close queue" "native queue sheet close affordance"
 require_text "$template" "Close terminal" "native terminal sheet close affordance"
@@ -216,6 +229,9 @@ require_text "$generated" "SidebarRuntimeStatusLine(model: model)" "rendered sin
 require_text "$generated" "StartupSplashView(model: model)" "rendered startup splash gate"
 require_text "$generated" "startupSidebarReady" "rendered startup sidebar hydration gate"
 require_text "$generated" "hydrateStartupSidebar" "rendered startup sidebar hydration"
+require_text "$generated" "desktopPrefsFileURL()" "rendered launch prefs path helper"
+require_text "$generated" "startupStateRootLooksUsable" "rendered startup state-root validation"
+require_text "$generated" "persistStartupStateRootPreference" "rendered startup state-root persistence"
 require_text "$generated" "NSApplication.shared.applicationIconImage" "rendered runtime app icon"
 require_text "$generated" ".frame(width: 112, height: 112)" "rendered splash app icon size"
 require_text "$generated" "private let sidebarColumnWidth: CGFloat = 280" "rendered sidebar explicit desktop width"
@@ -247,6 +263,22 @@ if grep -q 'FloatingIconButton(title: "New thread".*ToolbarItemGroup\|FloatingIc
   printf '%s\n' "Rendered native primary toolbar should stay hosted-style and not duplicate sidebar/app-menu actions" >&2
   exit 1
 fi
+python3 - "$generated" <<'PY'
+import re
+import sys
+
+source = open(sys.argv[1], encoding="utf-8").read()
+hydrate = re.search(r"func hydrateStartupSidebar\(\) async \{(?P<body>.*?)\n  \}", source, re.S)
+if not hydrate:
+    raise SystemExit("Rendered hydrateStartupSidebar body is missing")
+hydrate_body = hydrate.group("body")
+filesystem_index = hydrate_body.find("if loadStartupSidebarSnapshotFromFilesystem()")
+cache_index = hydrate_body.find("if loadStartupSidebarCacheFromDisk()")
+if filesystem_index == -1 or cache_index == -1:
+    raise SystemExit("Rendered startup hydration is missing filesystem or cache fast-path checks")
+if filesystem_index > cache_index:
+    raise SystemExit("Rendered startup hydration must prefer the filesystem snapshot before the stale cache")
+PY
 python3 - "$generated" <<'PY'
 import re
 import sys
@@ -287,7 +319,7 @@ require_text "$generated" ".id(\"transcript-bottom\")" "rendered transcript bott
 require_text "$generated" "CommandApprovalCard" "rendered hosted-style command approval card"
 require_text "$generated" "Deny + remember" "rendered remembered command deny control"
 require_text "$generated" "DecisionRequestCard" "rendered hosted-style decision card"
-require_text "$generated" "RunTaskStatusView" "rendered run task progress monitor"
+require_text "$generated" "PendingTasksPanel" "rendered run task progress monitor"
 require_text "$generated" "onDrop(of: [UTType.fileURL]" "rendered composer file drop handling"
 require_text "$generated" "handleDroppedWorkspaceFolders" "rendered sidebar workspace drop handling"
 require_text "$generated" "isWorkspaceDropTargeted" "rendered sidebar workspace drop highlight"
@@ -360,11 +392,8 @@ require_text "$backend" "conversation-draft-save WORKSPACE_ID CONVERSATION_ID DR
 require_text "$backend" "project-rename WORKSPACE_ID NAME" "native project rename bridge usage"
 require_text "$backend" "project-delete WORKSPACE_ID" "native project delete bridge usage"
 
-require_text "$repo_root/tools/release/build-macos-app.sh" "CFBundleIconFile" "release bundle app icon metadata"
-require_text "$repo_root/tools/release/install-artificer.sh" "CFBundleIconFile" "installed bundle app icon metadata"
-require_text "$repo_root/tools/release/build-macos-app.sh" "assets/icons/macos/forge.icns" "release bundle app icon source"
-require_text "$repo_root/tools/release/install-artificer.sh" "assets/icons/macos/forge.icns" "installed bundle app icon source"
-require_text "$repo_root/tools/release/build-macos-app.sh" "ArtificerIcon.icns" "release bundle app icon resource"
-require_text "$repo_root/tools/release/install-artificer.sh" "ArtificerIcon.icns" "installed bundle app icon resource"
+require_text "$repo_root/tools/release/common.sh" "CFBundleIconFile" "release bundle app icon metadata"
+require_text "$repo_root/tools/release/common.sh" "assets/icons/macos/forge.icns" "release bundle app icon source"
+require_text "$repo_root/tools/release/common.sh" "ArtificerIcon.icns" "release bundle app icon resource"
 
 printf '%s\n' "native UI parity contract ok"
