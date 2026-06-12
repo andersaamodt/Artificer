@@ -8345,10 +8345,10 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func bootstrap() async {
+    await refreshDoctor()
     await hydrateStartupSidebar()
     startDesktopPrefsSync()
     Task { [weak self] in
-      await self?.refreshDoctor()
       await self?.refreshBootstrapSurfaces()
     }
   }
@@ -8415,7 +8415,17 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
+    if loadStartupSidebarSnapshotFromFilesystem() {
+      await prepareSelectedSessionForStartup()
+      startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
+      }
+      return
+    }
     if loadStartupSidebarCacheFromDisk() {
+      await prepareSelectedSessionForStartup()
       startupSidebarReady = true
       statusMessage = "Threads loaded."
       Task { [weak self] in
@@ -8424,6 +8434,7 @@ private final class ArtificerModel: ObservableObject {
       return
     }
     if await loadStartupSidebarSnapshot() {
+      await prepareSelectedSessionForStartup()
       startupSidebarReady = true
       statusMessage = "Threads loaded."
       Task { [weak self] in
@@ -8435,6 +8446,7 @@ private final class ArtificerModel: ObservableObject {
       statusMessage = "Runtime is still loading."
       return
     }
+    await prepareSelectedSessionForStartup()
     startupSidebarReady = true
     statusMessage = "Threads loaded."
     Task { [weak self] in
@@ -8551,6 +8563,22 @@ private final class ArtificerModel: ObservableObject {
     return true
   }
 
+  private func loadStartupSidebarSnapshotFromFilesystem() -> Bool {
+    let expectsProjects = startupSnapshotExpectsProjects()
+    let workspacesURL = startupStateRootURL()
+      .appendingPathComponent("workspaces", isDirectory: true)
+    let workspaceSnapshots = listDirectoryURLs(at: workspacesURL)
+      .compactMap(startupWorkspaceSnapshotFromFilesystem)
+    if workspaceSnapshots.isEmpty && expectsProjects {
+      return false
+    }
+    applyStartupSidebarSnapshot(
+      StartupSidebarResponse(success: true, workspaces: workspaceSnapshots),
+      priorSelection: selectedProjectID
+    )
+    return true
+  }
+
   private func startupStateRootURL() -> URL {
     let environment = ProcessInfo.processInfo.environment
     if let explicit = environment["ARTIFICER_DATA_ROOT"], !explicit.isEmpty {
@@ -8591,6 +8619,174 @@ private final class ArtificerModel: ObservableObject {
       .appendingPathComponent(".local", isDirectory: true)
       .appendingPathComponent("state", isDirectory: true)
       .appendingPathComponent("artificer", isDirectory: true)
+  }
+
+  private func prepareSelectedSessionForStartup() async {
+    guard let projectID = selectedProjectID else { return }
+    sessions = sessionsByProject[projectID] ?? []
+    guard activeDraftProjectID == nil else { return }
+    guard let sessionID = selectedSessionID ?? sessions.first?.id else { return }
+    selectedSessionID = sessionID
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    if let cached = sessionDetailsByKey[key] {
+      selectedSession = cached
+      restorePromptDraft(for: cached)
+      return
+    }
+    guard let localDetail = loadSessionDetailFromFilesystem(projectID: projectID, sessionID: sessionID) else { return }
+    cacheSessionDetail(localDetail)
+    selectedSession = localDetail
+    reconcilePendingPrompts(with: localDetail)
+    restorePromptDraft(for: localDetail)
+  }
+
+  private func startupWorkspaceSnapshotFromFilesystem(_ workspaceURL: URL) -> StartupWorkspaceSnapshot? {
+    let id = workspaceURL.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !id.isEmpty else { return nil }
+    let name = readTrimmedFile(workspaceURL.appendingPathComponent("name")) ?? id
+    let path = readTrimmedFile(workspaceURL.appendingPathComponent("path")) ?? ""
+    let draftExists = nonEmptyFileExists(workspaceURL.appendingPathComponent("draft-first-message.txt"))
+    let pathExists = !path.isEmpty && FileManager.default.fileExists(atPath: path)
+    let conversationsURL = workspaceURL.appendingPathComponent("conversations", isDirectory: true)
+    let conversations = listDirectoryURLs(at: conversationsURL)
+      .compactMap(startupConversationSnapshotFromFilesystem)
+      .sorted { left, right in
+        if left.updated != right.updated { return left.updated > right.updated }
+        return left.created > right.created
+      }
+    return StartupWorkspaceSnapshot(
+      id: id,
+      name: name,
+      path: path,
+      pathExists: pathExists,
+      draftExists: draftExists,
+      multiAgentBackgroundResidents: 0,
+      multiAgentResidents: [],
+      multiAgentUnratifiedAmendments: [],
+      multiAgentToggles: MultiAgentToggles(),
+      conversations: conversations
+    )
+  }
+
+  private func startupConversationSnapshotFromFilesystem(_ conversationURL: URL) -> StartupConversationSnapshot? {
+    let id = conversationURL.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !id.isEmpty else { return nil }
+    let queue = queueStateFromFilesystem(conversationURL)
+    return StartupConversationSnapshot(
+      id: id,
+      title: readTrimmedFile(conversationURL.appendingPathComponent("title")) ?? id,
+      model: readTrimmedFile(conversationURL.appendingPathComponent("model")) ?? "",
+      created: readIntFile(conversationURL.appendingPathComponent("created")),
+      updated: readIntFile(conversationURL.appendingPathComponent("updated")),
+      queuePending: queue.pending,
+      queueRunning: queue.running,
+      queueDone: queue.done,
+      queueLastStatus: queue.lastStatus
+    )
+  }
+
+  private func loadSessionDetailFromFilesystem(projectID: String, sessionID: String) -> SessionDetail? {
+    let conversationURL = startupStateRootURL()
+      .appendingPathComponent("workspaces", isDirectory: true)
+      .appendingPathComponent(projectID, isDirectory: true)
+      .appendingPathComponent("conversations", isDirectory: true)
+      .appendingPathComponent(sessionID, isDirectory: true)
+    guard FileManager.default.fileExists(atPath: conversationURL.path) else { return nil }
+    let queue = queueStateFromFilesystem(conversationURL)
+    let messagesURL = conversationURL.appendingPathComponent("messages", isDirectory: true)
+    let messages = listFileURLs(at: messagesURL)
+      .filter { $0.pathExtension == "txt" }
+      .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+      .compactMap(messageFromFilesystem)
+    return SessionDetail(
+      id: sessionID,
+      workspaceID: projectID,
+      title: readTrimmedFile(conversationURL.appendingPathComponent("title")) ?? sessionID,
+      model: readTrimmedFile(conversationURL.appendingPathComponent("model")) ?? "",
+      created: readIntFile(conversationURL.appendingPathComponent("created")),
+      updated: readIntFile(conversationURL.appendingPathComponent("updated")),
+      queue: queue,
+      decisionRequest: nil,
+      approvalRequest: nil,
+      trace: RunTrace(),
+      messages: messages,
+      draft: readFile(conversationURL.appendingPathComponent("draft-message.txt")) ?? ""
+    )
+  }
+
+  private func messageFromFilesystem(_ fileURL: URL) -> Message? {
+    let content = readFile(fileURL) ?? ""
+    let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let filename = fileURL.deletingPathExtension().lastPathComponent.lowercased()
+    let role: String
+    if filename.contains("user") {
+      role = "user"
+    } else if filename.contains("assistant") {
+      role = "assistant"
+    } else if filename.contains("system") {
+      role = "system"
+    } else {
+      role = "assistant"
+    }
+    return Message(role: role, content: content)
+  }
+
+  private func queueStateFromFilesystem(_ conversationURL: URL) -> QueueState {
+    let queueURL = conversationURL.appendingPathComponent("queue", isDirectory: true)
+    let isRunning = FileManager.default.fileExists(atPath: queueURL.appendingPathComponent("running.txt").path)
+      || FileManager.default.fileExists(atPath: queueURL.appendingPathComponent("running.id").path)
+    let running = isRunning ? 1 : 0
+    let lastStatus = readTrimmedFile(queueURL.appendingPathComponent("last_status")) ?? ""
+    let done = running == 0 && lastStatus == "done" ? 1 : 0
+    return QueueState(pending: 0, running: running, done: done, lastStatus: lastStatus)
+  }
+
+  private func listDirectoryURLs(at directoryURL: URL) -> [URL] {
+    guard let entries = try? FileManager.default.contentsOfDirectory(
+      at: directoryURL,
+      includingPropertiesForKeys: [.isDirectoryKey],
+      options: [.skipsHiddenFiles]
+    ) else {
+      return []
+    }
+    return entries.filter { url in
+      (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+  }
+
+  private func listFileURLs(at directoryURL: URL) -> [URL] {
+    guard let entries = try? FileManager.default.contentsOfDirectory(
+      at: directoryURL,
+      includingPropertiesForKeys: [.isRegularFileKey],
+      options: [.skipsHiddenFiles]
+    ) else {
+      return []
+    }
+    return entries.filter { url in
+      (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    }
+  }
+
+  private func readFile(_ fileURL: URL) -> String? {
+    try? String(contentsOf: fileURL, encoding: .utf8)
+  }
+
+  private func readTrimmedFile(_ fileURL: URL) -> String? {
+    guard let content = readFile(fileURL) else { return nil }
+    return content.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private func readIntFile(_ fileURL: URL) -> Int {
+    Int(readTrimmedFile(fileURL) ?? "") ?? 0
+  }
+
+  private func nonEmptyFileExists(_ fileURL: URL) -> Bool {
+    guard let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey]),
+          let size = values.fileSize else {
+      return false
+    }
+    return size > 0
   }
 
   private func applyStartupSidebarSnapshot(_ response: StartupSidebarResponse, priorSelection: String?) {
@@ -9198,7 +9394,16 @@ private final class ArtificerModel: ObservableObject {
       return
     }
     let key = archiveKey(projectID: projectID, sessionID: sessionID)
-    let hasUsableCachedDetail = sessionDetailsByKey[key] != nil
+    var hasUsableCachedDetail = sessionDetailsByKey[key] != nil
+    if !hasUsableCachedDetail, let localDetail = loadSessionDetailFromFilesystem(projectID: projectID, sessionID: sessionID) {
+      cacheSessionDetail(localDetail)
+      selectedSession = localDetail
+      reconcilePendingPrompts(with: localDetail)
+      if shouldRestoreComposerDraft {
+        restorePromptDraft(for: localDetail)
+      }
+      hasUsableCachedDetail = true
+    }
     let shouldShowOverlay = showLoadingOverlay && !hasUsableCachedDetail
     if shouldShowOverlay {
       loadingSessionKey = key
@@ -11584,6 +11789,30 @@ private struct StartupWorkspaceSnapshot: Decodable {
     case multiAgentToggles = "multi_agent_toggles"
   }
 
+  init(
+    id: String,
+    name: String,
+    path: String,
+    pathExists: Bool,
+    draftExists: Bool,
+    multiAgentBackgroundResidents: Int,
+    multiAgentResidents: [MultiAgentResident],
+    multiAgentUnratifiedAmendments: [MultiAgentLogEntry],
+    multiAgentToggles: MultiAgentToggles,
+    conversations: [StartupConversationSnapshot]
+  ) {
+    self.id = id
+    self.name = name
+    self.path = path
+    self.pathExists = pathExists
+    self.draftExists = draftExists
+    self.multiAgentBackgroundResidents = multiAgentBackgroundResidents
+    self.multiAgentResidents = multiAgentResidents
+    self.multiAgentUnratifiedAmendments = multiAgentUnratifiedAmendments
+    self.multiAgentToggles = multiAgentToggles
+    self.conversations = conversations
+  }
+
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = (try? container.decode(String.self, forKey: .id)) ?? ""
@@ -11633,6 +11862,28 @@ private struct StartupConversationSnapshot: Decodable {
     case queueRunning = "queue_running"
     case queueDone = "queue_done"
     case queueLastStatus = "queue_last_status"
+  }
+
+  init(
+    id: String,
+    title: String,
+    model: String,
+    created: Int,
+    updated: Int,
+    queuePending: Int,
+    queueRunning: Int,
+    queueDone: Int,
+    queueLastStatus: String
+  ) {
+    self.id = id
+    self.title = title
+    self.model = model
+    self.created = created
+    self.updated = updated
+    self.queuePending = queuePending
+    self.queueRunning = queueRunning
+    self.queueDone = queueDone
+    self.queueLastStatus = queueLastStatus
   }
 
   init(from decoder: Decoder) throws {
