@@ -10,6 +10,11 @@ The public runtime contract is simple:
 - run `artificer` or open `Artificer.app`
 - add a workspace and start working
 
+Artificer also uses a local governed reasoning module for typed reasoning
+transforms and bounded completion gates. That layer keeps long-running coding
+and planning work tied to explicit verified frontiers instead of free-floating
+completion claims.
+
 App Forge is not required for installed releases. The native desktop and mobile
 sources are still generated through the Forge native pipeline so the UI can stay
 reproducible across platforms.
