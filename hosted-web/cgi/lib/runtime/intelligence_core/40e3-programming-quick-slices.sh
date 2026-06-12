@@ -1112,24 +1112,29 @@ programming_source_contract_native_mobile_ui_sections_ready() {
   [ -f "$android_activity" ] || return 1
   [ -f "$ios_content" ] || return 1
   for required_section in \
-    'SECTION: Atlas' \
-    'SECTION: Discovery' \
-    'SECTION: Simulation' \
-    'SECTION: Events' \
-    'SECTION: Procedures' \
-    'SECTION: Deadlines' \
-    'SECTION: Mitigations' \
-    'SECTION: Privacy' \
-    'SECTION: Reports' \
-    'SECTION: Source Inspection'
+    'Atlas Overview' \
+    'Active Matters' \
+    'Jurisdictions' \
+    'Discovery Workflows' \
+    'Entities' \
+    'Relationships' \
+    'Events' \
+    'Procedures' \
+    'Simulation' \
+    'Source Records' \
+    'Privacy Modes' \
+    'Purge Controls' \
+    'Reports'
   do
     grep -q "$required_section" "$android_activity" 2>/dev/null || return 1
   done
-  grep -q 'Section("Workflows")' "$ios_content" 2>/dev/null || return 1
-  grep -q 'Section("Events")' "$ios_content" 2>/dev/null || return 1
-  grep -q 'Section("Deadlines")' "$ios_content" 2>/dev/null || return 1
-  grep -q 'Section("Mitigations")' "$ios_content" 2>/dev/null || return 1
-  grep -q 'Section("Source Inspection")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'TabView' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Active Matters")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Jurisdictions")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Discovery Workflows")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Simulation")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Source Records")' "$ios_content" 2>/dev/null || return 1
+  grep -q 'Section("Privacy Modes")' "$ios_content" 2>/dev/null || return 1
   return 0
 }
 
@@ -2172,14 +2177,35 @@ mkdir -p \
 screen_titles=$(jq -r '.app.screens[].title' "$ir_path")
 primary_title=$(printf '%s\n' "$screen_titles" | sed -n '1p')
 [ -n "$primary_title" ] || primary_title="$app_name"
-  android_items=$(jq -r '.app.screens[] | "        items.add(\"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-  ios_items=$(jq -r '.app.screens[] | "        \"" + (.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-  android_event_items=$(jq -r '.app.domain.eventTypes[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-  android_deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-  android_mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        items.add(\"  - " + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-  event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-  deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-  mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+screen_summary_java=$(jq -r '.app.screens[]? | "        addLabelCard(content, \"" + (.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.node.title | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+android_metric_cards=$(jq -r '.atlas.metrics[]? | "        addMetricCard(content, \"" + (.label | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
+android_active_matter_cards=$(jq -r '.atlas.obligations[]? | "        addMatterCard(content, \"" + (.id | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.status | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.risk // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.burden // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (((.deadlines[0].kind // "no deadline") + " / " + (.jurisdiction // "unknown jurisdiction")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$fixture_path")
+android_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "            \"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_entity_rows=$(jq -r '.atlas.entities[]? | "            \"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_relationship_rows=$(jq -r '.atlas.relationships[]? | "            \"" + (((.from // "?") + " " + (.kind // "links") + " " + (.to // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_event_rows=$(jq -r '.atlas.events[]? | "            \"" + (((.type // "event") + " -> " + ((.triggers // []) | join(", "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_procedure_rows=$(jq -r '.atlas.procedures[]? | "            \"" + (((.id // "procedure") + ": " + ((.steps // []) | join(" -> "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_simulation_rows=$(jq -r '.atlas.simulations[]? | "            \"" + (((.title // .id // "simulation") + " | adds: " + ((.adds // []) | join(", "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_source_rows=$(jq -r '.atlas.sourceInspection[]? | "            \"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_privacy_mode_rows=$(jq -r '.atlas.privacyModes[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_privacy_control_rows=$(jq -r '.atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+android_report_rows=$(jq -r '.atlas.reports[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_screen_items=$(jq -r '.app.screens[]? | "        WorkflowItem(title: \"" + (.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", detail: \"" + (.node.title | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")," ' "$ir_path")
+ios_metric_items=$(jq -r '.atlas.metrics[]? | "        MetricItem(label: \"" + (.label | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", value: \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")," ' "$fixture_path")
+ios_matter_items=$(jq -r '.atlas.obligations[]? | "        MatterItem(id: \"" + (.id | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", realm: \"" + ((.realm // "Unknown") | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", status: \"" + (.status | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", risk: \"" + ((.risk // "unknown") | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", burden: \"" + ((.burden // "unknown") | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", deadline: \"" + (((.deadlines[0].kind // "no deadline") + " / " + (.jurisdiction // "unknown jurisdiction")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")," ' "$fixture_path")
+ios_jurisdiction_items=$(jq -r '.atlas.jurisdictions[]? | "        \"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_entity_items=$(jq -r '.atlas.entities[]? | "        \"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_relationship_items=$(jq -r '.atlas.relationships[]? | "        \"" + (((.from // "?") + " " + (.kind // "links") + " " + (.to // "?")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_event_items=$(jq -r '.atlas.events[]? | "        \"" + (((.type // "event") + " -> " + ((.triggers // []) | join(", "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_procedure_items=$(jq -r '.atlas.procedures[]? | "        \"" + (((.id // "procedure") + ": " + ((.steps // []) | join(" -> "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_simulation_items=$(jq -r '.atlas.simulations[]? | "        \"" + (((.title // .id // "simulation") + " | adds: " + ((.adds // []) | join(", "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_source_items=$(jq -r '.atlas.sourceInspection[]? | "        \"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_privacy_mode_items=$(jq -r '.atlas.privacyModes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_privacy_control_items=$(jq -r '.atlas.privacyControls[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+ios_report_items=$(jq -r '.atlas.reports[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$fixture_path")
+event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
+mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
 event_java=$(jq -r '.app.domain.eventTypes[]? | "        eventTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
 deadline_java=$(jq -r '.app.domain.deadlineTypes[]? | "        deadlineTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
 mitigation_java=$(jq -r '.app.domain.mitigationOptions[]? | "        mitigationOptions.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
@@ -2250,10 +2276,11 @@ package $android_package;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
-import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 
@@ -2261,47 +2288,149 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(247, 247, 242));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(28, 28, 28, 28);
-        root.setBackgroundColor(Color.rgb(247, 247, 242));
+        root.setPadding(28, 28, 28, 32);
 
         TextView title = new TextView(this);
         title.setText("$primary_title");
-        title.setTextSize(24);
+        title.setTextSize(26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(Color.rgb(24, 33, 35));
         root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        ArrayList<String> items = new ArrayList<>();
-        items.add("SECTION: Atlas");
-$android_items
-        items.add("SECTION: Discovery");
-        items.add("  - DeclarationInterview");
-        items.add("  - Quick Scan");
-        items.add("  - Standard Survey");
-        items.add("  - Deep Survey");
-        items.add("SECTION: Simulation");
-        items.add("  - ScenarioSimulator");
-        items.add("SECTION: Events");
-$android_event_items
-        items.add("SECTION: Procedures");
-        items.add("  - EscalationPath");
-        items.add("SECTION: Deadlines");
-$android_deadline_items
-        items.add("SECTION: Mitigations");
-$android_mitigation_items
-        items.add("SECTION: Privacy");
-        items.add("  - PurgeControls");
-        items.add("SECTION: Reports");
-        items.add("  - Legibility Reports");
-        items.add("SECTION: Source Inspection");
-        items.add("  - Authority type");
-        items.add("  - Confidence");
-        ListView list = new ListView(this);
-        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items));
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        addSubtitle(root, "Offline-first atlas of obligations, deadlines, source confidence, and active matters.");
+        addSectionTitle(root, "Atlas Overview");
+$android_metric_cards
+        addSectionTitle(root, "Active Matters");
+$android_active_matter_cards
+        addSectionTitle(root, "Jurisdictions");
+        addBulletCard(root, new String[] {
+$android_jurisdiction_rows
+        });
+        addSectionTitle(root, "Discovery Workflows");
+$screen_summary_java
+        addSectionTitle(root, "Entities");
+        addBulletCard(root, new String[] {
+$android_entity_rows
+        });
+        addSectionTitle(root, "Relationships");
+        addBulletCard(root, new String[] {
+$android_relationship_rows
+        });
+        addSectionTitle(root, "Events");
+        addBulletCard(root, new String[] {
+$android_event_rows
+        });
+        addSectionTitle(root, "Procedures");
+        addBulletCard(root, new String[] {
+$android_procedure_rows
+        });
+        addSectionTitle(root, "Simulation");
+        addBulletCard(root, new String[] {
+$android_simulation_rows
+        });
+        addSectionTitle(root, "Source Records");
+        addBulletCard(root, new String[] {
+$android_source_rows
+        });
+        addSectionTitle(root, "Privacy Modes");
+        addBulletCard(root, new String[] {
+$android_privacy_mode_rows
+        });
+        addSectionTitle(root, "Purge Controls");
+        addBulletCard(root, new String[] {
+$android_privacy_control_rows
+        });
+        addSectionTitle(root, "Reports");
+        addBulletCard(root, new String[] {
+$android_report_rows
+        });
 
-        setContentView(root);
+        scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
+    }
+
+    private void addSubtitle(LinearLayout root, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(15);
+        view.setTextColor(Color.rgb(93, 93, 88));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 8;
+        params.bottomMargin = 12;
+        root.addView(view, params);
+    }
+
+    private void addSectionTitle(LinearLayout root, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(19);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setTextColor(Color.rgb(34, 40, 42));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 18;
+        params.bottomMargin = 8;
+        root.addView(view, params);
+    }
+
+    private void addMetricCard(LinearLayout root, String label, String value) {
+        addLabelCard(root, label, "Score " + value);
+    }
+
+    private void addMatterCard(LinearLayout root, String id, String status, String risk, String burden, String deadline) {
+        addLabelCard(root, id, "status " + status + " | risk " + risk + " | burden " + burden + " | " + deadline);
+    }
+
+    private void addBulletCard(LinearLayout root, String[] rows) {
+        LinearLayout card = makeCard();
+        for (String row : rows) {
+            if (row == null || row.length() == 0) continue;
+            TextView item = new TextView(this);
+            item.setText("• " + row);
+            item.setTextSize(14);
+            item.setTextColor(Color.rgb(45, 49, 49));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.topMargin = 4;
+            card.addView(item, params);
+        }
+        root.addView(card);
+    }
+
+    private void addLabelCard(LinearLayout root, String title, String detail) {
+        LinearLayout card = makeCard();
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(16);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextColor(Color.rgb(24, 33, 35));
+        card.addView(heading);
+
+        TextView body = new TextView(this);
+        body.setText(detail);
+        body.setTextSize(14);
+        body.setTextColor(Color.rgb(83, 86, 84));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 4;
+        card.addView(body, params);
+        root.addView(card);
+    }
+
+    private LinearLayout makeCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(20, 18, 20, 18);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(252, 250, 246));
+        background.setCornerRadius(10f);
+        background.setStroke(2, Color.rgb(220, 214, 203));
+        card.setBackground(background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = 10;
+        card.setLayoutParams(params);
+        return card;
     }
 }
 JAVA
@@ -2359,60 +2488,161 @@ SWIFT
 cat > "$ios_dir/Host/ContentView.swift" <<SWIFT
 import SwiftUI
 
+struct MetricItem: Identifiable {
+    let id = UUID()
+    let label: String
+    let value: String
+}
+
+struct MatterItem: Identifiable {
+    let id: String
+    let realm: String
+    let status: String
+    let risk: String
+    let burden: String
+    let deadline: String
+}
+
+struct WorkflowItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let detail: String
+}
+
 struct ContentView: View {
-    private let screens = [
-$ios_items
+    private let workflows = [
+$ios_screen_items
     ]
-    private let eventTypes = [
-$event_items
+    private let metrics = [
+$ios_metric_items
     ]
-    private let deadlineTypes = [
-$deadline_items
+    private let activeMatters = [
+$ios_matter_items
     ]
-    private let mitigationOptions = [
-$mitigation_items
+    private let jurisdictions = [
+$ios_jurisdiction_items
+    ]
+    private let entities = [
+$ios_entity_items
+    ]
+    private let relationships = [
+$ios_relationship_items
+    ]
+    private let events = [
+$ios_event_items
+    ]
+    private let procedures = [
+$ios_procedure_items
+    ]
+    private let simulations = [
+$ios_simulation_items
+    ]
+    private let sourceRecords = [
+$ios_source_items
+    ]
+    private let privacyModes = [
+$ios_privacy_mode_items
+    ]
+    private let privacyControls = [
+$ios_privacy_control_items
+    ]
+    private let reports = [
+$ios_report_items
     ]
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Atlas") {
-                    ForEach(screens, id: \.self) { item in
-                        Text(item)
+        TabView {
+            NavigationStack {
+                List {
+                    Section("Atlas Overview") {
+                        ForEach(metrics) { metric in
+                            LabeledContent(metric.label, value: metric.value)
+                        }
+                    }
+                    Section("Active Matters") {
+                        ForEach(activeMatters) { matter in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(matter.id)
+                                    .font(.headline)
+                                Text("\\(matter.realm) | \\(matter.status)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Text("Risk \\(matter.risk) | Burden \\(matter.burden) | \\(matter.deadline)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    Section("Jurisdictions") {
+                        ForEach(jurisdictions, id: \.self) { item in
+                            Text(item)
+                        }
                     }
                 }
-                Section("Workflows") {
-                    Text("Discovery")
-                    Text("Simulation")
-                    Text("Procedures")
-                    Text("Privacy")
-                    Text("Reports")
-                }
-                Section("Reasoning Model") {
-                    Text("DeclarationInterview")
-                    Text("ScenarioSimulator")
-                    Text("EscalationPath")
-                    Text("SourceInspection")
-                    Text("PurgeControls")
-                }
-                Section("Events") {
-                    ForEach(eventTypes, id: \.self) { item in Text(item) }
-                }
-                Section("Deadlines") {
-                    ForEach(deadlineTypes, id: \.self) { item in Text(item) }
-                }
-                Section("Mitigations") {
-                    ForEach(mitigationOptions, id: \.self) { item in Text(item) }
-                }
-                Section("Source Inspection") {
-                    Text("authority type")
-                    Text("effective date")
-                    Text("jurisdictional scope")
-                    Text("confidence")
-                    Text("contradiction flags")
-                }
+                .navigationTitle("$primary_title")
             }
-            .navigationTitle("$primary_title")
+            .tabItem { Label("Atlas", systemImage: "map") }
+
+            NavigationStack {
+                List {
+                    Section("Discovery Workflows") {
+                        ForEach(workflows) { workflow in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(workflow.title)
+                                    .font(.headline)
+                                Text(workflow.detail)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    Section("Entities") {
+                        ForEach(entities, id: \.self) { item in Text(item) }
+                    }
+                    Section("Relationships") {
+                        ForEach(relationships, id: \.self) { item in Text(item) }
+                    }
+                }
+                .navigationTitle("Discovery")
+            }
+            .tabItem { Label("Discovery", systemImage: "square.grid.2x2") }
+
+            NavigationStack {
+                List {
+                    Section("Events") {
+                        ForEach(events, id: \.self) { item in Text(item) }
+                    }
+                    Section("Procedures") {
+                        ForEach(procedures, id: \.self) { item in Text(item) }
+                    }
+                    Section("Simulation") {
+                        ForEach(simulations, id: \.self) { item in Text(item) }
+                    }
+                    Section("Reports") {
+                        ForEach(reports, id: \.self) { item in Text(item) }
+                    }
+                }
+                .navigationTitle("Workflows")
+            }
+            .tabItem { Label("Workflows", systemImage: "timeline.selection") }
+
+            NavigationStack {
+                List {
+                    Section("Source Records") {
+                        ForEach(sourceRecords, id: \.self) { item in Text(item) }
+                    }
+                    Section("Privacy Modes") {
+                        ForEach(privacyModes, id: \.self) { item in Text(item) }
+                    }
+                    Section("Purge Controls") {
+                        ForEach(privacyControls, id: \.self) { item in Text(item) }
+                    }
+                }
+                .navigationTitle("Source & Privacy")
+            }
+            .tabItem { Label("Privacy", systemImage: "lock.shield") }
         }
     }
 }
@@ -2490,24 +2720,21 @@ require_grep 'class MainActivity' generated/mobile/android/app/src/main/java/app
 require_grep 'Theme.Material.Light.NoActionBar' generated/mobile/android/app/src/main/res/values/styles.xml 'Android style'
 require_grep 'type: application' generated/mobile/ios/project.yml 'iOS app target'
 require_grep 'SwiftUI' generated/mobile/ios/Host/App.swift 'iOS SwiftUI app'
-require_grep 'NavigationStack' generated/mobile/ios/Host/ContentView.swift 'iOS navigation'
-require_grep 'DeclarationInterview' generated/mobile/ios/Host/ContentView.swift 'declaration interview projection'
-require_grep 'ScenarioSimulator' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'scenario simulator projection'
-require_grep 'SECTION: Atlas' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android atlas section'
-require_grep 'SECTION: Discovery' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android discovery section'
-require_grep 'SECTION: Simulation' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android simulation section'
-require_grep 'SECTION: Events' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android events section'
-require_grep 'SECTION: Procedures' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android procedures section'
-require_grep 'SECTION: Deadlines' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android deadlines section'
-require_grep 'SECTION: Mitigations' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android mitigations section'
-require_grep 'SECTION: Privacy' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android privacy section'
-require_grep 'SECTION: Reports' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android reports section'
-require_grep 'SECTION: Source Inspection' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android source inspection section'
-require_grep 'Section("Workflows")' generated/mobile/ios/Host/ContentView.swift 'iOS workflow section'
-require_grep 'Section("Events")' generated/mobile/ios/Host/ContentView.swift 'iOS events section'
-require_grep 'Section("Deadlines")' generated/mobile/ios/Host/ContentView.swift 'iOS deadlines section'
-require_grep 'Section("Mitigations")' generated/mobile/ios/Host/ContentView.swift 'iOS mitigations section'
-require_grep 'Section("Source Inspection")' generated/mobile/ios/Host/ContentView.swift 'iOS source inspection section'
+require_grep 'TabView' generated/mobile/ios/Host/ContentView.swift 'iOS tab shell'
+require_grep 'Atlas Overview' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android atlas overview section'
+require_grep 'Active Matters' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android active matters section'
+require_grep 'Jurisdictions' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android jurisdictions section'
+require_grep 'Discovery Workflows' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android discovery section'
+require_grep 'Simulation' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android simulation section'
+require_grep 'Source Records' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android source records section'
+require_grep 'Privacy Modes' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android privacy modes section'
+require_grep 'Purge Controls' generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java 'Android purge controls section'
+require_grep 'Section("Active Matters")' generated/mobile/ios/Host/ContentView.swift 'iOS active matters section'
+require_grep 'Section("Jurisdictions")' generated/mobile/ios/Host/ContentView.swift 'iOS jurisdictions section'
+require_grep 'Section("Discovery Workflows")' generated/mobile/ios/Host/ContentView.swift 'iOS workflow section'
+require_grep 'Section("Simulation")' generated/mobile/ios/Host/ContentView.swift 'iOS simulation section'
+require_grep 'Section("Source Records")' generated/mobile/ios/Host/ContentView.swift 'iOS source records section'
+require_grep 'Section("Privacy Modes")' generated/mobile/ios/Host/ContentView.swift 'iOS privacy section'
 require_grep 'eventTypes' app-blueprint/mobile.ir.yaml 'event type model'
 require_grep 'simulationScenarios' app-blueprint/mobile.ir.yaml 'simulation scenario model'
 require_grep 'mitigationOptions' app-blueprint/mobile.ir.yaml 'mitigation model'

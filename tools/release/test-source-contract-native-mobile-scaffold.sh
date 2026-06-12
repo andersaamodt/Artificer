@@ -487,16 +487,19 @@ if grep -R 'play-services\|com.google.android.gms' "$workspace/generated/mobile/
 fi
 
 for required_ui_section in \
-  'SECTION: Atlas' \
-  'SECTION: Discovery' \
-  'SECTION: Simulation' \
-  'SECTION: Events' \
-  'SECTION: Procedures' \
-  'SECTION: Deadlines' \
-  'SECTION: Mitigations' \
-  'SECTION: Privacy' \
-  'SECTION: Reports' \
-  'SECTION: Source Inspection'
+  'Atlas Overview' \
+  'Active Matters' \
+  'Jurisdictions' \
+  'Discovery Workflows' \
+  'Entities' \
+  'Relationships' \
+  'Events' \
+  'Procedures' \
+  'Simulation' \
+  'Source Records' \
+  'Privacy Modes' \
+  'Purge Controls' \
+  'Reports'
 do
   grep -q "$required_ui_section" "$workspace/generated/mobile/android/app/src/main/java/app/goodcitizen/good_citizen/MainActivity.java" || {
     printf '%s\n' "Android platform renderer missing UI section: $required_ui_section" >&2
@@ -504,13 +507,18 @@ do
   }
 done
 
-grep -q 'Section("Workflows")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
-  printf '%s\n' "iOS platform renderer missing workflow section" >&2
+grep -q 'TabView' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "iOS platform renderer missing tab shell" >&2
   exit 1
 }
 
-grep -q 'Section("Source Inspection")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
-  printf '%s\n' "iOS platform renderer missing source inspection section" >&2
+grep -q 'Section("Active Matters")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "iOS platform renderer missing active matters section" >&2
+  exit 1
+}
+
+grep -q 'Section("Source Records")' "$workspace/generated/mobile/ios/Host/ContentView.swift" || {
+  printf '%s\n' "iOS platform renderer missing source records section" >&2
   exit 1
 }
 
