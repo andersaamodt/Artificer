@@ -895,6 +895,18 @@ EOF
                 stream_emit_line "$stream_output_file" "Step $iteration: existing governed native-mobile scaffold detected; routing verification request to VERIFY."
               fi
             fi
+            if [ "$programming_capability_active" -eq 1 ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               [ "$state_mode" = "IMPLEMENT" ] && \
+               programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+               programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+               programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+              state_mode="VERIFY"
+              state_set "$state_file" "mode" "VERIFY"
+              state_set "$state_file" "blocking" "none"
+              stream_emit_line "$stream_output_file" "Step $iteration: local build-smoke frontier reached; routing bounded continuation to VERIFY."
+            fi
             if { [ "$programming_quick_bounded_run" -eq 1 ] || [ "$programming_quick_narrow_slice_run" -eq 1 ]; } && [ "$iteration" -eq 1 ] && [ "$run_command_success_total" -eq 0 ] && [ "$state_mode" = "INVESTIGATE" ]; then
               use_seeded_programming_controller=1
             elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -eq 2 ] && [ "$run_command_success_total" -gt 0 ] && [ "$state_mode" = "DESIGN" ]; then
@@ -2801,6 +2813,7 @@ $review_feedback"
           patch_report_file=$(mktemp)
           : > "$patch_report_file"
           patch_success=0
+          implementation_verify_handoff=0
           current_programming_slice_path=""
           force_file_block_recovery=0
           narrow_slice_direct_attempted=0
@@ -3626,10 +3639,24 @@ EOF
               "Patch blocked by read-only permissions" "Current permission mode forbids workspace edits" \
               "Ask user to grant write permissions and retry"
           elif [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; then
-            printf '%s\n' "Implement mode did not include a patch payload." > "$patch_report_file"
-            append_failure_entry "$failures_file" "implement-iteration-$iteration" \
-              "Missing patch payload" "Implementation step requires a unified diff" \
-              "Generate scoped patch for target files"
+            if [ "$done_claim" = "yes" ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+               programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+               programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+              implementation_verify_handoff=1
+              printf '%s\n' "Implement mode omitted a patch at the governed native-mobile frontier; handing off to bounded verification." > "$patch_report_file"
+              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                "Bounded governed native-mobile verification handoff" \
+                "Controller marked the frontier complete without a diff once local build-smoke evidence was already present" \
+                "Convert the completion-shaped implementation step into bounded verification instead of retrying patch generation"
+            else
+              printf '%s\n' "Implement mode did not include a patch payload." > "$patch_report_file"
+              append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                "Missing patch payload" "Implementation step requires a unified diff" \
+                "Generate scoped patch for target files"
+            fi
           else
             patch_paths_file=$(mktemp)
             patch_paths_from_text "$patch_text" > "$patch_paths_file"
@@ -4083,9 +4110,18 @@ $(sed -n '1,220p' "$auto_verify_report_file")"
             fi
             rm -f "$auto_verify_report_file"
           else
+            if [ "${implementation_verify_handoff:-0}" -eq 1 ]; then
+              next_mode="VERIFY"
+              transition_reason_runtime="governed native-mobile frontier requested bounded verification"
+              state_set "$state_file" "blocking" "none"
+              assistant_output=$(seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path")
+              source_contract_verify_preserved_final=$assistant_output
+              stream_emit_line "$stream_output_file" "Step $iteration: implementation frontier already satisfied; carrying the run into bounded VERIFY."
+            else
             next_mode="IMPLEMENT"
             transition_reason_runtime="implementation patch failed"
             state_set "$state_file" "blocking" "patch gate failed"
+            fi
           fi
           stream_emit_line "$stream_output_file" "Step $iteration implementation summary: next=$next_mode reason=$transition_reason_runtime"
           ;;

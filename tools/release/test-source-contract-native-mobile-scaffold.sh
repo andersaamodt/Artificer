@@ -1022,6 +1022,21 @@ grep -q 'Applied source-contract native-mobile local build smoke evidence' "$loo
   exit 1
 }
 
+grep -q 'local build-smoke frontier reached; routing bounded continuation to VERIFY' "$loop_file" || {
+  printf '%s\n' "controller loop should switch broad full-app prompts into VERIFY once local build-smoke readiness is already present" >&2
+  exit 1
+}
+
+grep -q 'implementation frontier already satisfied; carrying the run into bounded VERIFY' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT fallback should hand patchless frontier completions into bounded VERIFY instead of leaving the run in a failed IMPLEMENT loop" >&2
+  exit 1
+}
+
+grep -q 'governed native-mobile frontier requested bounded verification' "$loop_file" || {
+  printf '%s\n' "IMPLEMENT fallback should record the bounded verification transition reason at the governed local build frontier" >&2
+  exit 1
+}
+
 grep -q 'verifying governed native-mobile app-depth contract' "$loop_file" || {
   printf '%s\n' "controller loop should name app-depth native-mobile verification in stream output" >&2
   exit 1
