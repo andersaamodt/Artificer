@@ -1179,8 +1179,8 @@ grep -q 'Applied source-contract native-mobile runtime shell' "$loop_file" || {
   exit 1
 }
 
-grep -q 'runtime-shell frontier reached; routing bounded continuation to VERIFY' "$loop_file" || {
-  printf '%s\n' "controller loop should switch broad full-app prompts into VERIFY once runtime-shell readiness is already present" >&2
+grep -q 'full-spec governed frontier reached; routing bounded continuation to VERIFY' "$loop_file" || {
+  printf '%s\n' "controller loop should switch broad full-app prompts into VERIFY once the governed full-spec frontier is already present" >&2
   exit 1
 }
 

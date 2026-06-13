@@ -3423,6 +3423,19 @@ require_grep 'mitigations' data/domain-fixture.json 'mitigation fixture'
 require_grep 'deadlines' data/domain-fixture.json 'deadline fixture'
 require_grep 'sourceInspection' data/domain-fixture.json 'source inspection fixture'
 require_grep 'privacyControls' data/domain-fixture.json 'privacy control fixture'
+if grep -q 'homeless.pet' data/domain-fixture.json 2>/dev/null; then
+  require_grep 'homeless.pet' data/domain-fixture.json 'homeless pet fixture'
+  require_grep 'housingRequired' data/domain-fixture.json 'pet without housing requirement'
+  require_grep 'business.vehicle' data/domain-fixture.json 'business-owned vehicle fixture'
+  require_grep 'subscription.renewal' data/domain-fixture.json 'voluntary subscription obligation'
+  require_grep 'compliant.high-risk' data/domain-fixture.json 'compliant high-risk example'
+  require_grep 'noncompliant.low-risk' data/domain-fixture.json 'noncompliant low-risk example'
+  require_grep 'indeterminate.high-risk' data/domain-fixture.json 'indeterminate high-risk example'
+  require_grep 'challengeState' data/domain-fixture.json 'source challenge state'
+  require_grep 'Legibility' data/domain-fixture.json 'legibility metric fixture'
+  require_grep 'Amnesiac Mode' data/domain-fixture.json 'amnesiac privacy mode'
+  require_grep 'orthogonal compliance/risk' docs/spec-coverage.md 'orthogonal compliance/risk coverage'
+fi
 require_grep 'stays on the device' README.md 'on-device privacy language'
 
 if grep -R "com.google.android.gms\|play-services" generated/mobile/android >/dev/null 2>&1; then
@@ -3782,17 +3795,43 @@ EOF
     chmod +x "$workspace_path/scripts/validate.sh"
   fi
 
+  if [ -f "$workspace_path/scripts/render-mobile.sh" ] && ! grep -q 'ARTIFICER_PRODUCT_DATA_VALIDATION_REHYDRATE' "$workspace_path/scripts/render-mobile.sh"; then
+    cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
+
+# ARTIFICER_PRODUCT_DATA_VALIDATION_REHYDRATE
+if [ -f data/domain-fixture.json ] && grep -q 'homeless.pet' data/domain-fixture.json 2>/dev/null && ! grep -q 'homeless.pet' scripts/validate.sh 2>/dev/null; then
+  cat >> scripts/validate.sh <<'VALIDATE_PRODUCT_DATA'
+
+require_grep 'homeless.pet' data/domain-fixture.json 'homeless pet fixture'
+require_grep 'housingRequired' data/domain-fixture.json 'pet without housing requirement'
+require_grep 'business.vehicle' data/domain-fixture.json 'business-owned vehicle fixture'
+require_grep 'subscription.renewal' data/domain-fixture.json 'voluntary subscription obligation'
+require_grep 'compliant.high-risk' data/domain-fixture.json 'compliant high-risk example'
+require_grep 'noncompliant.low-risk' data/domain-fixture.json 'noncompliant low-risk example'
+require_grep 'indeterminate.high-risk' data/domain-fixture.json 'indeterminate high-risk example'
+require_grep 'challengeState' data/domain-fixture.json 'source challenge state'
+require_grep 'Legibility' data/domain-fixture.json 'legibility metric fixture'
+require_grep 'Amnesiac Mode' data/domain-fixture.json 'amnesiac privacy mode'
+require_grep 'orthogonal compliance/risk' docs/spec-coverage.md 'orthogonal compliance/risk coverage'
+VALIDATE_PRODUCT_DATA
+  chmod +x scripts/validate.sh
+fi
+EOF
+    chmod +x "$workspace_path/scripts/render-mobile.sh"
+  fi
+
   (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/domain-fixture.json
     printf '%s\n' docs/spec-coverage.md
+    printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/validate.sh
   } > "$changed_paths_out"
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/domain-fixture.json docs/spec-coverage.md scripts/validate.sh)
+    (cd "$workspace_path" && git add -- data/domain-fixture.json docs/spec-coverage.md scripts/render-mobile.sh scripts/validate.sh)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged product data changes"
     elif (cd "$workspace_path" && git commit -m "Deepen source-backed product data validation" >/dev/null 2>&1); then
