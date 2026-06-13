@@ -6,10 +6,8 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 ir_path="$project_dir/app-blueprint/mobile.ir.yaml"
 schema_path="$project_dir/schemas/native-mobile-ir-v1.json"
-generated_root="$project_dir/generated/mobile"
-android_dir="$generated_root/android"
-ios_dir="$generated_root/ios"
 version_file="$project_dir/VERSION"
+legacy_generated_root="$project_dir/generated/mobile"
 
 "$script_dir/validate-native-mobile-ir.sh" "$ir_path" "$schema_path" >/dev/null
 
@@ -18,12 +16,25 @@ app_id=$(jq -r '.app.id' "$ir_path")
 package_part=$(printf '%s' "$app_id" | tr '-' '_')
 android_package="app.wizardry.artificer.mobile"
 ios_bundle="app.wizardry.artificer.mobile"
+state_root="${XDG_STATE_HOME:-$HOME/.local/state}/$app_id"
+generated_root="$state_root/generated/mobile"
+android_dir="$generated_root/android"
+ios_dir="$generated_root/ios"
 app_version=0.1.0
 if [ -f "$version_file" ]; then
   app_version=$(tr -d ' \t\r\n' <"$version_file")
 fi
 version_code=$(printf '%s' "$app_version" | cksum | awk '{ print $1 }')
 [ -n "$version_code" ] || version_code=1
+
+mkdir -p "$state_root/generated"
+if [ -d "$legacy_generated_root" ]; then
+  if [ ! -e "$generated_root" ]; then
+    mv "$legacy_generated_root" "$generated_root"
+  else
+    rm -rf "$legacy_generated_root"
+  fi
+fi
 
 rm -rf "$android_dir" "$ios_dir"
 mkdir -p "$android_dir/app/src/main/java/app/wizardry/artificer/mobile" "$android_dir/app/src/main/res/values" "$ios_dir/Host"
