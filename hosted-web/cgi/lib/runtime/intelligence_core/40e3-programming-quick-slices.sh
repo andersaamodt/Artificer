@@ -1568,6 +1568,11 @@ programming_source_contract_native_mobile_runtime_shell_ready() {
   workspace_path=$1
   ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
   android_java_dir=$(programming_native_mobile_android_java_dir_from_ir "$ir_path") || return 1
+  runtime_shell_existing_main=$(find "$workspace_path/generated/mobile/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+  if [ -n "$runtime_shell_existing_main" ]; then
+    runtime_shell_existing_dir=$(dirname "$runtime_shell_existing_main")
+    android_java_dir=${runtime_shell_existing_dir#"$workspace_path"/}
+  fi
   programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path" || return 1
   [ -f "$workspace_path/data/runtime-shell-contract.json" ] || return 1
   [ -f "$workspace_path/scripts/render-runtime-shell.sh" ] || return 1
@@ -6863,6 +6868,12 @@ EOF
       continue
     fi
     if printf '%s\n' "$candidate" | grep -Eiq 'plan compacted|omitted [0-9]+ chars'; then
+      continue
+    fi
+    if printf '%s\n' "$candidate" | grep -Eiq '^(which|what|where|when|why|how)[[:space:]]'; then
+      continue
+    fi
+    if printf '%s\n' "$candidate" | grep -Eiq '^(the next missing .* is implemented|docs and coverage reflect |worktree is clean )'; then
       continue
     fi
     printf '%s\n' "$candidate" >> "$task_titles_file"

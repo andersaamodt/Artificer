@@ -1422,6 +1422,9 @@ Subgoals:
 - [... Plan compacted; omitted 830 chars to fit context window ...]
 - t coverage checklist
 - avoid unsafe shell operations and keep generated artifacts reproducible
+- which runtime, workflow, privacy, source-data, build, or device layer is the next real blocker
+- the next missing runtime-backed layer is implemented in source with command-backed verification
+- docs and coverage reflect the new evidence without overclaiming full product readiness
 Unknowns:
 - exact existing project pipeline and platform generator interfaces
 - which contract items need new source files versus generated outputs
