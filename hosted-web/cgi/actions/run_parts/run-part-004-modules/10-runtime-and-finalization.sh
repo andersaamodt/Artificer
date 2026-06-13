@@ -1151,7 +1151,7 @@ EOF
          [ "$state_mode" = "IMPLEMENT" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         { programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" || programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt"; } && \
          programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
          programming_source_contract_native_mobile_scaffold_ready "$workspace_path" && \
          ! programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
@@ -3172,7 +3172,7 @@ EOF
                    [ -s "$contract_file" ] && \
                    grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
                    { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
-                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   { programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" || programming_prompt_requests_native_mobile_product_data_slice "$augmented_user_prompt"; } && \
                    programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
                    programming_source_contract_native_mobile_scaffold_ready "$workspace_path" && \
                    ! programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
