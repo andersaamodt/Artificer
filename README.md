@@ -15,6 +15,11 @@ transforms and bounded completion gates. That layer keeps long-running coding
 and planning work tied to explicit verified frontiers instead of free-floating
 completion claims.
 
+Repo-local app-instance output is forbidden. Source-checkout builds now place
+compiled Rust output under `${XDG_STATE_HOME:-$HOME/.local/state}/artificer/cargo-target`
+and default release artifacts under
+`${XDG_STATE_HOME:-$HOME/.local/state}/artificer/dist`.
+
 Model selection is user-governed. The selected conversation model remains the
 primary model, while Settings can allow explicit local consultant models for
 hard planning, implementation, review, and synthesis work.

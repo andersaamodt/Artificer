@@ -6,6 +6,9 @@ ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)
 . "$SCRIPT_DIR/common.sh"
 
 out_dir=${1-"$ROOT_DIR/dist"}
+if [ $# -eq 0 ]; then
+  out_dir=$(artificer_dist_dir)
+fi
 version=$(artificer_version "$ROOT_DIR")
 arch_raw=${ARTIFICER_TARGET_ARCH:-$(uname -m 2>/dev/null || printf unknown)}
 case "$arch_raw" in

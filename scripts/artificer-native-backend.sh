@@ -177,6 +177,7 @@ nl='
 cr=$(printf '\r')
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
+. "$script_dir/artificer-paths.sh"
 wizardry_dir=${WIZARDRY_DIR:-"$home/.wizardry"}
 PATH="$wizardry_dir/spells/.imps/cgi:$PATH:/usr/local/bin:/opt/homebrew/bin:${CARGO_HOME:-$home/.cargo}/bin:$home/.local/bin:/usr/bin"
 
@@ -666,16 +667,14 @@ artificer_core_candidate_paths() {
   if [ -n "$core_root" ] && [ "$core_root" != "$project_dir" ]; then
     printf '%s\n' \
       "$project_dir/bin/artificer-core" \
-      "$project_dir/target/debug/artificer-core" \
-      "$project_dir/target/release/artificer-core" \
-      "$core_root/bin/artificer-core" \
-      "$core_root/target/debug/artificer-core" \
-      "$core_root/target/release/artificer-core"
+      "$(artificer_core_binary_path debug)" \
+      "$(artificer_core_binary_path release)" \
+      "$core_root/bin/artificer-core"
   else
     printf '%s\n' \
       "$project_dir/bin/artificer-core" \
-      "$project_dir/target/debug/artificer-core" \
-      "$project_dir/target/release/artificer-core"
+      "$(artificer_core_binary_path debug)" \
+      "$(artificer_core_binary_path release)"
   fi
 }
 
@@ -1034,7 +1033,7 @@ raise SystemExit(result.returncode)
 PY
       return $?
     fi
-    (cd "$project_dir" && cargo run --quiet -- "$@")
+    (cd "$project_dir" && sh "$project_dir/scripts/artificer-cargo" run --quiet -- "$@")
     return $?
   fi
   json_error "Compiled Artificer core was not found. Build artificer-core or install a release bundle that includes bin/artificer-core."

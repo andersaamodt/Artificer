@@ -15,7 +15,7 @@ Packaging and publish surface:
 ```sh
 sh -n artificer install uninstall
 sh -n tools/release/*.sh
-sh tools/release/build-release-bundle.sh dist
+sh tools/release/build-release-bundle.sh
 ```
 
 Runtime helper:

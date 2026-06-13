@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
+ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)
+. "$ROOT_DIR/scripts/artificer-paths.sh"
+
 artificer_version() {
   root=${1-}
   [ -n "$root" ] || return 1
@@ -76,9 +80,9 @@ artificer_build_core_binary() {
   fi
   (
     cd "$root"
-    cargo build --release --bin artificer-core >/dev/null
+    sh "$root/scripts/artificer-cargo" build --release --bin artificer-core >/dev/null
   )
-  binary="$root/target/release/artificer-core"
+  binary=$(artificer_core_binary_path release)
   [ -x "$binary" ] || return 1
   printf '%s\n' "$binary"
 }

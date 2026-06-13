@@ -3,8 +3,9 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+. "$repo_root/scripts/artificer-paths.sh"
 backend_script="$repo_root/scripts/artificer-native-backend.sh"
-candidate="$repo_root/target/debug/artificer-core"
+candidate=$(artificer_core_binary_path debug)
 
 skip() {
   printf '%s\n' "$1"

@@ -3,6 +3,7 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+. "$repo_root/scripts/artificer-paths.sh"
 
 if ! command -v cargo >/dev/null 2>&1; then
   printf '%s\n' "cargo is required for the theurgy core runtime test" >&2
@@ -51,10 +52,10 @@ PY
 
 (
   cd "$repo_root"
-  cargo build --bin artificer-core >/dev/null
+  sh "$repo_root/scripts/artificer-cargo" build --bin artificer-core >/dev/null
 )
 
-core="$repo_root/target/debug/artificer-core"
+core=$(artificer_core_binary_path debug)
 [ -x "$core" ] || {
   printf '%s\n' "missing compiled artificer-core: $core" >&2
   exit 1

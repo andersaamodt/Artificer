@@ -6,6 +6,7 @@ APP_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd -P)
 API_SCRIPT="$APP_ROOT/hosted-web/cgi/artificer-api"
 
 # Shared shell helpers.
+. "$SCRIPT_DIR/artificer-paths.sh"
 . "$SCRIPT_DIR/lib/http_form.sh"
 . "$SCRIPT_DIR/lib/kv.sh"
 . "$SCRIPT_DIR/lib/lockdir.sh"
@@ -138,8 +139,8 @@ EOF
 compiled_core_binary() {
   newest_executable \
     "$APP_ROOT/bin/artificer-core" \
-    "$APP_ROOT/target/debug/artificer-core" \
-    "$APP_ROOT/target/release/artificer-core"
+    "$(artificer_core_binary_path debug)" \
+    "$(artificer_core_binary_path release)"
 }
 
 newest_executable() {
