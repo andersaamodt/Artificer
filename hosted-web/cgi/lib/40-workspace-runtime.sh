@@ -12,3 +12,4 @@ set -eu
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/40i-self-actuation.sh"
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/40j-control-plane.sh"
 . "$ARTIFICER_SCRIPT_DIR/lib/runtime/40k-governed-work.sh"
+. "$ARTIFICER_SCRIPT_DIR/lib/runtime/40l-model-policy.sh"

@@ -461,6 +461,23 @@ pagetitle: "Artificer"
 <div class="settings-sep"></div>
 <div class="settings-rules">
 <div class="settings-rules-head">
+<strong>Model policy</strong>
+</div>
+<p class="settings-hint">The conversation model stays primary. Consultant models can be allowed for hard planning, coding, review, or synthesis work.</p>
+<label class="settings-inline-field" for="model-policy-disclosure">
+<span>Disclosure</span>
+<select id="model-policy-disclosure">
+<option value="collapsed" selected>Collapsed note</option>
+<option value="inline">Inline note</option>
+<option value="off">Off</option>
+</select>
+</label>
+<div id="model-policy-list" class="command-rules-list"></div>
+<p id="model-policy-status" class="settings-hint"></p>
+</div>
+<div class="settings-sep"></div>
+<div class="settings-rules">
+<div class="settings-rules-head">
 <strong>Automations</strong>
 </div>
 <label class="toggle-row" title="Run due automations in the background even when no Artificer tab is open.">

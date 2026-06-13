@@ -79,6 +79,7 @@ self_improve_external_gap_prioritization	External baseline gap evidence, includi
 self_knowledge_self_actuation_quality	Self-knowledge teach/show payloads for self-actuation remain explicit, operational, and diagnostically complete.	test-self-knowledge-self-actuation-quality.sh
 model_catalog_metadata	Model rows preserve description optionality and always include size metadata.	test-model-catalog-installed-metadata.sh
 model_auto_refresh_recovery	Model list refresh loop recovers after failed fetch cycles.	test-model-auto-refresh-recovery.sh
+model_policy_settings	The selected conversation model remains primary while transparent per-capability consultant model policy persists, normalizes unavailable models, and exposes deterministic recommendations.	test-model-policy-settings.sh
 internal_model_streaming_gate	Internal model calls keep token streaming disabled unless explicitly marked user-visible.	test-internal-model-streaming-gate.sh
 model_api_timeout_no_cli_fallback	Model API timeout handling returns promptly and does not silently fall through into a CLI fallback path.	test-model-api-timeout-no-cli-fallback.sh
 ui_state_durable_backend	Desktop preferences persist via backend UI state API.	test-ui-state-durable-backend.sh

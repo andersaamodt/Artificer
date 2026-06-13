@@ -61,6 +61,7 @@
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
 - Native preferences should expose typed core capability panels when a capability becomes operational, not just a readiness row.
+- Model-routing policy must preserve the user-selected conversation model as primary. Capability consultants may be configured per capability, but hidden selected-model overrides must stay out of the run path unless the user explicitly opts into a transparent policy mode.
 - In source checkouts, backend wrappers should prefer the newest local compiled `artificer-core` among `bin/`, debug, and release outputs so native UI calls stay responsive without ignoring fresh development builds. Installed bundles should prefer `bin/artificer-core`.
 - Desktop control actions must stay structured and audited. Do not add a pass-through AppleScript, shell, or freeform automation endpoint.
 

@@ -2058,6 +2058,38 @@
       });
     }
 
+    if (el.modelPolicyDisclosure) {
+      on(el.modelPolicyDisclosure, "change", function () {
+        var nextPolicy = normalizeModelPolicy(state.modelPolicy);
+        nextPolicy.disclosure = normalizeModelPolicyDisclosure(el.modelPolicyDisclosure.value);
+        saveModelPolicySettings(nextPolicy).catch(showError);
+      });
+    }
+
+    if (el.modelPolicyList) {
+      on(el.modelPolicyList, "change", function (event) {
+        var target = event.target;
+        if (!target || !target.getAttribute) {
+          return;
+        }
+        var action = target.getAttribute("data-action") || "";
+        var capabilityId = trim(String(target.getAttribute("data-capability-id") || ""));
+        if (!capabilityId || (action !== "model-policy-behavior" && action !== "model-policy-model")) {
+          return;
+        }
+        var nextPolicy = normalizeModelPolicy(state.modelPolicy);
+        if (!nextPolicy.capabilities[capabilityId]) {
+          nextPolicy.capabilities[capabilityId] = { behavior: "ask", model: "", allowed_models: [] };
+        }
+        if (action === "model-policy-behavior") {
+          nextPolicy.capabilities[capabilityId].behavior = normalizeModelPolicyBehavior(target.value);
+        } else {
+          nextPolicy.capabilities[capabilityId].model = trim(String(target.value || ""));
+        }
+        saveModelPolicySettings(nextPolicy).catch(showError);
+      });
+    }
+
     on(el.generateSshBtn, "click", function () {
       runWithControlPending(el.generateSshBtn, function () {
         return apiPost("git_generate_ssh", { email: trim(el.sshEmail.value) })

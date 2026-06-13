@@ -762,6 +762,28 @@ acceleration for LLMs </label>
 Applies to Ollama inference on macOS (Metal) and Linux (CUDA/ROCm when
 available).
 </p>
+<div class="settings-sep">
+
+</div>
+<div class="settings-rules">
+<div class="settings-rules-head">
+<p><strong>Model policy</strong></p>
+</div>
+<p class="settings-hint">
+The conversation model stays primary. Consultant models can be allowed for hard
+planning, coding, review, or synthesis work.
+</p>
+<label class="settings-inline-field" for="model-policy-disclosure">
+<span>Disclosure</span> <select id="model-policy-disclosure">
+<option value="collapsed" selected>Collapsed note</option>
+<option value="inline">Inline note</option>
+<option value="off">Off</option> </select>
+</label>
+<div id="model-policy-list" class="command-rules-list">
+</div>
+<p id="model-policy-status" class="settings-hint">
+</p>
+</div>
 <div class="modal-actions modal-actions-compact dictation-install-row">
 <button id="install-dictation-btn" type="button" class="ui-pending-spinner" disabled>
 Checking…

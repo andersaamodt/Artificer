@@ -202,6 +202,125 @@
     }
   }
 
+  function modelPolicyCapabilityFallbacks() {
+    return [
+      { id: "architecture_planning", label: "Architecture and planning", description: "Use a consultant for project strategy, architecture tradeoffs, and long-horizon planning." },
+      { id: "programming_implementation", label: "Programming implementation", description: "Use a consultant for hard implementation or recovery when the primary model is struggling." },
+      { id: "code_review", label: "Code review", description: "Use a consultant for reviewer passes, risk checks, and patch critiques." },
+      { id: "general_reasoning", label: "General reasoning", description: "Use a consultant for broad synthesis, explanation, and non-code reasoning." },
+      { id: "long_context_synthesis", label: "Long-context synthesis", description: "Use a consultant for large specs, long threads, and cross-file summaries." }
+    ];
+  }
+
+  function normalizeModelPolicyBehavior(value) {
+    var behavior = trim(String(value || ""));
+    if (behavior === "off" || behavior === "ask" || behavior === "automatic-hard-runs") {
+      return behavior;
+    }
+    return "ask";
+  }
+
+  function normalizeModelPolicyDisclosure(value) {
+    var disclosure = trim(String(value || ""));
+    if (disclosure === "collapsed" || disclosure === "inline" || disclosure === "off") {
+      return disclosure;
+    }
+    return "collapsed";
+  }
+
+  function normalizeModelPolicy(policy) {
+    var source = policy && typeof policy === "object" ? policy : {};
+    var capabilities = Array.isArray(state.modelPolicyCapabilities) && state.modelPolicyCapabilities.length
+      ? state.modelPolicyCapabilities
+      : modelPolicyCapabilityFallbacks();
+    var sourceCaps = source.capabilities && typeof source.capabilities === "object" ? source.capabilities : {};
+    var normalized = {
+      version: 1,
+      preserve_primary_model: true,
+      disclosure: normalizeModelPolicyDisclosure(source.disclosure),
+      capabilities: {}
+    };
+    for (var i = 0; i < capabilities.length; i += 1) {
+      var capabilityId = trim(String((capabilities[i] && capabilities[i].id) || ""));
+      if (!capabilityId) {
+        continue;
+      }
+      var sourceSlot = sourceCaps[capabilityId] && typeof sourceCaps[capabilityId] === "object" ? sourceCaps[capabilityId] : {};
+      normalized.capabilities[capabilityId] = {
+        behavior: normalizeModelPolicyBehavior(sourceSlot.behavior),
+        model: trim(String(sourceSlot.model || "")),
+        allowed_models: Array.isArray(sourceSlot.allowed_models) ? sourceSlot.allowed_models.slice(0, 12) : []
+      };
+    }
+    return normalized;
+  }
+
+  function modelPolicyBehaviorLabel(value) {
+    var behavior = normalizeModelPolicyBehavior(value);
+    if (behavior === "off") {
+      return "Off";
+    }
+    if (behavior === "automatic-hard-runs") {
+      return "Automatic for hard runs";
+    }
+    return "Ask first";
+  }
+
+  function renderModelPolicySettings() {
+    var capabilities = Array.isArray(state.modelPolicyCapabilities) && state.modelPolicyCapabilities.length
+      ? state.modelPolicyCapabilities
+      : modelPolicyCapabilityFallbacks();
+    var policy = normalizeModelPolicy(state.modelPolicy);
+    var recommendations = state.modelPolicyRecommendations && typeof state.modelPolicyRecommendations === "object"
+      ? state.modelPolicyRecommendations
+      : {};
+    var models = Array.isArray(state.models) ? state.models : [];
+    state.modelPolicy = policy;
+    if (el.modelPolicyDisclosure) {
+      el.modelPolicyDisclosure.value = policy.disclosure;
+    }
+    if (el.modelPolicyStatus) {
+      el.modelPolicyStatus.textContent = trim(String(state.modelPolicyStatus || "")) || "The selected conversation model remains primary.";
+    }
+    if (!el.modelPolicyList) {
+      return;
+    }
+    var html = "";
+    for (var i = 0; i < capabilities.length; i += 1) {
+      var capability = capabilities[i] || {};
+      var capabilityId = trim(String(capability.id || ""));
+      if (!capabilityId) {
+        continue;
+      }
+      var slot = policy.capabilities[capabilityId] || { behavior: "ask", model: "", allowed_models: [] };
+      var recommendation = trim(String(recommendations[capabilityId] || ""));
+      html += "<article class='mode-runtime-skill model-policy-row' data-model-policy-capability='" + escAttr(capabilityId) + "'>";
+      html += "<div class='mode-runtime-mode-head'><strong>" + escHtml(capability.label || capabilityId) + "</strong></div>";
+      if (capability.description) {
+        html += "<p class='settings-hint'>" + escHtml(capability.description) + "</p>";
+      }
+      html += "<div class='self-improve-run-row model-policy-controls'>";
+      html += "<label class='self-improve-compact-field'><span>Use consultant</span><select data-action='model-policy-behavior' data-capability-id='" + escAttr(capabilityId) + "'>";
+      var behaviors = ["off", "ask", "automatic-hard-runs"];
+      for (var b = 0; b < behaviors.length; b += 1) {
+        html += "<option value='" + escAttr(behaviors[b]) + "'" + (slot.behavior === behaviors[b] ? " selected" : "") + ">" + escHtml(modelPolicyBehaviorLabel(behaviors[b])) + "</option>";
+      }
+      html += "</select></label>";
+      html += "<label class='self-improve-compact-field'><span>Consultant model</span><select data-action='model-policy-model' data-capability-id='" + escAttr(capabilityId) + "'>";
+      html += "<option value=''" + (!slot.model ? " selected" : "") + ">" + escHtml(recommendation ? ("Auto: " + recommendation) : "Auto") + "</option>";
+      for (var m = 0; m < models.length; m += 1) {
+        var modelName = String(models[m] || "");
+        if (modelName) {
+          html += "<option value='" + escAttr(modelName) + "'" + (slot.model === modelName ? " selected" : "") + ">" + escHtml(modelName) + "</option>";
+        }
+      }
+      html += "</select></label>";
+      html += "</div>";
+      html += "</article>";
+    }
+    el.modelPolicyList.innerHTML = html || "<p class='empty-state'>No model policy capabilities available.</p>";
+  }
+
   function renderRunButton() {
     if (!el.runBtn) {
       return;

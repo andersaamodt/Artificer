@@ -925,6 +925,48 @@
     });
   }
 
+  function loadModelPolicySettings() {
+    return apiGet("model_policy_get", {}, { timeoutMs: 12000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Could not load model policy");
+      }
+      state.modelPolicyCapabilities = Array.isArray(response.capabilities) ? response.capabilities : modelPolicyCapabilityFallbacks();
+      state.modelPolicyRecommendations = response.recommendations && typeof response.recommendations === "object" ? response.recommendations : {};
+      state.modelPolicy = normalizeModelPolicy(response.policy || {});
+      state.modelPolicyStatus = "";
+      renderModelPolicySettings();
+      return response;
+    }).catch(function (error) {
+      state.modelPolicyStatus = error && error.message ? error.message : "Failed to load model policy";
+      renderModelPolicySettings();
+      throw error;
+    });
+  }
+
+  function saveModelPolicySettings(policy) {
+    var nextPolicy = normalizeModelPolicy(policy || state.modelPolicy);
+    state.modelPolicy = nextPolicy;
+    state.modelPolicyStatus = "Saving...";
+    renderModelPolicySettings();
+    return apiPost("model_policy_set", {
+      policy: JSON.stringify(nextPolicy)
+    }, { timeoutMs: 12000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Could not save model policy");
+      }
+      state.modelPolicyCapabilities = Array.isArray(response.capabilities) ? response.capabilities : state.modelPolicyCapabilities;
+      state.modelPolicyRecommendations = response.recommendations && typeof response.recommendations === "object" ? response.recommendations : state.modelPolicyRecommendations;
+      state.modelPolicy = normalizeModelPolicy(response.policy || nextPolicy);
+      state.modelPolicyStatus = "Model policy saved.";
+      renderModelPolicySettings();
+      return response;
+    }).catch(function (error) {
+      state.modelPolicyStatus = error && error.message ? error.message : "Failed to save model policy";
+      renderModelPolicySettings();
+      throw error;
+    });
+  }
+
   function automationDaemonBool(value) {
     if (value === true || value === 1) {
       return true;

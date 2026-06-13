@@ -377,6 +377,7 @@
     renderAutomationDaemonSettings();
     renderDictationInstallSettings();
     renderProgrammingSettings();
+    renderModelPolicySettings();
     renderCodexWorkCheckSettings();
     var dictationBootstrap = Promise.all([
       loadAuthStatus().catch(function () {
@@ -409,6 +410,9 @@
             return null;
           }),
           loadCodexWorkCheckSettings().catch(function () {
+            return null;
+          }),
+          loadModelPolicySettings().catch(function () {
             return null;
           })
         ]);
