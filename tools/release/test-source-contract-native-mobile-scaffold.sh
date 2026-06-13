@@ -1372,4 +1372,55 @@ if [ "$expansion_line" -ge "$retry_line" ]; then
   exit 1
 fi
 
+task_projection_dir="$tmpdir/task-projection"
+mkdir -p "$task_projection_dir"
+task_projection_plan="$tmpdir/compacted-plan.md"
+task_projection_state="$tmpdir/compacted-state"
+task_projection_session="$tmpdir/compacted-session.md"
+task_projection_failures="$tmpdir/compacted-failures.log"
+task_projection_contract="$tmpdir/compacted-contract.md"
+task_projection_architecture="$tmpdir/compacted-architecture.md"
+cat > "$task_projection_plan" <<'PLAN'
+Goal:
+- Continue Good Citizen.
+
+Subgoals:
+- extract the spec sources into a typed implementation contract and coverage checklist
+- scaffold or repair the project sou
+- [... Plan compacted; omitted 830 chars to fit context window ...]
+- t coverage checklist
+- avoid unsafe shell operations and keep generated artifacts reproducible
+Unknowns:
+- exact existing project pipeline and platform generator interfaces
+- which contract items need new source files versus generated outputs
+Next Action:
+- inspect the spec sources, repo layout, and available generation/validation tooling
+Completion Criteria:
+- spec coverage checklist exists and maps major requirements to implementation files and tests
+PLAN
+cat > "$task_projection_state" <<'STATE'
+mode=DONE
+target=workspace
+blocking=none
+confidence=0.70
+STATE
+printf '%s\n' '## Test Session' > "$task_projection_session"
+printf '%s\n' '# Test Contract' > "$task_projection_contract"
+: > "$task_projection_failures"
+
+refresh_programming_artifacts \
+  "$task_projection_plan" \
+  "$task_projection_state" \
+  "$task_projection_session" \
+  "$task_projection_failures" \
+  "$task_projection_contract" \
+  "$task_projection_architecture" \
+  "$task_projection_dir"
+
+if grep -R -Eiq 'Plan compacted|Unknowns:|Next Action:|Completion Criteria:' "$task_projection_dir"; then
+  printf '%s\n' "task projection should not expose compacted internal plan markers as user-visible tasks" >&2
+  grep -RIn -E 'Plan compacted|Unknowns:|Next Action:|Completion Criteria:' "$task_projection_dir" >&2 || true
+  exit 1
+fi
+
 printf '%s\n' "source contract native mobile scaffold test passed"

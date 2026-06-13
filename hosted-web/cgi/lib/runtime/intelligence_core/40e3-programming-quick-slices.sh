@@ -6782,6 +6782,23 @@ EOF
     candidate=$(printf '%s\n' "$candidate" | sed -E 's/^[[:space:]]*[-*][[:space:]]*//; s/^[[:space:]]*[0-9]+[.)][[:space:]]*//')
     candidate=$(trim "$candidate")
     [ -n "$candidate" ] || continue
+    case "$candidate" in
+      "[..."*"]"|*"[... Plan compacted"*|*"[... plan compacted"*|\
+      Goal:|Subgoals:|Constraints:|Unknowns:|"Next Action:"|"Completion Criteria:"|\
+      Plan:|PLAN_UPDATE:|MODE_UPDATE:|DONE_CLAIM:|Transition:|Checkpoint:|\
+      "Current mode:"|"Mode State:")
+        continue
+        ;;
+      *":")
+        continue
+        ;;
+    esac
+    if printf '%s\n' "$candidate" | grep -Eiq '^[[:space:]]*(unknowns|next action|completion criteria|constraints|subgoals|goal|plan update|mode update|done claim)[[:space:]]*:'; then
+      continue
+    fi
+    if printf '%s\n' "$candidate" | grep -Eiq 'plan compacted|omitted [0-9]+ chars'; then
+      continue
+    fi
     printf '%s\n' "$candidate" >> "$task_titles_file"
   done
   awk '!seen[tolower($0)]++' "$task_titles_file" > "${task_titles_file}.dedup"
