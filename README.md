@@ -109,8 +109,8 @@ From this checkout:
 
 ```sh
 sh scripts/render-native-desktop.sh
-swift build --package-path generated/macos
-swift run --package-path generated/macos
+sh scripts/artificer-native-macos-swift.sh build
+sh scripts/artificer-native-macos-swift.sh run
 ```
 
 The native desktop app locates Artificer core in this order:
@@ -125,6 +125,8 @@ The native desktop app locates Artificer core in this order:
 Durable native UI Preferences live in
 `${XDG_CONFIG_HOME:-$HOME/.config}/artificer/ui-prefs.env`. Native runtime
 state lives under `${XDG_STATE_HOME:-$HOME/.local/state}/artificer-native`.
+Native SwiftPM scratch output for the macOS desktop build lives under
+`${XDG_STATE_HOME:-$HOME/.local/state}/artificer/native-macos-swift`.
 
 Implemented natively:
 

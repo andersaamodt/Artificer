@@ -324,25 +324,22 @@ artificer_build_native_macos_bundle() {
   bundle_version=$(artificer_version "$root")
   native_app_id=$(artificer_native_app_id "$root")
   native_app_name=$(artificer_native_app_name "$root")
-  generated_dir="$root/generated/macos"
+  build_dir=$(artificer_native_macos_build_dir)
   resources_dir="$bundle/Contents/Resources"
   macos_dir="$bundle/Contents/MacOS"
   runtime_dir="$resources_dir/artificer-app"
   resource_bundle_name="${native_app_id}_App.bundle"
 
   sh "$root/scripts/render-native-desktop.sh" >/dev/null
-  (
-    cd "$generated_dir"
-    swift build -c release >/dev/null
-  )
+  "$root/scripts/artificer-native-macos-swift.sh" build -c release >/dev/null
 
-  executable_src=$(find "$generated_dir/.build" -type f -path "*/release/$native_app_id" | head -n 1)
+  executable_src=$(find "$build_dir" -type f -path "*/release/$native_app_id" | head -n 1)
   [ -n "$executable_src" ] || {
     printf '%s\n' "artificer_build_native_macos_bundle: missing built executable for $native_app_id" >&2
     exit 1
   }
-  build_dir=$(dirname "$executable_src")
-  resource_bundle_src="$build_dir/$resource_bundle_name"
+  executable_dir=$(dirname "$executable_src")
+  resource_bundle_src="$executable_dir/$resource_bundle_name"
   [ -d "$resource_bundle_src" ] || {
     printf '%s\n' "artificer_build_native_macos_bundle: missing resource bundle $resource_bundle_name" >&2
     exit 1
