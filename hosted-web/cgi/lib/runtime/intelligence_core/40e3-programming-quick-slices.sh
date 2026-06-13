@@ -916,7 +916,7 @@ seed_programming_spec_contract_verify_output() {
   native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
     native_mobile_runtime_shell=1
   fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
@@ -934,7 +934,7 @@ seed_programming_spec_contract_verify_output() {
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
     native_mobile_app_depth=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && { programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || programming_prompt_requests_native_mobile_full_app_depth "$prompt_text"; } && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
     native_mobile_product_data=1
   fi
   if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_ui_sections "$prompt_text" && programming_source_contract_native_mobile_ui_sections_ready "$workspace_path"; then
@@ -1595,7 +1595,9 @@ programming_source_contract_native_mobile_runtime_shell_ready() {
 
 programming_source_contract_native_mobile_full_spec_ready() {
   workspace_path=$1
-  programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path"
+  programming_source_contract_native_mobile_product_data_ready "$workspace_path" || return 1
+  programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path" || return 1
+  return 0
 }
 
 programming_prompt_allows_source_contract_edit() {
@@ -3590,10 +3592,16 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
   report_out=$4
 
   [ -d "$workspace_path" ] || return 1
-  programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || return 1
+  if ! programming_prompt_requests_native_mobile_product_data_slice "$prompt_text"; then
+    programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+    programming_source_contract_native_mobile_scaffold_ready "$workspace_path" || return 1
+  fi
   [ -f "$workspace_path/data/domain-fixture.json" ] || return 1
   [ -f "$workspace_path/scripts/validate.sh" ] || return 1
   [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+
+  product_data_existing_sections=$(mktemp)
+  awk '/^## / { found = 1 } found { print }' "$workspace_path/docs/spec-coverage.md" > "$product_data_existing_sections"
 
   cat > "$workspace_path/data/domain-fixture.json" <<'EOF'
 {
@@ -3745,6 +3753,13 @@ Good Citizen is implemented as a source-backed native mobile skeleton whose sour
 
 The current implementation is scaffold-depth and offline-first. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, and real device build matrices remain future implementation layers.
 EOF
+  if [ -s "$product_data_existing_sections" ]; then
+    {
+      printf '\n'
+      cat "$product_data_existing_sections"
+    } >> "$workspace_path/docs/spec-coverage.md"
+  fi
+  rm -f "$product_data_existing_sections"
 
   if ! grep -q "homeless.pet" "$workspace_path/scripts/validate.sh"; then
     awk '
