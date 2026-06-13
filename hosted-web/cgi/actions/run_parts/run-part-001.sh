@@ -735,7 +735,7 @@ EOF
       abort_finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || printf '%s' "")
       abort_model=$(trim "${model:-}")
       if [ -z "$abort_model" ]; then
-        abort_model=$(read_file_line "$conv_dir/model" "$(default_model)")
+        abort_model=$(conversation_model_or_default "$conv_dir")
       fi
       abort_state_text=$(sed -n '1,120p' "$conv_dir/agent/.state" 2>/dev/null || true)
       abort_tasks_dir=$(tasks_dir_for_conversation "$conv_dir")

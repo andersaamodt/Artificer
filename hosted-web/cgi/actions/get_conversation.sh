@@ -19,7 +19,7 @@
     seed_missing_initial_message_if_needed "$conv_dir"
 
     title=$(read_file_line "$conv_dir/title" "Conversation")
-    model=$(read_file_line "$conv_dir/model" "$(default_model)")
+    model=$(conversation_model_or_default "$conv_dir")
 
     title_json=$(json_escape "$title")
     model_json=$(json_escape "$model")

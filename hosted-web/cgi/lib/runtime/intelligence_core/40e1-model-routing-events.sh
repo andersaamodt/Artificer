@@ -1140,6 +1140,16 @@ default_model() {
   fi
 }
 
+conversation_model_or_default() {
+  conv_dir=$1
+  model_name=$(read_file_line "$conv_dir/model" "")
+  model_name=$(trim "$model_name")
+  if [ -z "$model_name" ]; then
+    model_name=$(default_model)
+  fi
+  printf '%s' "$model_name"
+}
+
 implementation_model_candidates() {
   primary_model=$1
   consultant_model=""
@@ -1395,7 +1405,7 @@ active_run_event_json_for_conversation() {
   fi
 
   stream_preview=$(running_stream_preview_for_conversation "$conv_dir")
-  model_name=$(read_file_line "$conv_dir/model" "$(default_model)")
+  model_name=$(conversation_model_or_default "$conv_dir")
   running_meta_file=$(queue_running_meta_file_for "$conv_dir")
   assay_task_id=$(queue_meta_assay_task_id_from_file "$running_meta_file")
   tasks_dir=$(tasks_dir_for_conversation "$conv_dir")
@@ -1438,7 +1448,7 @@ append_cancelled_run_event_for_stop() {
     started_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || printf '%s' "")
   fi
   finished_iso=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || printf '%s' "")
-  model_name=$(read_file_line "$conv_dir/model" "$(default_model)")
+  model_name=$(conversation_model_or_default "$conv_dir")
   stream_preview=$(running_stream_preview_for_conversation "$conv_dir")
   state_preview=$(sed -n '1,120p' "$conv_dir/agent/.state" 2>/dev/null || true)
   tasks_dir=$(tasks_dir_for_conversation "$conv_dir")

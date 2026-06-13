@@ -2118,7 +2118,7 @@ EOF
   task_status_json=$(task_status_json_from_tasks_dir "$tasks_dir" "error" "$state_preview")
   running_meta_file=$(queue_running_meta_file_for "$conv_dir")
   assay_task_id=$(queue_meta_assay_task_id_from_file "$running_meta_file")
-  model_name=$(read_file_line "$conv_dir/model" "$(default_model)")
+  model_name=$(conversation_model_or_default "$conv_dir")
 
   summary_text=$(cat <<EOF
 Outcome: Run terminated unexpectedly before finalization.

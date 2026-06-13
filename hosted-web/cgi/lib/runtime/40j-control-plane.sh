@@ -321,7 +321,7 @@ control_plane_session_object_json() {
   workspace_name=$(read_file_line "$ws_dir/name" "$workspace_id")
   workspace_path=$(read_file_line "$ws_dir/path" "")
   title=$(read_file_line "$conv_dir/title" "Conversation")
-  model=$(read_file_line "$conv_dir/model" "$(default_model)")
+  model=$(conversation_model_or_default "$conv_dir")
   created=$(read_file_line "$conv_dir/created" "0")
   updated=$(read_file_line "$conv_dir/updated" "0")
   draft_file=$(conversation_draft_file_for "$workspace_id" "$conversation_id")
@@ -367,7 +367,7 @@ control_plane_session_summary_json() {
   [ -d "$conv_dir" ] || return 1
 
   title=$(read_file_line "$conv_dir/title" "Conversation")
-  model=$(read_file_line "$conv_dir/model" "$(default_model)")
+  model=$(conversation_model_or_default "$conv_dir")
   created=$(read_file_line "$conv_dir/created" "0")
   updated=$(read_file_line "$conv_dir/updated" "0")
   queue_json=$(control_plane_queue_summary_json_for_conversation "$conv_dir")
@@ -441,14 +441,24 @@ control_plane_project_get_json() {
 
 control_plane_sessions_list_array_json() {
   workspace_filter=${1:-}
+  limit_count=${2:-}
+  case "$limit_count" in
+    ""|*[!0-9]*)
+      limit_count=0
+      ;;
+  esac
   if command -v python3 >/dev/null 2>&1; then
-    python3 - "$workspaces_dir" "$workspace_filter" <<'PY'
+    python3 - "$workspaces_dir" "$workspace_filter" "$limit_count" <<'PY'
 import json
 import os
 import sys
 
 workspaces_dir = sys.argv[1]
 workspace_filter = sys.argv[2] if len(sys.argv) > 2 else ""
+try:
+    limit_count = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+except ValueError:
+    limit_count = 0
 
 def read_line(path, default=""):
     try:
@@ -509,6 +519,9 @@ for workspace_id in workspace_names:
             "updated": read_line(os.path.join(conv_dir, "updated"), "0"),
             "queue": queue_summary(conv_dir),
         })
+        if limit_count > 0 and len(sessions) >= limit_count:
+            print(json.dumps(sessions, separators=(",", ":")))
+            raise SystemExit(0)
 
 print(json.dumps(sessions, separators=(",", ":")))
 PY
@@ -517,6 +530,7 @@ PY
 
   printf '['
   first=1
+  emitted_count=0
   for ws_dir in "$workspaces_dir"/*; do
     [ -d "$ws_dir" ] || continue
     workspace_id=$(basename "$ws_dir")
@@ -535,6 +549,10 @@ PY
       fi
       first=0
       printf '%s' "$session_json"
+      emitted_count=$((emitted_count + 1))
+      if [ "$limit_count" -gt 0 ] && [ "$emitted_count" -ge "$limit_count" ]; then
+        break 2
+      fi
     done
   done
   printf ']'
@@ -542,9 +560,10 @@ PY
 
 control_plane_sessions_list_json() {
   workspace_filter=${1:-}
+  limit_count=${2:-}
   printf '{"success":true,"api_version":"%s","sessions":%s}' \
     "$(json_escape "$(control_plane_api_version)")" \
-    "$(control_plane_sessions_list_array_json "$workspace_filter")"
+    "$(control_plane_sessions_list_array_json "$workspace_filter" "$limit_count")"
 }
 
 control_plane_attention_list_json() {

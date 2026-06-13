@@ -20,13 +20,14 @@
     assay_task_id=$(trim "$(param "assay_task_id")")
     explicit_skill_ids=$(param "explicit_skill_ids")
     offset=$(trim "$(param "offset")")
+    limit=$(trim "$(param "limit")")
     stream_session=$(trim "$(param "stream_session")")
     include_events=$(trim "$(param "include_events")")
     event_id=$(trim "$(param "event_id")")
 
     case "$op" in
       ""|list)
-        control_plane_sessions_list_json "$workspace_id"
+        control_plane_sessions_list_json "$workspace_id" "$limit"
         ;;
       get)
         if ! valid_workspace_id "$workspace_id" || ! valid_id "$conversation_id"; then

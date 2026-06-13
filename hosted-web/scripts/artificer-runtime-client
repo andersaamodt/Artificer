@@ -307,7 +307,8 @@ case "$resource" in
           "conversation_id" "$conversation_id" \
           "include_events" "$include_events" \
           "stream_session" "$stream_session" \
-          "offset" "$offset_value"
+          "offset" "$offset_value" \
+          "limit" "$limit_value"
         ;;
       create|archive|message|run-next|codex-check)
         call_action_post "control_plane_sessions" \
