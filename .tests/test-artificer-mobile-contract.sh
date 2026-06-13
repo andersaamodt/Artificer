@@ -261,7 +261,7 @@ grep -q 'isSending' "$renderer" || {
   exit 1
 }
 
-grep -q 'artificer/artificer-mobile/generated/mobile/android' "$root/.github/workflows/build-artifacts.yml" || {
+grep -q '\${XDG_STATE_HOME:-\$HOME/.local/state}/artificer-mobile/generated/mobile' "$root/.github/workflows/build-artifacts.yml" || {
   printf '%s\n' "GitHub Actions should build the Artificer Mobile Android artifact" >&2
   exit 1
 }

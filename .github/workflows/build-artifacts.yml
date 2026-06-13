@@ -94,8 +94,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/artificer-mobile-release.keystore" ]; then
             export ARTIFICER_MOBILE_ANDROID_KEYSTORE="$RUNNER_TEMP/artificer-mobile-release.keystore"
           fi
-          gradle -p artificer/artificer-mobile/generated/mobile/android :app:assembleRelease
-          apk=$(find artificer/artificer-mobile/generated/mobile/android/app/build/outputs/apk/release -type f -name '*.apk' | head -n 1)
+          mobile_generated_root="${XDG_STATE_HOME:-$HOME/.local/state}/artificer-mobile/generated/mobile"
+          gradle -p "$mobile_generated_root/android" :app:assembleRelease
+          apk=$(find "$mobile_generated_root/android/app/build/outputs/apk/release" -type f -name '*.apk' | head -n 1)
           test -n "$apk"
           cp "$apk" dist/android/artificer-mobile-android.apk
         env:
@@ -139,7 +140,8 @@ jobs:
         run: |
           set -eu
           mkdir -p dist/ios
-          cd artificer/artificer-mobile/generated/mobile/ios
+          mobile_generated_root="${XDG_STATE_HOME:-$HOME/.local/state}/artificer-mobile/generated/mobile"
+          cd "$mobile_generated_root/ios"
           xcodegen generate
           xcodebuild -project artificer-mobile-native-mobile.xcodeproj -scheme ArtificerMobile -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/artificer-mobile-derived" build
           app=$(find "$RUNNER_TEMP/artificer-mobile-derived" -type d -name '*.app' | head -n 1)

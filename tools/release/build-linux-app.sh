@@ -34,8 +34,8 @@ esac
 native_app_id=$(artificer_native_app_id "$ROOT_DIR")
 native_app_name=$(artificer_native_app_name "$ROOT_DIR")
 slug="artificer-$version-linux-native-$arch_slug"
-generated_dir="$ROOT_DIR/generated/linux"
-build_dir="$ROOT_DIR/generated/linux/build-release"
+generated_dir=$(artificer_native_linux_generated_dir)
+build_dir="$(artificer_build_state_dir)/linux-build-release"
 
 mkdir -p "$out_dir"
 out_dir=$(CDPATH= cd -- "$out_dir" && pwd -P)

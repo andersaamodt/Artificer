@@ -4,9 +4,11 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
+. "$script_dir/artificer-paths.sh"
 ir_path="$project_dir/app-blueprint/app.ir.yaml"
 schema_path="$project_dir/schemas/native-desktop-ir-v1.json"
-generated_root="$project_dir/generated"
+legacy_generated_root="$project_dir/generated"
+generated_root=$(artificer_generated_root)
 macos_dir="$generated_root/macos"
 linux_dir="$generated_root/linux"
 
@@ -38,6 +40,16 @@ render_template() {
     "$src" > "$dst"
 }
 
+mkdir -p "$(dirname "$generated_root")"
+if [ -d "$legacy_generated_root" ]; then
+  if [ ! -e "$generated_root" ]; then
+    mv "$legacy_generated_root" "$generated_root"
+  else
+    rm -rf "$legacy_generated_root"
+  fi
+fi
+
+rm -rf "$macos_dir" "$linux_dir"
 mkdir -p "$macos_dir/Sources/App" "$linux_dir/src"
 mkdir -p "$macos_dir/Sources/App/Resources"
 cp "$project_dir/assets/forge-icon.png" "$macos_dir/Sources/App/Resources/app-icon.png"

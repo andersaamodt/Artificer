@@ -2,12 +2,14 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+. "$root/scripts/artificer-paths.sh"
+generated_root=$(artificer_generated_root)
 template="$root/templates/macos/App.swift.template"
 render_script="$root/scripts/render-native-desktop.sh"
-package="$root/generated/macos/Package.swift"
-generated_swift="$root/generated/macos/Sources/App/App.swift"
-generated_asset="$root/generated/macos/Sources/App/Resources/menu-bar-icon.png"
-generated_app_icon="$root/generated/macos/Sources/App/Resources/app-icon.png"
+package="$generated_root/macos/Package.swift"
+generated_swift="$generated_root/macos/Sources/App/App.swift"
+generated_asset="$generated_root/macos/Sources/App/Resources/menu-bar-icon.png"
+generated_app_icon="$generated_root/macos/Sources/App/Resources/app-icon.png"
 
 for file in "$template" "$generated_swift"; do
   grep -q 'ArtificerStatusItemController(model: launchModel)' "$file" || {

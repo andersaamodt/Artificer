@@ -9,6 +9,10 @@ artificer_build_state_dir() {
   printf '%s\n' "${ARTIFICER_BUILD_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}"
 }
 
+artificer_generated_root() {
+  printf '%s\n' "${ARTIFICER_GENERATED_ROOT:-$(artificer_build_state_dir)/generated}"
+}
+
 artificer_cargo_target_dir() {
   printf '%s\n' "$(artificer_build_state_dir)/cargo-target"
 }
@@ -43,9 +47,17 @@ artificer_repo_root() {
 }
 
 artificer_native_macos_package_dir() {
-  printf '%s\n' "${ARTIFICER_NATIVE_MACOS_PACKAGE_DIR:-$(artificer_repo_root)/generated/macos}"
+  printf '%s\n' "${ARTIFICER_NATIVE_MACOS_PACKAGE_DIR:-$(artificer_generated_root)/macos}"
+}
+
+artificer_native_linux_generated_dir() {
+  printf '%s\n' "${ARTIFICER_NATIVE_LINUX_GENERATED_DIR:-$(artificer_generated_root)/linux}"
 }
 
 artificer_native_macos_build_dir() {
   printf '%s\n' "${ARTIFICER_NATIVE_MACOS_BUILD_DIR:-$(artificer_build_state_dir)/native-macos-swift}"
+}
+
+artificer_mobile_generated_root() {
+  printf '%s\n' "${ARTIFICER_MOBILE_GENERATED_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer-mobile/generated/mobile}"
 }

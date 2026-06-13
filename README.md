@@ -161,7 +161,10 @@ sh artificer-mobile/scripts/render-native-mobile.sh
 ```
 
 Rendered Android and iOS projects live under
-`artificer-mobile/generated/mobile/`.
+`${XDG_STATE_HOME:-$HOME/.local/state}/artificer-mobile/generated/mobile/`.
+
+Rendered macOS and Linux desktop adapter projects live under
+`${XDG_STATE_HOME:-$HOME/.local/state}/artificer/generated/`.
 
 Mobile update behavior is platform-specific. Android direct APK builds check
 GitHub Releases, download a newer `artificer-mobile` APK automatically, and

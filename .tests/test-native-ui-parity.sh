@@ -3,8 +3,9 @@
 set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+. "$repo_root/scripts/artificer-paths.sh"
 template="$repo_root/templates/macos/App.swift.template"
-generated="$repo_root/generated/macos/Sources/App/App.swift"
+generated="$(artificer_generated_root)/macos/Sources/App/App.swift"
 backend="$repo_root/scripts/artificer-native-backend.sh"
 
 require_text() {

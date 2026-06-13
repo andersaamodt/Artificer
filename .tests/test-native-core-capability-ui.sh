@@ -2,8 +2,9 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+. "$root/scripts/artificer-paths.sh"
 template="$root/templates/macos/App.swift.template"
-generated="$root/generated/macos/Sources/App/App.swift"
+generated="$(artificer_generated_root)/macos/Sources/App/App.swift"
 
 for file in "$template" "$generated"; do
   grep -q 'PreferencesSection("Persistent Memory")' "$file" || {

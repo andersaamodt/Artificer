@@ -26,6 +26,7 @@
 - Preserve CLI parity through typed core commands before polishing native UI controls. Every high-risk GUI action should map to a named core command with structured output and tests.
 - Treat themes as a backend/core-discovered capability: expose available theme names, normalize selected theme values, persist through typed preferences, and apply the active token set instantly in native adapters.
 - Conversion is complete only when the old GUI can be removed without losing workflows, tests cover the core command contract, generated native artifacts render from the IR, and AI-facing docs name the runtime/state paths.
+- Generated desktop and mobile adapters, build products, browser profiles, logs, caches, and app-instance state must never be written into the repo checkout. Store them under XDG/user-local/temp roots, migrate existing repo-local data forward when paths change, and keep the repo as source, not an operator instance.
 - For Headquarters-style control-plane migrations, clone the existing tab/workflow point-by-point before redesigning. Preserve tree shape, sidebars/drawers, row menus, pills, path widgets, toggle placement, and status placement first; product improvement comes after parity.
 - Reuse the incumbent app's state directory and preference files when handoff must be seamless. For Headquarters Deployments this meant reading the existing XDG-backed workspace state, deployment records, history files, and UI prefs instead of inventing a new data root.
 - Move the unstable shell fan-out inward in a strict order: parse/read models first, then mutations, then status projection, then long-running actions. This keeps early native UI work fast while preserving a path to replace shell glue incrementally with typed core commands.
@@ -73,4 +74,4 @@
 - Run `tools/release/test-release-bundle-compiled-core.sh` after release staging changes.
 - Run `tools/release/test-linux-native-artifact-contract.sh` after Linux native template or release artifact changes.
 - Run `tools/release/test-macos-native-bundle-layout.sh` on macOS after bundle layout changes.
-- Run `scripts/render-native-desktop.sh` after changing `app-blueprint/app.ir.yaml` or native templates.
+- Run `scripts/render-native-desktop.sh` after changing `app-blueprint/app.ir.yaml` or native templates. The generated output belongs under `${XDG_STATE_HOME:-$HOME/.local/state}/artificer/generated`, not under the repo.

@@ -21,10 +21,5 @@ hosted-web/static/artificer-app.js
 *.dSYM
 *.log
 
-/generated/macos/.build/
-/generated/macos/.swiftpm/
-/generated/linux/build/
-
-/artificer-mobile/generated/mobile/android/.gradle/
-/artificer-mobile/generated/mobile/android/app/build/
-/artificer-mobile/generated/mobile/ios/*.xcodeproj/
+/generated/
+/artificer-mobile/generated/

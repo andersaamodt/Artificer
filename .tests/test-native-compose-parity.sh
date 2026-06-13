@@ -2,8 +2,9 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+. "$root/scripts/artificer-paths.sh"
 template="$root/templates/macos/App.swift.template"
-generated="$root/generated/macos/Sources/App/App.swift"
+generated="$(artificer_generated_root)/macos/Sources/App/App.swift"
 backend="$root/scripts/artificer-native-backend.sh"
 runtime_client="$root/hosted-web/scripts/artificer-runtime-client"
 control_sessions="$root/hosted-web/cgi/actions/control_plane_sessions.sh"
