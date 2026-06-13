@@ -206,7 +206,7 @@ capability_id = os.environ.get("ARTIFICER_MODEL_POLICY_CAPABILITY", "")
 slot = policy.get("capabilities", {}).get(capability_id, {})
 if not isinstance(slot, dict):
     raise SystemExit(0)
-if slot.get("behavior") == "off":
+if slot.get("behavior") != "automatic-hard-runs":
     raise SystemExit(0)
 model = str(slot.get("model", "")).strip()
 if model:

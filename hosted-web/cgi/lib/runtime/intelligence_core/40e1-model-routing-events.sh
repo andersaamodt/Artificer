@@ -1,7 +1,7 @@
 model_is_text_generation_model() {
   lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   case "$lower" in
-    *embed*|*embedding*|*nomic-embed*|*bge-*|*e5-*|*minilm*|*clip*|*whisper*)
+    *embed*|*embedding*|*nomic-embed*|*bge-*|*e5-*|*minilm*|*clip*|*whisper*|*llava*|*bakllava*|*moondream*|*vision*)
       return 1
       ;;
   esac
@@ -1142,45 +1142,21 @@ default_model() {
 
 implementation_model_candidates() {
   primary_model=$1
-  preferred_model=$(preferred_chat_model || true)
-  all_models=$(list_models_raw || true)
-  extras_file=$(mktemp)
-  : > "$extras_file"
-  extras_added=0
-
-  while IFS= read -r candidate_model; do
-    candidate_model=$(trim "$candidate_model")
-    [ -n "$candidate_model" ] || continue
-    lower=$(printf '%s' "$candidate_model" | tr '[:upper:]' '[:lower:]')
-    case "$lower" in
-      *embed*|*embedding*|*nomic-embed*|*bge-*|*e5-*|*minilm*|*clip*|*whisper*)
-        continue
-        ;;
-    esac
-    if [ "$candidate_model" = "$primary_model" ]; then
-      continue
+  consultant_model=""
+  if command -v model_policy_consultant_for_capability >/dev/null 2>&1; then
+    consultant_model=$(model_policy_consultant_for_capability "programming_implementation" || true)
+    consultant_model=$(trim "$consultant_model")
+    if [ -n "$consultant_model" ] && ! model_is_text_generation_model "$consultant_model"; then
+      consultant_model=""
     fi
-    if [ -n "$preferred_model" ] && [ "$candidate_model" = "$preferred_model" ]; then
-      continue
-    fi
-    printf '%s\n' "$candidate_model" >> "$extras_file"
-    extras_added=$((extras_added + 1))
-    if [ "$extras_added" -ge 2 ]; then
-      break
-    fi
-  done <<EOF
-$all_models
-EOF
+  fi
 
   {
     printf '%s\n' "$primary_model"
-    if [ -n "$preferred_model" ] && [ "$preferred_model" != "$primary_model" ]; then
-      printf '%s\n' "$preferred_model"
+    if [ -n "$consultant_model" ] && [ "$consultant_model" != "$primary_model" ]; then
+      printf '%s\n' "$consultant_model"
     fi
-    cat "$extras_file"
   } | awk '!seen[$0]++'
-
-  rm -f "$extras_file"
 }
 
 append_message() {
