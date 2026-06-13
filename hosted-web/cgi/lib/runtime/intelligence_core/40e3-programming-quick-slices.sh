@@ -1750,6 +1750,28 @@ if updated != text:
 EOF
 }
 
+programming_native_mobile_validate_status_at_end() {
+  validate_path=$1
+  [ -f "$validate_path" ] || return 1
+  validate_tmp=$(mktemp)
+  awk '
+    /^[[:space:]]*printf[[:space:]]+'\''%s\\n'\''[[:space:]]+'\''status=ok'\''[[:space:]]*$/ { next }
+    /^[[:space:]]*printf[[:space:]]+"%s\\n"[[:space:]]+"status=ok"[[:space:]]*$/ { next }
+    /^[[:space:]]*printf[[:space:]]+'\''status=ok\\n'\''[[:space:]]*$/ { next }
+    /^[[:space:]]*printf[[:space:]]+"status=ok\\n"[[:space:]]*$/ { next }
+    { print }
+  ' "$validate_path" > "$validate_tmp" || {
+    rm -f "$validate_tmp"
+    return 1
+  }
+  {
+    cat "$validate_tmp"
+    printf '\n'
+    printf '%s\n' "printf '%s\\n' 'status=ok'"
+  } > "$validate_path"
+  rm -f "$validate_tmp"
+}
+
 programming_apply_source_contract_native_mobile_scaffold() {
   workspace_path=$1
   prompt_text=$2
@@ -4764,6 +4786,12 @@ programming_apply_source_contract_native_mobile_runtime_shell_slice() {
   runtime_shell_ir_path="$workspace_path/app-blueprint/mobile.ir.yaml"
   runtime_shell_app_id=$(programming_native_mobile_ir_app_id "$runtime_shell_ir_path") || runtime_shell_app_id=$(programming_app_id_from_name "$(programming_spec_app_name "$workspace_path" "$prompt_text")")
   runtime_shell_android_pkg_dir=$(programming_native_mobile_android_pkg_dir_from_app_id "$runtime_shell_app_id")
+  runtime_shell_existing_main=$(find "$workspace_path/generated/mobile/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+  if [ -n "$runtime_shell_existing_main" ]; then
+    runtime_shell_existing_dir=$(dirname "$runtime_shell_existing_main")
+    runtime_shell_android_pkg_dir=${runtime_shell_existing_dir#"$workspace_path/generated/mobile/android/app/src/main/java"/}
+    runtime_shell_android_pkg_dir=${runtime_shell_android_pkg_dir#/}
+  fi
 
   cat > "$workspace_path/data/runtime-shell-contract.json" <<EOF
 {
@@ -4812,6 +4840,14 @@ render_runtime_package_part=$(printf '%s' "$render_runtime_app_id" | tr '-' '_' 
 [ -n "$render_runtime_package_part" ] || render_runtime_package_part=source_contract_app
 render_runtime_android_package="app.generated.$render_runtime_package_part"
 render_runtime_android_pkg_dir=$(printf '%s' "$render_runtime_android_package" | tr '.' '/')
+render_runtime_existing_main=$(find "$render_runtime_android_dir/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+if [ -n "$render_runtime_existing_main" ]; then
+  render_runtime_android_java_dir=$(dirname "$render_runtime_existing_main")
+  render_runtime_android_pkg_dir=${render_runtime_android_java_dir#"$render_runtime_android_dir/app/src/main/java"/}
+  render_runtime_android_pkg_dir=${render_runtime_android_pkg_dir#/}
+  render_runtime_android_package=$(sed -n 's/^package[[:space:]]\{1,\}\([^;][^;]*\);[[:space:]]*$/\1/p' "$render_runtime_existing_main" | sed -n '1p')
+  [ -n "$render_runtime_android_package" ] || render_runtime_android_package=$(printf '%s' "$render_runtime_android_pkg_dir" | tr '/' '.')
+fi
 render_runtime_android_java_dir=$render_runtime_android_dir/app/src/main/java/$render_runtime_android_pkg_dir
 render_runtime_ios_host_dir=$render_runtime_ios_dir/Host
 mkdir -p "$render_runtime_android_java_dir" "$render_runtime_ios_host_dir"
@@ -5007,12 +5043,11 @@ set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
-app_id=$(jq -r '.app.id' "$root/app-blueprint/mobile.ir.yaml")
-android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
-android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
-android_main=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
-android_store=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeStore.java
-android_snapshot=$root/generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeSnapshot.java
+android_main=$(find "$root/generated/mobile/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$android_main" ] || android_main=$root/generated/mobile/android/app/src/main/java/app/generated/good_citizen/MainActivity.java
+android_dir=$(dirname "$android_main")
+android_store=$android_dir/AtlasRuntimeStore.java
+android_snapshot=$android_dir/AtlasRuntimeSnapshot.java
 ios_content=$root/generated/mobile/ios/Host/ContentView.swift
 ios_store=$root/generated/mobile/ios/Host/AtlasRuntimeStore.swift
 
@@ -5071,15 +5106,20 @@ EOF
 require_file data/runtime-shell-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
-require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeStore.java
-require_file generated/mobile/android/app/src/main/java/$android_pkg_dir/AtlasRuntimeSnapshot.java
+runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
+runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
+require_file "$runtime_shell_android_dir/AtlasRuntimeStore.java"
+require_file "$runtime_shell_android_dir/AtlasRuntimeSnapshot.java"
 require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
-require_grep 'Runtime Shell' generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java 'android runtime shell section'
+require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
 require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
     chmod +x "$workspace_path/scripts/validate.sh"
   fi
+  programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
+  chmod +x "$workspace_path/scripts/validate.sh"
 
   (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
