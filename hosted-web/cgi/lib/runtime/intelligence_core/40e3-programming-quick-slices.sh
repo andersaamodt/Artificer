@@ -1287,7 +1287,7 @@ EOF
 
 programming_prompt_requests_native_mobile_contract() {
   prompt_text=$1
-  if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then
+  if printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]' | grep -Eq 'native mobile|native-mobile|android|iphone|ios|mobile.ir.yaml|app-blueprint'; then
     return 0
   fi
   return 1
@@ -5100,7 +5100,19 @@ EOF
     "$workspace_path/docs/spec-coverage.md" \
     "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
-  if ! grep -q 'verify-runtime-shell.sh' "$workspace_path/scripts/validate.sh"; then
+  if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
+    runtime_validate_tmp=$(mktemp)
+    awk '
+      /^require_file data\/runtime-shell-contract[.]json$/ {
+        skip_runtime_shell = 1
+        next
+      }
+      skip_runtime_shell == 1 { next }
+      { print }
+    ' "$workspace_path/scripts/validate.sh" > "$runtime_validate_tmp" && mv "$runtime_validate_tmp" "$workspace_path/scripts/validate.sh"
+  fi
+
+  if ! grep -q 'runtime_shell_android_main=' "$workspace_path/scripts/validate.sh"; then
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
 
 require_file data/runtime-shell-contract.json
