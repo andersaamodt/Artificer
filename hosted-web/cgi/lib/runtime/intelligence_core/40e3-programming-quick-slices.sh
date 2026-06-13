@@ -3774,6 +3774,26 @@ EOF
   fi
   rm -f "$product_data_existing_sections"
 
+  if [ -f "$workspace_path/data/runtime-shell-contract.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence." || true
+  elif [ -f "$workspace_path/evidence/build/local-build-smoke.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, and a local build smoke evidence layer. Real simulator/device captures, signing completion, and release packaging still remain separately verified future evidence." || true
+  elif [ -f "$workspace_path/data/build-evidence-contract.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, and a build-evidence source-backed implementation layer. Actual compiler/device evidence still remains separately verified future evidence." || true
+  elif [ -f "$workspace_path/data/source-catalog-contract.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, and a source-catalog source-backed implementation layer. Actual compiler/device evidence and release packaging remain separately verified future layers." || true
+  elif [ -f "$workspace_path/data/runtime-state-contract.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer and a runtime-state source-backed implementation layer. Sourced jurisdiction catalogs, actual compiler/device evidence, and release packaging remain separately verified future layers." || true
+  elif [ -f "$workspace_path/data/app-depth-contract.json" ]; then
+    programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" \
+      "The current implementation has an app-depth source-backed implementation layer. Live legal completeness, sourced jurisdiction catalogs, encryption hardening, store packaging, real device build matrices, and release review remain separately verified future layers." || true
+  fi
+
   if ! grep -q "homeless.pet" "$workspace_path/scripts/validate.sh"; then
     awk '
       /require_grep '\''privacyControls'\'' data\/domain-fixture[.]json '\''privacy control fixture'\''/ {

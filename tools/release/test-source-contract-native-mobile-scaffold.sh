@@ -1079,6 +1079,33 @@ programming_source_contract_native_mobile_full_spec_ready "$workspace" || {
   exit 1
 }
 
+product_data_after_runtime_changed_paths="$tmpdir/product-data-after-runtime-changed-paths.txt"
+product_data_after_runtime_report="$tmpdir/product-data-after-runtime-report.txt"
+programming_apply_source_contract_native_mobile_product_data_slice \
+  "$workspace" \
+  "Implement a product-depth Good Citizen data and validation slice with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, and purge controls." \
+  "$product_data_after_runtime_changed_paths" \
+  "$product_data_after_runtime_report" || {
+    printf '%s\n' "product-data repair after runtime shell should preserve deeper artifacts" >&2
+    sed -n '1,220p' "$product_data_after_runtime_report" >&2 2>/dev/null || true
+    exit 1
+  }
+
+if grep -qi 'scaffold-depth and offline-first' "$workspace/docs/spec-coverage.md"; then
+  printf '%s\n' "product-data repair must not downgrade deeper runtime-shell coverage to scaffold-depth" >&2
+  exit 1
+fi
+
+grep -q 'generated runtime-shell layer' "$workspace/docs/spec-coverage.md" || {
+  printf '%s\n' "product-data repair should preserve the deepest runtime-shell coverage summary" >&2
+  exit 1
+}
+
+programming_source_contract_native_mobile_full_spec_ready "$workspace" || {
+  printf '%s\n' "product-data repair after runtime shell should not break full-spec readiness" >&2
+  exit 1
+}
+
 grep -q 'committed governed native mobile runtime shell' "$runtime_shell_report" || {
   printf '%s\n' "runtime-shell transform report missing commit status" >&2
   sed -n '1,260p' "$runtime_shell_report" >&2
