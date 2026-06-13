@@ -11,6 +11,14 @@ isolated_home="$tmp_root/home"
 data_home="$tmp_root/data"
 state_home="$tmp_root/state"
 mkdir -p "$isolated_home" "$data_home" "$state_home"
+fake_bin="$tmp_root/fake-bin"
+mkdir -p "$fake_bin"
+cat > "$fake_bin/get-site-data-dir" <<'SH'
+#!/bin/sh
+printf '%s\n' "unexpected get-site-data-dir call" >&2
+exit 44
+SH
+chmod +x "$fake_bin/get-site-data-dir"
 
 cleanup() {
   rm -rf "$tmp_root"
@@ -46,6 +54,34 @@ out = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=5)
 stdout = out.stdout
 if "Status: 200 OK" not in stdout or "Content-Type: application/json" not in stdout or "after-bootstrap" not in stdout:
     print(stdout)
+    print(out.stderr, file=sys.stderr)
+    raise SystemExit(1)
+PY
+
+PATH="$fake_bin:$PATH" HOME="$isolated_home" XDG_STATE_HOME="$state_home" \
+WIZARDRY_SITE_NAME="artificer" WIZARDRY_SITES_DIR="$tmp_root/sites" \
+python3 - <<'PY' "$bootstrap_file" "$tmp_root/sites/.sitedata/artificer/artificer"
+import os
+import subprocess
+import sys
+import textwrap
+
+bootstrap_file, expected_root = sys.argv[1:3]
+cmd = [
+    "sh",
+    "-c",
+    textwrap.dedent(
+        f"""
+        set -eu
+        ARTIFICER_SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "{bootstrap_file}")/.." && pwd)
+        . "{bootstrap_file}"
+        printf '\\ndata_root=%s\\n' "$data_root"
+        """
+    ),
+]
+out = subprocess.run(cmd, capture_output=True, text=True, env=os.environ.copy(), timeout=5)
+if out.returncode != 0 or f"data_root={expected_root}" not in out.stdout:
+    print(out.stdout)
     print(out.stderr, file=sys.stderr)
     raise SystemExit(1)
 PY

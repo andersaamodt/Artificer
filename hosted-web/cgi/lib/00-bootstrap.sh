@@ -25,6 +25,18 @@ run_path_command_compat() {
   "$cmd_name" "$@"
 }
 
+default_artificer_data_root() {
+  site_id=${WIZARDRY_SITE_NAME:-default}
+  case "$site_id" in
+    .|..|*[!a-zA-Z0-9._-]*)
+      printf '%s\n' "artificer-api: invalid WIZARDRY_SITE_NAME" >&2
+      return 2
+      ;;
+  esac
+  sites_dir=${WIZARDRY_SITES_DIR:-$HOME/sites}
+  printf '%s/.sitedata/%s/artificer' "$sites_dir" "$site_id"
+}
+
 emit_http_ok_json_headers() {
   printf 'Status: 200 OK\r\n'
   printf 'Content-Type: application/json\r\n'
@@ -51,7 +63,7 @@ if [ "$request_method" = "POST" ]; then
   fi
 fi
 
-data_root=${ARTIFICER_DATA_ROOT:-$(run_path_command_compat get-site-data-dir "artificer")}
+data_root=${ARTIFICER_DATA_ROOT:-$(default_artificer_data_root)}
 workspaces_dir="$data_root/workspaces"
 git_settings_dir="$data_root/git"
 selected_ssh_pub_file="$git_settings_dir/selected_ssh_pub"
