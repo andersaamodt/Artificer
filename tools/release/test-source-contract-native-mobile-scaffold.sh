@@ -157,6 +157,11 @@ programming_prompt_requests_native_mobile_full_app_depth 'Build Good Citizen in 
   exit 1
 }
 
+programming_prompt_requests_native_mobile_full_app_depth 'Improve the actual source-backed native mobile app quality beyond the static scaffold: richer atlas dashboard, nested and overlapping jurisdiction layer presentation, extensible entity/relationship/role/obligation/procedure/event/source data, privacy/purge controls, reports, and simulation flows. Generated Android and iOS outputs should visibly improve from source data rather than hand-coded one-off strings. Update renderer and validation so shallow placeholder-only implementations fail.' || {
+  printf '%s\n' "beyond-static-scaffold quality prompts should route into broad full-app native-mobile governed work" >&2
+  exit 1
+}
+
 if programming_prompt_requests_native_mobile_full_app_depth 'Implement a product-depth Good Citizen data and validation slice with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, and purge controls.'; then
   printf '%s\n' "product-depth slice prompt should not be hijacked by full-app app-depth gating" >&2
   exit 1
