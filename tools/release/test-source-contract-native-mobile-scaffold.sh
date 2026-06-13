@@ -162,6 +162,11 @@ programming_prompt_requests_native_mobile_full_app_depth 'Improve the actual sou
   exit 1
 }
 
+programming_prompt_requests_native_mobile_full_app_depth 'Continue the existing Good Citizen project in this workspace; do not restart from scratch. The project currently has deeper runtime/build/source artifacts but docs/spec-coverage.md and scripts/validate.sh were downgraded to product-depth/scaffold-depth language by a repair. Repair the project so lower-layer product-data repairs cannot erase app-depth/runtime-state/source-catalog/build-evidence/local-smoke/runtime-shell coverage. Continue through the governed native-mobile full-app ladder until the deepest honestly verified frontier is reached. The output should be a source-backed Android/iPhone native mobile app with rich atlas dashboard, jurisdiction layers, entity relationships, obligations, procedures, events, simulation, reports, source inspection, privacy modes, purge controls, runtime state, source catalogs, build evidence, and generated runtime shell.' || {
+  printf '%s\n' "mixed coverage/validation repair prompts should remain broad full-app ladder work when they explicitly request the full ladder" >&2
+  exit 1
+}
+
 if programming_prompt_requests_native_mobile_full_app_depth 'Implement a product-depth Good Citizen data and validation slice with a homeless user, business-owned vehicle, subscription, orthogonal compliance/risk, and purge controls.'; then
   printf '%s\n' "product-depth slice prompt should not be hijacked by full-app app-depth gating" >&2
   exit 1

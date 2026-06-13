@@ -1345,13 +1345,7 @@ programming_prompt_requests_native_mobile_full_app_depth() {
   prompt_text=$1
   prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
-  if programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || \
-     programming_prompt_requests_native_mobile_ui_sections "$prompt_text" || \
-     programming_prompt_requests_native_mobile_platform_renderer "$prompt_text" || \
-     programming_prompt_requests_native_mobile_source_expansion "$prompt_text"; then
-    return 1
-  fi
-  printf '%s' "$prompt_lower" | grep -Eq 'full app|entire app|complete app|complete native mobile .* app|toward a complete .* app|next concrete implementation slice toward a complete .* app|fully to-spec|more fully to-spec|100%|to spec|to the spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce|real product|not just schema|not just scaffolding|beyond (the )?static scaffold|actual source-backed native mobile app quality|actual app quality|source-backed depth|visibly improve|generated android and ios outputs|shallow placeholder-only|more usable' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'full app|full-app|entire app|complete app|complete native mobile .* app|toward a complete .* app|next concrete implementation slice toward a complete .* app|fully to-spec|more fully to-spec|100%|to spec|to the spec|according to (this|the) spec|high degree of quality|fully.*spec|complete.*spec|independently produce|real product|not just schema|not just scaffolding|beyond (the )?static scaffold|actual source-backed native mobile app quality|actual app quality|source-backed depth|visibly improve|generated android and ios outputs|shallow placeholder-only|more usable' || return 1
   return 0
 }
 
@@ -6826,6 +6820,8 @@ EOF
   if [ ! -s "$task_titles_file" ]; then
     next_action_text=$(plan_section_text "$plan_file" "Next Action" "Completion Criteria" 8)
     fallback_task=$(printf '%s\n' "$next_action_text" | sed -n '1p')
+    fallback_task=$(trim "$fallback_task")
+    fallback_task=$(printf '%s\n' "$fallback_task" | sed -E 's/^[[:space:]]*[-*][[:space:]]*//; s/^[[:space:]]*[0-9]+[.)][[:space:]]*//')
     fallback_task=$(trim "$fallback_task")
     [ -n "$fallback_task" ] || fallback_task="Continue implementation from current evidence."
     printf '%s\n' "$fallback_task" > "$task_titles_file"
