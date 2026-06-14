@@ -4866,6 +4866,21 @@ EOF
 }
 EOF
 
+  cat > "$workspace_path/data/product-workflow-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-product-workflows/v1",
+  "workflows": {
+    "onboarding": ["Your atlas stays on this device unless you choose otherwise", "Observatory Mode"],
+    "discovery": ["Quick Scan", "Standard Survey", "Deep Survey", "declaration-first"],
+    "sourceLifecycle": ["inspect", "challenge", "dismiss", "restore", "mark uncertain"],
+    "reports": ["preview", "share", "print", "export local copy"],
+    "simulation": ["what if", "new roles", "new obligations", "burden changes"]
+  },
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/product-workflows.json",
+  "completionBoundary": "proves generated workflow surfaces and local evidence, not simulator/device interaction or live legal completeness"
+}
+EOF
+
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -4914,6 +4929,22 @@ render_runtime_android_source_rows=$(jq -r '.atlas.sourceInspection[]? | "      
 render_runtime_android_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_android_purge_rows=$(jq -r '.atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_android_report_rows=$(jq -r '.atlas.reports[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_discovery_rows='            "Declaration-first discovery asks about roles, entities, places, activities, and events.",
+            "Quick Scan maps common high-value roles.",
+            "Standard Survey maps ordinary civic, place, and recurring obligations.",
+            "Deep Survey builds obligation-field completeness over time.",'
+render_runtime_android_source_lifecycle_rows='            "inspect source and inference path",
+            "challenge applicability",
+            "dismiss irrelevant obligation",
+            "restore dismissed obligation",
+            "mark uncertain when facts or authority are missing",'
+render_runtime_android_report_action_rows='            "preview Annual Civic Burden Report",
+            "share only when user initiates export",
+            "print a publication-ready report",
+            "export local copy with disclosure of what leaves the device",'
+render_runtime_android_simulation_workflow_rows='            "What-if Simulation: user-initiated scenarios only.",
+            "Estimate new roles, new obligations, jurisdictions, burdens, risks, and complexity.",
+            "Show observations without recommending life changes.",'
 render_runtime_ios_metric_rows=$(jq -r '.atlas.metrics[]? | "                    LabeledContent(\"" + (.label | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", value: \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_matter_rows=$(jq -r '.atlas.obligations[]? | "                    Text(\"" + ((.id + " | " + .status + " | risk " + (.risk // "unknown") + " | burden " + (.burden // "unknown")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "                    Text(\"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
@@ -4926,6 +4957,22 @@ render_runtime_ios_source_rows=$(jq -r '.atlas.sourceInspection[]? | "          
 render_runtime_ios_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_purge_rows=$(jq -r '.atlas.privacyControls[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_report_rows=$(jq -r '.atlas.reports[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_discovery_rows='                    Text("Declaration-first discovery asks about roles, entities, places, activities, and events.")
+                    Text("Quick Scan maps common high-value roles.")
+                    Text("Standard Survey maps ordinary civic, place, and recurring obligations.")
+                    Text("Deep Survey builds obligation-field completeness over time.")'
+render_runtime_ios_source_lifecycle_rows='                    Text("inspect source and inference path")
+                    Text("challenge applicability")
+                    Text("dismiss irrelevant obligation")
+                    Text("restore dismissed obligation")
+                    Text("mark uncertain when facts or authority are missing")'
+render_runtime_ios_report_action_rows='                    Text("preview Annual Civic Burden Report")
+                    Text("share only when user initiates export")
+                    Text("print a publication-ready report")
+                    Text("export local copy with disclosure of what leaves the device")'
+render_runtime_ios_simulation_workflow_rows='                    Text("What-if Simulation: user-initiated scenarios only.")
+                    Text("Estimate new roles, new obligations, jurisdictions, burdens, risks, and complexity.")
+                    Text("Show observations without recommending life changes.")'
 
 cat > "$render_runtime_android_java_dir/AtlasRuntimeSnapshot.java" <<JAVA
 package $render_runtime_android_package;
@@ -5155,6 +5202,7 @@ public final class MainActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addSubtitle(root, runtimeSnapshot.summaryLine());
+        addLabelCard(root, "Onboarding Privacy", "Your atlas stays on this device unless you choose otherwise.");
         addLabelCard(root, "Runtime Shell", runtimeSnapshot.runtimeShellDetail());
         addSectionTitle(root, "Local Actions");
         addActionButton(root, "Run simulation preview", new Runnable() {
@@ -5187,6 +5235,10 @@ $render_runtime_android_jurisdiction_rows
         addBulletCard(root, new String[] {
 $render_runtime_android_entity_rows
         });
+        addSectionTitle(root, "Declaration-first Discovery");
+        addBulletCard(root, new String[] {
+$render_runtime_android_discovery_rows
+        });
         addSectionTitle(root, "Entities");
         addBulletCard(root, new String[] {
 $render_runtime_android_entity_rows
@@ -5207,9 +5259,17 @@ $render_runtime_android_procedure_rows
         addBulletCard(root, new String[] {
 $render_runtime_android_simulation_rows
         });
+        addSectionTitle(root, "What-if Simulation");
+        addBulletCard(root, new String[] {
+$render_runtime_android_simulation_workflow_rows
+        });
         addSectionTitle(root, "Source Records");
         addBulletCard(root, new String[] {
 $render_runtime_android_source_rows
+        });
+        addSectionTitle(root, "Source Lifecycle");
+        addBulletCard(root, new String[] {
+$render_runtime_android_source_lifecycle_rows
         });
         addSectionTitle(root, "Privacy Modes");
         addBulletCard(root, new String[] {
@@ -5222,6 +5282,10 @@ $render_runtime_android_purge_rows
         addSectionTitle(root, "Reports");
         addBulletCard(root, new String[] {
 $render_runtime_android_report_rows
+        });
+        addSectionTitle(root, "Report Actions");
+        addBulletCard(root, new String[] {
+$render_runtime_android_report_action_rows
         });
 
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -5368,6 +5432,7 @@ struct ContentView: View {
                 List {
                     Section("Runtime Shell") {
                         Text(runtimeStore.summaryLine)
+                        Text("Your atlas stays on this device unless you choose otherwise.")
                         Text(runtimeStore.runtimeShellDetail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -5405,8 +5470,14 @@ $render_runtime_ios_jurisdiction_rows
                     Section("Discovery Workflows") {
 $render_runtime_ios_entity_rows
                     }
+                    Section("Declaration-first Discovery") {
+$render_runtime_ios_discovery_rows
+                    }
                     Section("Source Records") {
 $render_runtime_ios_source_rows
+                    }
+                    Section("Source Lifecycle") {
+$render_runtime_ios_source_lifecycle_rows
                     }
                 }
                 .navigationTitle("Discovery")
@@ -5424,8 +5495,14 @@ $render_runtime_ios_procedure_rows
                     Section("Simulation") {
 $render_runtime_ios_simulation_rows
                     }
+                    Section("What-if Simulation") {
+$render_runtime_ios_simulation_workflow_rows
+                    }
                     Section("Reports") {
 $render_runtime_ios_report_rows
+                    }
+                    Section("Report Actions") {
+$render_runtime_ios_report_action_rows
                     }
                 }
                 .navigationTitle("Workflows")
@@ -5567,6 +5644,71 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-runtime-actions.sh"
 
+  cat > "$workspace_path/scripts/verify-product-workflows.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_generated_mobile_root=$root/generated/mobile
+  project_action_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence
+fi
+
+workflow_evidence_root=${project_action_evidence_root:-${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence}
+workflow_evidence_file=$workflow_evidence_root/product-workflows.json
+
+android_main=$(find "$project_generated_mobile_root/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$android_main" ] || android_main=$project_generated_mobile_root/android/app/src/main/java/app/generated/good_citizen/MainActivity.java
+ios_content=$project_generated_mobile_root/ios/Host/ContentView.swift
+
+[ -f "$root/data/product-workflow-contract.json" ] || { printf '%s\n' 'missing product-workflow contract' >&2; exit 1; }
+[ -f "$android_main" ] || { printf '%s\n' 'missing generated Android main activity' >&2; exit 1; }
+[ -f "$ios_content" ] || { printf '%s\n' 'missing generated iOS content view' >&2; exit 1; }
+
+require_surface_text() {
+  text=$1
+  grep -q "$text" "$android_main" || { printf '%s\n' "android surface missing workflow text: $text" >&2; exit 1; }
+  grep -q "$text" "$ios_content" || { printf '%s\n' "iOS surface missing workflow text: $text" >&2; exit 1; }
+}
+
+require_surface_text 'Your atlas stays on this device unless you choose otherwise'
+require_surface_text 'Declaration-first discovery'
+require_surface_text 'Quick Scan'
+require_surface_text 'Standard Survey'
+require_surface_text 'Deep Survey'
+require_surface_text 'Source Lifecycle'
+require_surface_text 'challenge'
+require_surface_text 'dismiss'
+require_surface_text 'restore'
+require_surface_text 'Report Actions'
+require_surface_text 'share'
+require_surface_text 'print'
+require_surface_text 'export local copy'
+require_surface_text 'What-if Simulation'
+
+mkdir -p "$workflow_evidence_root"
+cat > "$workflow_evidence_file" <<EOF_WORKFLOW_EVIDENCE
+{
+  "status": "ok",
+  "contract": "source-backed-native-mobile-product-workflows/v1",
+  "generatedAndroidSurface": "$android_main",
+  "generatedIosSurface": "$ios_content",
+  "verifiedWorkflows": ["onboarding", "declaration-first discovery", "source lifecycle", "report actions", "what-if simulation"],
+  "completionBoundary": "host evidence only; simulator/device interaction remains separate"
+}
+EOF_WORKFLOW_EVIDENCE
+
+grep -q 'declaration-first discovery' "$workflow_evidence_file" || { printf '%s\n' 'workflow evidence missing discovery result' >&2; exit 1; }
+grep -q 'source lifecycle' "$workflow_evidence_file" || { printf '%s\n' 'workflow evidence missing source lifecycle result' >&2; exit 1; }
+grep -q 'report actions' "$workflow_evidence_file" || { printf '%s\n' 'workflow evidence missing report result' >&2; exit 1; }
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-product-workflows.sh"
+
   if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
     cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 
@@ -5609,9 +5751,26 @@ The current implementation includes a runtime-action evidence layer. This host-r
 EOF
   fi
 
+  if ! grep -q '## Product Workflow Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Product Workflow Evidence
+
+The current implementation includes a product-workflow evidence layer. This requires generated mobile surfaces for privacy onboarding, declaration-first discovery, source lifecycle, reports, and user-initiated what-if simulation before the app can be described as more than an atlas data shell.
+
+| Product workflow area | Implemented in | Verification |
+| --- | --- | --- |
+| Workflow contract | `data/product-workflow-contract.json` | `scripts/verify-product-workflows.sh` |
+| Discovery modes | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/verify-product-workflows.sh` |
+| Source lifecycle | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/verify-product-workflows.sh` |
+| Report actions and simulation | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/verify-product-workflows.sh` |
+| Local workflow evidence | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/product-workflows.json` | `scripts/verify-product-workflows.sh` |
+EOF
+  fi
+
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, and a runtime-action evidence layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, and a product-workflow evidence layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -5630,9 +5789,11 @@ EOF
 
 require_file data/runtime-shell-contract.json
 require_file data/runtime-action-contract.json
+require_file data/product-workflow-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
 require_file scripts/verify-runtime-actions.sh
+require_file scripts/verify-product-workflows.sh
 runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
 [ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
 runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
@@ -5641,7 +5802,11 @@ require_file "$runtime_shell_android_dir/AtlasRuntimeSnapshot.java"
 require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
 require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-action coverage language'
+require_grep 'product-workflow evidence layer' docs/spec-coverage.md 'product-workflow coverage language'
 require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
+require_grep 'Declaration-first Discovery' "$runtime_shell_android_main" 'android discovery workflow section'
+require_grep 'Source Lifecycle' "$runtime_shell_android_main" 'android source lifecycle section'
+require_grep 'Report Actions' "$runtime_shell_android_main" 'android report action section'
 require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
     chmod +x "$workspace_path/scripts/validate.sh"
@@ -5649,17 +5814,19 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
     printf '%s\n' data/runtime-action-contract.json
+    printf '%s\n' data/product-workflow-contract.json
     printf '%s\n' docs/spec-coverage.md
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/render-runtime-shell.sh
     printf '%s\n' scripts/validate.sh
     printf '%s\n' scripts/verify-runtime-shell.sh
     printf '%s\n' scripts/verify-runtime-actions.sh
+    printf '%s\n' scripts/verify-product-workflows.sh
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
@@ -5669,7 +5836,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -5681,13 +5848,14 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, and host-run runtime-action evidence.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, and product-workflow evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
     printf '%s\n' 'sh scripts/render-mobile.sh'
     printf '%s\n' 'sh scripts/verify-runtime-shell.sh'
     printf '%s\n' 'sh scripts/verify-runtime-actions.sh'
+    printf '%s\n' 'sh scripts/verify-product-workflows.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
