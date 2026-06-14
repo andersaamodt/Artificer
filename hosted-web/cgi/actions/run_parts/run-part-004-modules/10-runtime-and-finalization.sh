@@ -4531,9 +4531,10 @@ $iteration_report"
         goal_blocker_current_evidence="Source-backed app-depth, runtime-state, source-catalog, build-evidence, local build-smoke, runtime-shell, workflow, UX-surface, local-mutation, device-smoke, and release-readiness contracts are present and locally verifiable."
         goal_blocker_remaining="Remaining proof is external/device/release quality: real simulator or physical-device execution, screenshots or interaction evidence, signed release artifacts, and store-packaging readiness. Current local blocker reports are acceptable evidence only when they explicitly say unavailable or blocked."
       fi
+      goal_blocker_body_tmp=$(mktemp)
       {
         printf '%s\n\n' '# Artificer Goal Blockers'
-        printf 'Updated: %s\n\n' "$goal_blocker_now"
+        printf 'Updated: %s\n\n' '__ARTIFICER_GOAL_BLOCKER_UPDATED__'
         printf 'Scope: %s\n\n' "$goal_blocker_scope"
         printf '%s\n\n' '## Current Evidence'
         printf '%s\n\n' "$goal_blocker_current_evidence"
@@ -4544,14 +4545,35 @@ $iteration_report"
         printf '%s\n\n' "Run the smallest normal project workflow that can replace a blocker with evidence. If the blocker is environmental, record the exact unavailable tool, command, or signing prerequisite and keep the app's implementation state unchanged."
         printf '%s\n\n' '## Guardrail'
         printf '%s\n' 'Do not claim the full goal complete until the blocker above has direct evidence. Re-running already-passing validation without changing implementation, evidence, or this blocker record is not progress.'
-      } > "$goal_blocker_report"
+      } > "$goal_blocker_body_tmp"
+      goal_blocker_should_write=1
+      if [ -f "$goal_blocker_report" ]; then
+        existing_goal_blocker_normalized=$(mktemp)
+        candidate_goal_blocker_normalized=$(mktemp)
+        sed 's/^Updated: .*/Updated: __ARTIFICER_GOAL_BLOCKER_UPDATED__/' "$goal_blocker_report" > "$existing_goal_blocker_normalized" 2>/dev/null || true
+        cp "$goal_blocker_body_tmp" "$candidate_goal_blocker_normalized"
+        if cmp -s "$existing_goal_blocker_normalized" "$candidate_goal_blocker_normalized"; then
+          goal_blocker_should_write=0
+        fi
+        rm -f "$existing_goal_blocker_normalized" "$candidate_goal_blocker_normalized"
+      fi
+      goal_blocker_committed=0
+      goal_blocker_changed=0
+      if [ "$goal_blocker_should_write" -eq 1 ]; then
+        sed "s/__ARTIFICER_GOAL_BLOCKER_UPDATED__/$goal_blocker_now/" "$goal_blocker_body_tmp" > "$goal_blocker_report"
+        goal_blocker_changed=1
+      fi
+      rm -f "$goal_blocker_body_tmp"
       if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
         if (cd "$workspace_path" && git add -- docs/artificer-goal-blockers.md && ! git diff --cached --quiet -- docs/artificer-goal-blockers.md); then
           if (cd "$workspace_path" && git commit -m "Record Artificer goal blockers" >/dev/null 2>&1); then
+            goal_blocker_committed=1
             stream_emit_line "$stream_output_file" "Active goal fallback wrote and committed docs/artificer-goal-blockers.md."
           else
             stream_emit_line "$stream_output_file" "Active goal fallback wrote docs/artificer-goal-blockers.md but git commit failed."
           fi
+        elif [ "$goal_blocker_should_write" -eq 0 ]; then
+          stream_emit_line "$stream_output_file" "Active goal fallback found the existing blocker report still current; no timestamp-only commit was created."
         fi
       fi
       git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
@@ -4560,15 +4582,31 @@ $iteration_report"
       loop_summary=$(cat <<EOF
 $loop_summary
 Active goal fallback:
-Wrote docs/artificer-goal-blockers.md because the previous goal round was verification-only and this round produced command evidence without a workspace change.
+Checked docs/artificer-goal-blockers.md because the previous goal round was verification-only and this round produced command evidence without a workspace change.
 EOF
 )
-      assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
-        "Outcome: Recorded the active goal's strongest remaining blocker instead of repeating a verification-only round." \
-        "Files Changed: docs/artificer-goal-blockers.md" \
-        "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before writing the blocker report." \
-        "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
-        "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.")
+      if [ "$goal_blocker_committed" -eq 1 ]; then
+        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
+          "Outcome: Recorded the active goal's strongest remaining blocker instead of repeating a verification-only round." \
+          "Files Changed: docs/artificer-goal-blockers.md" \
+          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before writing and committing the blocker report." \
+          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+          "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.")
+      elif [ "$goal_blocker_should_write" -eq 0 ]; then
+        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
+          "Outcome: Confirmed the existing active-goal blocker report is still current; no timestamp-only commit was created." \
+          "Files Changed: No workspace file changes were needed." \
+          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks and compared the normalized blocker report content." \
+          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+          "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.")
+      else
+        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
+          "Outcome: Updated the active goal blocker report, but no commit was confirmed." \
+          "Files Changed: docs/artificer-goal-blockers.md may need attention." \
+          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before attempting the blocker report update." \
+          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+          "Next Improvement: inspect git status and commit or repair docs/artificer-goal-blockers.md.")
+      fi
       source_contract_verify_final_output_ok=1
       active_goal_blocker_report_final=1
       final_state_mode="DONE"

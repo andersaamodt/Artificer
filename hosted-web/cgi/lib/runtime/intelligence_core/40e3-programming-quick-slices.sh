@@ -1596,10 +1596,56 @@ programming_source_contract_native_mobile_runtime_shell_ready() {
   return 0
 }
 
+programming_native_mobile_spec_coverage_has_stale_summary() {
+  coverage_path=$1
+  [ -f "$coverage_path" ] || return 1
+  python3 - "$coverage_path" <<'EOF'
+import re
+import sys
+
+path = sys.argv[1]
+text = open(path, "r", encoding="utf-8").read()
+summary_lines = [
+    line.strip()
+    for line in text.splitlines()
+    if line.startswith("The current implementation has ")
+    and "source-backed implementation layer" in line
+    and "remain separately verified" in line
+]
+if len(set(summary_lines)) <= 1:
+    sys.exit(1)
+
+def rank(line):
+    markers = [
+        "app-depth source-backed implementation layer",
+        "runtime-state source-backed implementation layer",
+        "source-catalog source-backed implementation layer",
+        "build-evidence source-backed implementation layer",
+        "local build smoke evidence layer",
+        "generated runtime-shell layer",
+        "runtime-action evidence layer",
+        "product-workflow evidence layer",
+        "mobile UX surface evidence layer",
+        "local state-mutation evidence layer",
+        "device-smoke evidence layer",
+        "release-readiness evidence layer",
+    ]
+    return sum(1 for marker in markers if marker in line)
+
+best = max(rank(line) for line in summary_lines)
+if any(rank(line) < best for line in summary_lines):
+    sys.exit(0)
+sys.exit(1)
+EOF
+}
+
 programming_source_contract_native_mobile_full_spec_ready() {
   workspace_path=$1
   programming_source_contract_native_mobile_product_data_ready "$workspace_path" || return 1
   programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path" || return 1
+  if programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
+    return 1
+  fi
   return 0
 }
 
@@ -1749,7 +1795,24 @@ for sentence in known:
     if sentence in updated:
         updated = updated.replace(sentence, target)
 
-if target not in updated:
+lines = []
+target_seen = False
+for line in updated.splitlines():
+    if (
+        line.startswith("The current implementation has ")
+        and "source-backed implementation layer" in line
+        and "remain separately verified" in line
+    ):
+        if not target_seen:
+            lines.append(target)
+            target_seen = True
+        continue
+    lines.append(line)
+updated = "\n".join(lines)
+if text.endswith("\n"):
+    updated += "\n"
+
+if not target_seen and target not in updated:
     stripped = updated.rstrip()
     updated = (stripped + "\n\n" if stripped else "") + target + "\n"
 
