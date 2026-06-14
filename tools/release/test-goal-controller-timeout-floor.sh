@@ -3,6 +3,7 @@ set -eu
 
 repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
 loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
+programming_summary_file="$repo_root/hosted-web/cgi/lib/reasoning/30b-programming-branching.sh"
 
 awk '
   /Pursue this active Artificer goal:/ {
@@ -52,3 +53,18 @@ awk '
 }
 
 printf '%s\n' "ok active goal controller timeout floor is enforced"
+
+grep -q 'broader goal remains active and needs the next concrete implementation or evidence step' "$programming_summary_file" || {
+  printf '%s\n' "active goal verification summaries must not say the final check path failed when current-frontier verification passed" >&2
+  exit 1
+}
+
+grep -q 'repeating verification-only checks' "$programming_summary_file" || {
+  printf '%s\n' "active goal next-action fallback must push concrete progress instead of another verification-only round" >&2
+  exit 1
+}
+
+grep -q 'completion criteria' "$programming_summary_file" || {
+  printf '%s\n' "next-action sanitizer must reject orphaned plan headings" >&2
+  exit 1
+}

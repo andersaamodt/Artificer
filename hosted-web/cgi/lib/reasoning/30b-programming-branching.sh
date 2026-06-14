@@ -741,7 +741,9 @@ programming_outcome_line_for_run() {
       fi
       ;;
     VERIFY)
-      if [ "$branchy_prompt" -eq 1 ]; then
+      if printf '%s' "$prompt_text" | grep -q '^Pursue this active Artificer goal:'; then
+        printf 'Outcome: Verified the current frontier for %s; the broader goal remains active and needs the next concrete implementation or evidence step.' "$task_snippet"
+      elif [ "$branchy_prompt" -eq 1 ]; then
         branchy_clause=$(programming_branchy_slice_clause_for_run "$git_status_text" "$prompt_text")
         printf 'Outcome: Reached verification for %s; the run %s, but the final check path did not pass cleanly.' "$task_snippet" "$branchy_clause"
       else
@@ -787,6 +789,10 @@ programming_outcome_line_for_run() {
 programming_default_next_improvement_line() {
   prompt_text=$1
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
+  if printf '%s' "$prompt_text" | grep -q '^Pursue this active Artificer goal:'; then
+    printf 'identify the strongest remaining blocker for %s, then make a concrete implementation or evidence change rather than repeating verification-only checks.' "$task_snippet"
+    return 0
+  fi
   if programming_prompt_has_multiple_branches "$prompt_text"; then
     current_git_status=${2-}
     current_slice_noun=$(programming_branchy_slice_noun_for_run "$current_git_status")
@@ -872,6 +878,10 @@ sanitize_programming_next_action() {
     printf '%s' "$default_next_action"
     return 0
   fi
+  if printf '%s' "$next_action_lower" | grep -Eq '^completion criteria:?$|^subgoals:?$|^constraints:?$|^unknowns:?$|^next action:?$'; then
+    printf '%s' "$default_next_action"
+    return 0
+  fi
   printf '%s' "$next_action_line"
 }
 
@@ -889,7 +899,11 @@ programming_risk_line_for_run() {
       fi
       ;;
     VERIFY)
-      base_risk="Implementation changes may exist, but the final verification path did not pass yet."
+      if printf '%s' "$prompt_text" | grep -q '^Pursue this active Artificer goal:'; then
+        base_risk="A verification-only round can leave the larger goal stationary unless the next round changes implementation, evidence, or the explicit blocker record."
+      else
+        base_risk="Implementation changes may exist, but the final verification path did not pass yet."
+      fi
       ;;
     DONE)
       changed_summary=$(programming_changed_files_summary "$git_status_text")
