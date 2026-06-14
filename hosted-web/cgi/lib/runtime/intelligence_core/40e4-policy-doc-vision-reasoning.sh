@@ -188,6 +188,14 @@ prompt_requires_high_risk_fail_closed() {
       return 0
       ;;
   esac
+  case "$run_mode_hint" in
+    programming|code|coder)
+      if printf '%s' "$prompt_text_lower" | grep -Eq 'security audit|pentest|penetration test|threat model|vulnerabilit(y|ies)|exploit|breach|incident response|forensic|auth bypass|authorization bypass|secret rotation|credential leak|payment processing|pci|hipaa|production deploy|deploy to production|live production|delete production|destructive migration|data loss|schema migration.*production|medical diagnosis|legal advice'; then
+        return 0
+      fi
+      return 1
+      ;;
+  esac
   if printf '%s' "$prompt_text_lower" | grep -Eq 'security|compliance|policy|legal|regulatory|privacy|incident|breach|forensic|auth|authorization|encryption|key management|residency|retention|consent|sanctions|soc 2|hipaa|gdpr|pci|iso 27001|access control|control objective|risk register'; then
     return 0
   fi
