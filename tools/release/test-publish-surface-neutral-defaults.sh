@@ -29,6 +29,12 @@ for rel_path in $publish_surface_files; do
   )
 done
 
+common_file="$repo_root/tools/release/common.sh"
+grep -F 'ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)' "$common_file" >/dev/null || {
+  printf '%s\n' "release common helper must resolve the repo root before sourcing scripts/artificer-paths.sh" >&2
+  exit 1
+}
+
 if printf '%s\n' "$publish_targets_blob" | xargs grep -nE 'github\.com[:/][^/[:space:]]+/artificer(\.git)?' >/dev/null 2>&1; then
   printf '%s\n' "publish surface must not hardcode a GitHub owner/repo target for artificer" >&2
   printf '%s\n' "$publish_targets_blob" | xargs grep -nE 'github\.com[:/][^/[:space:]]+/artificer(\.git)?' >&2 || true
