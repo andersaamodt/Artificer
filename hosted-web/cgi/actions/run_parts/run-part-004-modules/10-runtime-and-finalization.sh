@@ -487,6 +487,19 @@ $teacher_model_snapshot"
       fi
       stream_emit_line "$stream_output_file" "Approval resume fast path active: restarting from VERIFY after explicit command approval."
     fi
+    if [ "$programming_capability_active" -eq 1 ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:' && \
+       printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && \
+       programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+       programming_source_contract_native_mobile_full_spec_ready "$workspace_path" && \
+       [ -f "$workspace_path/docs/artificer-goal-blockers.md" ]; then
+      state_set "$state_file" "mode" "VERIFY"
+      state_set "$state_file" "blocking" "external device/release evidence remains"
+      state_set "$state_file" "transition_reason" "terminal native-mobile active-goal blocker frontier"
+      stream_emit_line "$stream_output_file" "Terminal native-mobile active goal fast path active: starting from blocker verification."
+    fi
 
     commands_json=""
     commands_first=1

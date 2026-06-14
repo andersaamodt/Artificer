@@ -7,24 +7,27 @@ programming_summary_file="$repo_root/hosted-web/cgi/lib/reasoning/30b-programmin
 queue_file="$repo_root/hosted-web/cgi/lib/runtime/40a-core-queue.sh"
 
 awk '
-  /Pursue this active Artificer goal:/ {
-    in_goal_block = 1
+  /if printf '\''%s'\'' "\$augmented_user_prompt" \| grep -q '\''\^Pursue this active Artificer goal:'\''; then/ {
+    in_goal_timeout_block = 1
   }
-  in_goal_block && /controller_timeout_fallback=180/ {
+  in_goal_timeout_block && /controller_timeout_fallback=180/ {
     saw_fallback = 1
   }
-  in_goal_block && /controller_timeout_reserve=30/ {
+  in_goal_timeout_block && /controller_timeout_reserve=30/ {
     saw_reserve = 1
   }
-  in_goal_block && /controller_timeout_min=45/ {
+  in_goal_timeout_block && /controller_timeout_min=45/ {
     saw_min = 1
   }
-  in_goal_block && /programming_quick_bounded_run/ {
-    saw_quick_after_goal = 1
+  in_goal_timeout_block && /fi/ && saw_fallback && saw_reserve && saw_min {
+    saw_goal_timeout_block = 1
+  }
+  saw_goal_timeout_block && /programming_quick_bounded_run/ {
+    saw_quick_after_goal_timeout = 1
     exit
   }
   END {
-    if (!saw_fallback || !saw_reserve || !saw_min || !saw_quick_after_goal) {
+    if (!saw_goal_timeout_block || !saw_quick_after_goal_timeout) {
       exit 1
     }
   }
@@ -92,6 +95,11 @@ grep -q 'verifying current native-mobile external evidence blocker' "$loop_file"
 
 grep -q 'terminal native-mobile goal frontier detected; routing directly to blocker verification' "$loop_file" || {
   printf '%s\n' "terminal native-mobile active goals must route to the blocker verifier before assembling a slow controller call" >&2
+  exit 1
+}
+
+grep -q 'Terminal native-mobile active goal fast path active: starting from blocker verification' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must start at blocker verification before the first controller iteration" >&2
   exit 1
 }
 
