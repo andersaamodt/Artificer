@@ -2185,10 +2185,10 @@ EOF
         decision_surface_category="external-action-gate"
       fi
       if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$user_message_text" "$active_run_mode" "$contract_file"; then
-        if prompt_requests_autonomous_defaults "$user_message_text"; then
+        if prompt_requests_autonomous_defaults "$user_message_text" || printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:'; then
           append_failure_entry "$failures_file" "decision-request-iteration-$iteration" \
             "Suppressed missing-input decision due autonomous-default directive" \
-            "Prompt explicitly requested autonomous execution/default assumptions" \
+            "Prompt explicitly requested autonomous execution/default assumptions or is an active goal continuation" \
             "Proceed with explicit assumptions and avoid awaiting_decision pause"
           decision_requested=0
           decision_surface_category="none"

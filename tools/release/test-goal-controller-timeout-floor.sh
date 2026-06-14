@@ -79,3 +79,13 @@ grep -q 'commit a precise blocker report' "$queue_file" || {
   printf '%s\n' "active goal continuation prompts must allow committed blocker reports when no implementation step remains" >&2
   exit 1
 }
+
+grep -q 'active goal continuation' "$loop_file" || {
+  printf '%s\n' "required-input decision gate must recognize active goal continuations" >&2
+  exit 1
+}
+
+grep -q 'avoid awaiting_decision pause' "$loop_file" || {
+  printf '%s\n' "active goal continuations must not pause on generic missing-input decisions" >&2
+  exit 1
+}
