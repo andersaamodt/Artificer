@@ -160,6 +160,37 @@ print(max(paths, key=lambda path: os.stat(path).st_mtime))
 PY
 }
 
+resident_agents_tick_kv() {
+  core_bin=$(compiled_core_binary 2>/dev/null || true)
+  if [ -z "$core_bin" ]; then
+    cat <<'EOF'
+resident_agents_processed=0
+resident_agent_failures=0
+resident_agent_message=compiled core unavailable
+EOF
+    return 0
+  fi
+  tick_json=$("$core_bin" background-agents tick 2>/dev/null || printf '{"success":false,"error":"resident agent tick failed"}')
+  python3 - "$tick_json" <<'PY'
+import json
+import sys
+
+try:
+    payload = json.loads(sys.argv[1] if len(sys.argv) > 1 else "{}")
+except Exception:
+    payload = {"success": False, "error": "invalid resident agent tick JSON"}
+
+if payload.get("success"):
+    print("resident_agents_processed=" + str(payload.get("processed", "0")))
+    print("resident_agent_failures=0")
+    print("resident_agent_message=" + str(payload.get("message", "")))
+else:
+    print("resident_agents_processed=0")
+    print("resident_agent_failures=1")
+    print("resident_agent_message=" + str(payload.get("error", "resident agent tick failed")))
+PY
+}
+
 acquire_lock() {
   lockdir_acquire "$LOCK_DIR" "$$"
 }
@@ -209,7 +240,7 @@ deadline_expired() {
   [ "$now_epoch" -ge "$deadline_epoch" ]
 }
 
-automation_queue_targets_from_pending() {
+automation_queue_targets_from_state_files() {
   workspaces_dir="$STATE_ROOT/workspaces"
   [ -d "$workspaces_dir" ] || return 0
   python3 - "$workspaces_dir" <<'PY'
@@ -219,29 +250,38 @@ import sys
 workspaces_dir = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "")
 seen = set()
 
-for meta_path in workspaces_dir.glob("*/conversations/*/queue/pending/*.meta"):
+def emit_for_conversation_dir(conversation_dir):
     try:
-        text = meta_path.read_text(encoding="utf-8", errors="replace")
+        workspace_id = conversation_dir.parents[1].name
+        conversation_id = conversation_dir.name
     except Exception:
-        continue
-    automation_id = ""
-    for line in text.splitlines():
-        if line.startswith("automation_id="):
-            automation_id = line.split("=", 1)[1].strip()
-            break
-    if not automation_id:
-        continue
-    parts = meta_path.parts
-    try:
-        workspace_id = parts[-6]
-        conversation_id = parts[-4]
-    except Exception:
-        continue
+        return
     key = (workspace_id, conversation_id)
     if key in seen:
-        continue
+        return
     seen.add(key)
     print(f"{workspace_id}\t{conversation_id}")
+
+for pending_path in workspaces_dir.glob("*/conversations/*/queue/pending/*"):
+    if pending_path.suffix == ".meta" or not pending_path.is_file():
+        continue
+    emit_for_conversation_dir(pending_path.parents[2])
+
+for goal_status_path in workspaces_dir.glob("*/conversations/*/goal/status"):
+    try:
+        status = goal_status_path.read_text(encoding="utf-8", errors="replace").strip().lower()
+    except Exception:
+        continue
+    if status != "active":
+        continue
+    goal_text_path = goal_status_path.parent / "text"
+    try:
+        goal_text = goal_text_path.read_text(encoding="utf-8", errors="replace").strip()
+    except Exception:
+        goal_text = ""
+    if not goal_text:
+        continue
+    emit_for_conversation_dir(goal_status_path.parents[1])
 PY
 }
 
@@ -376,8 +416,23 @@ failures=0
 resident_agents_processed=0
 resident_agent_failures=0
 
+resident_tick_info=$(resident_agents_tick_kv)
+resident_agents_processed=$(kv_get resident_agents_processed "$resident_tick_info")
+resident_agent_failures=$(kv_get resident_agent_failures "$resident_tick_info")
+resident_agent_message=$(kv_get resident_agent_message "$resident_tick_info")
+case "$resident_agent_failures" in
+  ''|*[!0-9]*)
+    resident_agent_failures=0
+    ;;
+esac
+case "$resident_agents_processed" in
+  ''|*[!0-9]*)
+    resident_agents_processed=0
+    ;;
+esac
+
 if [ "$ok" = "1" ]; then
-  targets=$(automation_queue_targets_from_pending)
+  targets=$(automation_queue_targets_from_state_files)
 
   max_runs=${ARTIFICER_AUTOMATION_MAX_RUNS_PER_TICK:-1}
   case "$max_runs" in
@@ -477,7 +532,7 @@ processed=$processed
 failures=$failures
 resident_agents_processed=$resident_agents_processed
 resident_agent_failures=$resident_agent_failures
-resident_agent_message=
+resident_agent_message=$resident_agent_message
 message=${message}
 EOF
 }

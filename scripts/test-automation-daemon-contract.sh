@@ -21,10 +21,13 @@ require_absent() {
   fi
 }
 
-require_contains 'automation_queue_targets_from_pending\(\)'
-require_contains 'targets=\$\(automation_queue_targets_from_pending\)'
+require_contains 'automation_queue_targets_from_state_files\(\)'
+require_contains 'targets=\$\(automation_queue_targets_from_state_files\)'
+require_contains 'goal/status'
+require_contains 'status != "active"'
+require_contains 'resident_tick_info=\$\(resident_agents_tick_kv\)'
+require_contains 'resident_agent_message=\$resident_agent_message'
 require_absent 'queue_targets_from_state_json\('
 require_absent 'state_json=\$\(api_post_json "\$\(form_body action state level light cached 0\)"\)'
-require_absent 'resident_tick_info=\$\(resident_agents_tick_kv\)'
 
 printf '%s\n' 'automation daemon contract ok'
