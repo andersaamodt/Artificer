@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd -P)
+loop_file="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh"
+
+awk '
+  /Pursue this active Artificer goal:/ {
+    in_goal_block = 1
+  }
+  in_goal_block && /controller_timeout_fallback=180/ {
+    saw_fallback = 1
+  }
+  in_goal_block && /controller_timeout_reserve=30/ {
+    saw_reserve = 1
+  }
+  in_goal_block && /controller_timeout_min=45/ {
+    saw_min = 1
+  }
+  in_goal_block && /programming_quick_bounded_run/ {
+    saw_quick_after_goal = 1
+    exit
+  }
+  END {
+    if (!saw_fallback || !saw_reserve || !saw_min || !saw_quick_after_goal) {
+      exit 1
+    }
+  }
+' "$loop_file" || {
+  printf '%s\n' "active goal continuations must get a long controller timeout floor before quick-slice reductions are applied" >&2
+  exit 1
+}
+
+printf '%s\n' "ok active goal controller timeout floor is enforced"

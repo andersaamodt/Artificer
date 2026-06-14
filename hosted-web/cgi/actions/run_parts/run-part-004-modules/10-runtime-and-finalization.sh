@@ -1408,6 +1408,13 @@ EOF
         fi
         controller_timeout_reserve=10
         controller_timeout_min=5
+        if printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:'; then
+          if [ "$controller_timeout_fallback" -lt 180 ]; then
+            controller_timeout_fallback=180
+          fi
+          controller_timeout_reserve=30
+          controller_timeout_min=45
+        fi
         if [ "$programming_quick_bounded_run" -eq 1 ]; then
           if [ "$controller_timeout_fallback" -gt 8 ]; then
             controller_timeout_fallback=8
