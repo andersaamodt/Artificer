@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-BASE_PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/opt/pkg/bin:/opt/pkg/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+BASE_PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin:/opt/pkg/bin:/opt/pkg/sbin:/opt/homebrew/bin:/opt/homebrew/sbin"
 PATH="$BASE_PATH${PATH:+:$PATH}"
 export PATH
 

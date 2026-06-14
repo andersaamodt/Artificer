@@ -248,7 +248,7 @@ run_ai_dev_script() {
   if [ -z "${AI_DEV_DIR-}" ]; then
     AI_DEV_DIR="$WIZARDRY_DIR/spells/.arcana/ai-dev"
   fi
-  PATH="$WIZARDRY_DIR/spells/.imps/cgi:$WIZARDRY_DIR/spells/.imps/sys:$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin"
+  PATH="$WIZARDRY_DIR/spells/.imps/cgi:$WIZARDRY_DIR/spells/.imps/sys:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin${PATH:+:$PATH}"
   export WIZARDRY_DIR AI_DEV_DIR PATH
 
   script_path="$AI_DEV_DIR/$script_name"

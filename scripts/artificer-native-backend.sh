@@ -227,7 +227,7 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 . "$script_dir/artificer-paths.sh"
 wizardry_dir=${WIZARDRY_DIR:-"$home/.wizardry"}
-PATH="$wizardry_dir/spells/.imps/cgi:$PATH:/usr/local/bin:/opt/homebrew/bin:${CARGO_HOME:-$home/.cargo}/bin:$home/.local/bin:/usr/bin"
+PATH="$wizardry_dir/spells/.imps/cgi:${CARGO_HOME:-$home/.cargo}/bin:$home/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin${PATH:+:$PATH}"
 
 config_root() {
   printf '%s\n' "${XDG_CONFIG_HOME:-"$home/.config"}/wizardry-apps/artificer-native"

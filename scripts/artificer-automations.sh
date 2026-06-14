@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
 APP_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd -P)
