@@ -90,6 +90,11 @@ grep -q 'verifying current native-mobile external evidence blocker' "$loop_file"
   exit 1
 }
 
+grep -q 'terminal native-mobile goal frontier detected; routing directly to blocker verification' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must route to the blocker verifier before assembling a slow controller call" >&2
+  exit 1
+}
+
 grep -q 'Verify native-mobile external evidence blocker' "$loop_file" || {
   printf '%s\n' "terminal native-mobile active goal seed must name the external evidence blocker frontier" >&2
   exit 1

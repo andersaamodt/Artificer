@@ -985,6 +985,21 @@ EOF
               use_seeded_programming_controller=0
               use_seeded_programming_narrow_slice_controller=0
             fi
+            if [ "$programming_capability_active" -eq 1 ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:' && \
+               printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && \
+               programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+               programming_source_contract_native_mobile_full_spec_ready "$workspace_path" && \
+               [ -f "$workspace_path/docs/artificer-goal-blockers.md" ]; then
+              state_mode="VERIFY"
+              state_set "$state_file" "mode" "VERIFY"
+              state_set "$state_file" "blocking" "external device/release evidence remains"
+              use_seeded_programming_controller=0
+              use_seeded_programming_narrow_slice_controller=0
+              stream_emit_line "$stream_output_file" "Step $iteration: terminal native-mobile goal frontier detected; routing directly to blocker verification."
+            fi
 
       controller_prompt=$(cat <<EOF
 $controller_role_line
