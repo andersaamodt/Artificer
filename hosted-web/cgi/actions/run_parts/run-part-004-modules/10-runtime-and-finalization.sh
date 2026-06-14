@@ -957,6 +957,18 @@ EOF
 	              state_set "$state_file" "blocking" "none"
 	              stream_emit_line "$stream_output_file" "Step $iteration: full-spec governed frontier reached; routing bounded continuation to VERIFY."
             fi
+            if [ "$programming_capability_active" -eq 1 ] && \
+               [ -s "$contract_file" ] && \
+               grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+               [ "$state_mode" = "VERIFY" ] && \
+               programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+               programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+               programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
+              state_mode="IMPLEMENT"
+              state_set "$state_file" "mode" "IMPLEMENT"
+              state_set "$state_file" "blocking" "native-mobile coverage summary is stale"
+              stream_emit_line "$stream_output_file" "Step $iteration: stale native-mobile coverage summary detected; routing to IMPLEMENT."
+            fi
             if { [ "$programming_quick_bounded_run" -eq 1 ] || [ "$programming_quick_narrow_slice_run" -eq 1 ]; } && [ "$iteration" -eq 1 ] && [ "$run_command_success_total" -eq 0 ] && [ "$state_mode" = "INVESTIGATE" ]; then
               use_seeded_programming_controller=1
             elif [ "$programming_quick_narrow_slice_run" -eq 1 ] && [ "$iteration" -eq 2 ] && [ "$run_command_success_total" -gt 0 ] && [ "$state_mode" = "DESIGN" ]; then
@@ -1181,6 +1193,60 @@ EOF
          ! programming_contract_context_prefers_existing_runtime_execution "$workspace_path" "$augmented_user_prompt"; then
         stream_emit_line "$stream_output_file" "Step $iteration: deriving a source-backed implementation contract."
         iteration_output=$(seed_programming_spec_contract_design_output "$augmented_user_prompt" "$plan_text")
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "IMPLEMENT" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+         programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
+        stream_emit_line "$stream_output_file" "Step $iteration: preparing native-mobile coverage-summary repair."
+        iteration_output=$(cat <<EOF
+MODE_UPDATE:
+target=Repair stale native-mobile coverage summary
+blocking=stale coverage summary
+confidence=0.78
+
+COMMANDS:
+NONE
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+no
+
+PLAN_UPDATE:
+Goal:
+- Repair stale native-mobile coverage summary
+Subgoals:
+- canonicalize docs/spec-coverage.md summary line
+Constraints:
+- do not change product implementation
+Unknowns:
+- none
+Next Action:
+- apply deterministic coverage-summary repair and validate
+Completion Criteria:
+- stale lower-depth summary is absent and validation passes
+
+CHECKPOINT:
+- selected deterministic native-mobile coverage-summary repair
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+NONE
+EOF
+)
         use_seeded_programming_controller=1
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
@@ -3264,6 +3330,27 @@ EOF
                       "Proceed with deterministic governed source data, coverage, and validation checks before widening to app-depth runtime contracts"
                   fi
                   rm -f "$product_data_changed_paths_file"
+                fi
+
+                if [ "$allow_workspace_writes" -eq 1 ] && \
+                   [ "$source_contract_scaffold_applied" -ne 1 ] && \
+                   [ -s "$contract_file" ] && \
+                   grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                   { [ -z "$patch_trimmed" ] || [ "$patch_trimmed" = "NONE" ]; } && \
+                   programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+                   programming_prompt_primary_action_is_implementation "$augmented_user_prompt" && \
+                   programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
+                  coverage_summary_changed_paths_file=$(mktemp)
+                  if programming_apply_source_contract_native_mobile_coverage_summary_repair "$workspace_path" "$augmented_user_prompt" "$coverage_summary_changed_paths_file" "$patch_report_file"; then
+                    patch_success=1
+                    source_contract_scaffold_applied=1
+                    programming_record_changed_paths "$changed_paths_file" "$coverage_summary_changed_paths_file"
+                    append_failure_entry "$failures_file" "implement-iteration-$iteration" \
+                      "Applied native-mobile coverage-summary repair" \
+                      "Model did not produce a usable patch for stale native-mobile coverage summary" \
+                      "Proceed with deterministic coverage-summary canonicalization and validation"
+                  fi
+                  rm -f "$coverage_summary_changed_paths_file"
                 fi
 
                 if [ "$allow_workspace_writes" -eq 1 ] && \

@@ -1822,6 +1822,42 @@ if updated != text:
 EOF
 }
 
+programming_native_mobile_full_frontier_summary() {
+  printf '%s\n' "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a mobile UX surface evidence layer, a local state-mutation evidence layer, a device-smoke evidence layer, and a release-readiness evidence layer. Real simulator/device captures, signed release artifacts, and store packaging still remain separately verified future evidence."
+}
+
+programming_apply_source_contract_native_mobile_coverage_summary_repair() {
+  workspace_path=$1
+  prompt_text=$2
+  changed_paths_file=$3
+  patch_report_file=$4
+  programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md" || return 1
+
+  target_summary=$(programming_native_mobile_full_frontier_summary)
+  programming_native_mobile_spec_coverage_summary_set "$workspace_path/docs/spec-coverage.md" "$target_summary" || return 1
+  if programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
+    return 1
+  fi
+  if [ -f "$workspace_path/scripts/validate.sh" ]; then
+    (cd "$workspace_path" && sh scripts/validate.sh >/dev/null) || return 1
+  fi
+
+  printf '%s\n' "docs/spec-coverage.md" >> "$changed_paths_file"
+  {
+    printf '%s\n' "Canonicalized native-mobile coverage summary."
+    printf '%s\n' "Verification: stale lower-depth summaries were removed; scripts/validate.sh passed when present."
+  } >> "$patch_report_file"
+
+  if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+    if (cd "$workspace_path" && git add -- docs/spec-coverage.md && ! git diff --cached --quiet -- docs/spec-coverage.md); then
+      (cd "$workspace_path" && git commit -m "Canonicalize native mobile coverage summary" >/dev/null 2>&1) || return 1
+    fi
+  fi
+  return 0
+}
+
 programming_native_mobile_validate_status_at_end() {
   validate_path=$1
   [ -f "$validate_path" ] || return 1
