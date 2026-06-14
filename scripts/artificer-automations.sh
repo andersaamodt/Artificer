@@ -69,8 +69,8 @@ api_post_json() {
   if [ "$timeout_sec" -lt 2 ]; then
     timeout_sec=2
   fi
-  if [ "$timeout_sec" -gt 60 ]; then
-    timeout_sec=60
+  if [ "$timeout_sec" -gt 7200 ]; then
+    timeout_sec=7200
   fi
 
   if command -v python3 >/dev/null 2>&1; then
@@ -200,20 +200,38 @@ release_lock() {
 }
 
 tick_deadline_epoch() {
-  deadline_sec=${ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC:-25}
+  deadline_sec=${ARTIFICER_AUTOMATION_TICK_DEADLINE_SEC:-1800}
   case "$deadline_sec" in
     ''|*[!0-9]*)
-      deadline_sec=25
+      deadline_sec=1800
       ;;
   esac
   if [ "$deadline_sec" -lt 5 ]; then
     deadline_sec=5
   fi
-  if [ "$deadline_sec" -gt 300 ]; then
-    deadline_sec=300
+  if [ "$deadline_sec" -gt 7200 ]; then
+    deadline_sec=7200
   fi
   now_epoch=$(date +%s)
   printf '%s' $((now_epoch + deadline_sec))
+}
+
+run_api_timeout_seconds() {
+  deadline_epoch=$1
+  configured_timeout=${ARTIFICER_RUN_API_TIMEOUT_SEC:-}
+  case "$configured_timeout" in
+    ''|*[!0-9]*)
+      now_epoch=$(date +%s)
+      configured_timeout=$((deadline_epoch - now_epoch + 5))
+      ;;
+  esac
+  if [ "$configured_timeout" -lt 30 ]; then
+    configured_timeout=30
+  fi
+  if [ "$configured_timeout" -gt 7200 ]; then
+    configured_timeout=7200
+  fi
+  printf '%s' "$configured_timeout"
 }
 
 deadline_expired() {
@@ -456,7 +474,16 @@ if [ "$ok" = "1" ]; then
           break
         fi
         attempted=$((attempted + 1))
+        prior_api_timeout=${ARTIFICER_API_TIMEOUT_SEC-}
+        ARTIFICER_API_TIMEOUT_SEC=$(run_api_timeout_seconds "$deadline_epoch")
+        export ARTIFICER_API_TIMEOUT_SEC
         run_json=$(api_post_json "$run_body")
+        if [ -n "$prior_api_timeout" ]; then
+          ARTIFICER_API_TIMEOUT_SEC=$prior_api_timeout
+          export ARTIFICER_API_TIMEOUT_SEC
+        else
+          unset ARTIFICER_API_TIMEOUT_SEC 2>/dev/null || true
+        fi
         run_success=$(python3 - "$run_json" <<'PY'
 import json
 import sys
