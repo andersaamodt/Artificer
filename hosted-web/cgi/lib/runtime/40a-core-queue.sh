@@ -2196,6 +2196,21 @@ queue_clear_running_state() {
   rm -f "$queue_dir/running.txt" "$queue_dir/running.id" "$queue_dir/running.anchor" "$queue_dir/running.started" "$queue_dir/running.started_iso" "$queue_dir/running.stream_session" "$queue_dir/running.event_id" "$queue_dir/running.meta" "$queue_dir/running.pid" "$queue_dir/running.stop"
 }
 
+queue_remove_pending_internal_kind() {
+  conv_dir=$1
+  internal_kind_value=$2
+  pending_dir=$(queue_pending_dir_for "$conv_dir")
+  [ -d "$pending_dir" ] || return 0
+  for pending_item_path in "$pending_dir"/*.txt; do
+    [ -f "$pending_item_path" ] || continue
+    pending_item_meta=$(queue_item_meta_for_path "$pending_item_path")
+    pending_item_kind=$(queue_meta_internal_kind_from_file "$pending_item_meta")
+    if [ "$pending_item_kind" = "$internal_kind_value" ]; then
+      rm -f "$pending_item_path" "$pending_item_meta"
+    fi
+  done
+}
+
 queue_requeue_running_state() {
   conv_dir=$1
   queue_dir=$(conversation_queue_dir_for "$conv_dir")

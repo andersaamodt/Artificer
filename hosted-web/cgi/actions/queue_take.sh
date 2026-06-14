@@ -93,6 +93,7 @@
 
     first_pending_path=$(queue_first_pending_path "$pending_dir")
     if conversation_goal_active "$conv_dir"; then
+      queue_remove_pending_internal_kind "$conv_dir" "goal"
       item_id=$(new_id)
       prompt_text=$(goal_continuation_prompt_for_conversation "$conv_dir")
       goal_id=$(new_id)

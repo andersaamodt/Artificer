@@ -45,6 +45,7 @@
         else
           conversation_goal_increment_rounds "$conv_dir"
         fi
+        queue_remove_pending_internal_kind "$conv_dir" "goal"
       elif [ "$finish_status" = "cancelled" ]; then
         goal_text=$(conversation_goal_text "$conv_dir")
         if [ -n "$(trim "$goal_text")" ]; then
