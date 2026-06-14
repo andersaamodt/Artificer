@@ -257,6 +257,22 @@ grep 'conversation_quality' "$run_context_path" >/dev/null || {
   printf '%s\n' "run context did not include conversation quality guidance" >&2
   exit 1
 }
+grep 'Resolved run guidance:' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include resolved run guidance" >&2
+  exit 1
+}
+grep 'reasoning_policy: balanced / compute=standard / effort=medium / verifiers=1' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not resolve the default reasoning policy" >&2
+  exit 1
+}
+grep 'completion_gate: before finalizing risky work' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include completion gate guidance" >&2
+  exit 1
+}
+grep 'Recent operational evidence:' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include recent operational evidence section" >&2
+  exit 1
+}
 grep 'For story transforms, preserve each typed object handoff explicitly' "$run_context_path" >/dev/null || {
   printf '%s\n' "run context did not retrieve relevant committed memory" >&2
   exit 1

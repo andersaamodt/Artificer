@@ -699,7 +699,7 @@ fn desktop_snapshot() -> Result<()> {
     let agent_count = count_lines(&agents_file());
     let artifact_count = count_lines(&artifact_index_file());
     println!(
-        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"macos_control\",\"desktop_state\",\"governed_work_kernel\",\"governed_transforms\",\"programming_workflow\",\"semantic_code_context\",\"self_improvement\",\"capability_benchmark\",\"model_routing\",\"conversation_quality\",\"dictation\"]}}",
+        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"macos_control\",\"desktop_state\",\"desktop_pilot\",\"verification_policy\",\"cognitive_workspace\",\"reasoning_policy\",\"memory_evolution\",\"knowledge_graph_ingest\",\"formal_check\",\"run_interpretability\",\"harness_evolution\",\"model_faculty_lab\",\"artifact_regenerator\",\"governed_work_kernel\",\"governed_transforms\",\"programming_workflow\",\"semantic_code_context\",\"self_improvement\",\"capability_benchmark\",\"model_routing\",\"conversation_quality\",\"dictation\"]}}",
         json_string_path(&state_root),
         memory_count,
         agent_count,
@@ -780,6 +780,37 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- conversation_quality: keep final answers humane, concise, non-trace-like, and matched to the user’s requested artifact.\n");
     output.push_str("- dictation: treat microphone dictation as local input only, not as spoken command automation.\n");
     output.push('\n');
+    output.push_str("Resolved run guidance:\n");
+    let policy = canonical_reasoning_policy(&default_reasoning_policy()).unwrap_or((
+        "balanced", "Balanced", "standard", "medium", 1, false, false, false,
+    ));
+    output.push_str(&format!(
+        "- reasoning_policy: {} / compute={} / effort={} / verifiers={} / workspace={} / verification={} / desktop_pilot_careful={}\n",
+        policy.0,
+        policy.2,
+        policy.3,
+        policy.4,
+        policy.5,
+        policy.6,
+        policy.7
+    ));
+    output.push_str("- completion_gate: before finalizing risky work, include concrete evidence or record a verification outcome.\n");
+    if policy.5 || experimental_feature_enabled("cognitive_workspace") {
+        output.push_str("- workspace_gate: publish concise hypotheses, evidence, blockers, decisions, or risks when state must survive across tool calls.\n");
+    }
+    if policy.6 || experimental_feature_enabled("verification_policy") {
+        output.push_str("- verification_gate: create a prediction before risky actions and record the observed outcome before claiming completion.\n");
+    }
+    if policy.7 || experimental_feature_enabled("desktop_pilot") {
+        output.push_str("- desktop_pilot_gate: for computer operation, use observe -> plan -> one bounded action -> verify; do not chain uncontrolled desktop actions.\n");
+    }
+    if experimental_feature_enabled("formal_check") {
+        output.push_str("- formal_check_gate: record narrow invariant/spec checks for permissions, migrations, queue transitions, and safety-critical contracts.\n");
+    }
+    if experimental_feature_enabled("run_interpretability") {
+        output.push_str("- interpretability_gate: record an attribution report when a run fails, takes a risky branch, or relies on stale/ambiguous state.\n");
+    }
+    output.push('\n');
     output.push_str("Mediated core tool commands:\n");
     output.push_str("- scripts/artificer-native-backend.sh memory-search <query>\n");
     output
@@ -805,6 +836,43 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- scripts/artificer-native-backend.sh harness-evolution-propose <candidate> <rationale> <metric>\n");
     output.push_str("- scripts/artificer-native-backend.sh model-faculty-register <faculty> <provider> <purpose> <risk>\n");
     output.push_str("- scripts/artificer-native-backend.sh artifact-regenerator-propose <artifact> <intent> <faculty> <provider>\n");
+    output.push('\n');
+    output.push_str("Recent operational evidence:\n");
+    append_recent_record_summaries(
+        &mut output,
+        "verification",
+        &verification_file(),
+        &["kind", "scope", "claim", "outcome", "evidence"],
+        4,
+    );
+    append_recent_record_summaries(
+        &mut output,
+        "cognitive_workspace",
+        &cognitive_workspace_file(),
+        &["entry_kind", "summary", "evidence"],
+        4,
+    );
+    append_recent_record_summaries(
+        &mut output,
+        "desktop_pilot",
+        &desktop_pilot_file(),
+        &["kind", "goal", "action", "outcome", "evidence"],
+        4,
+    );
+    append_recent_record_summaries(
+        &mut output,
+        "formal_check",
+        &formal_check_file(),
+        &["invariant", "subject", "status"],
+        3,
+    );
+    append_recent_record_summaries(
+        &mut output,
+        "run_interpretability",
+        &run_interpretability_file(),
+        &["run_id", "outcome", "failure_mode", "evidence"],
+        3,
+    );
     output.push('\n');
     output.push_str("Relevant memory:\n");
     let memories = relevant_memories(prompt, 8);
@@ -852,6 +920,61 @@ fn build_run_context(prompt: &str) -> String {
         }
     }
     output
+}
+
+fn append_recent_record_summaries(
+    output: &mut String,
+    label: &str,
+    path: &Path,
+    fields: &[&str],
+    limit: usize,
+) {
+    let records = recent_record_summaries(path, fields, limit);
+    if records.is_empty() {
+        output.push_str("- ");
+        output.push_str(label);
+        output.push_str(": none\n");
+        return;
+    }
+    for record in records {
+        output.push_str("- ");
+        output.push_str(label);
+        output.push_str(": ");
+        output.push_str(&record);
+        output.push('\n');
+    }
+}
+
+fn recent_record_summaries(path: &Path, fields: &[&str], limit: usize) -> Vec<String> {
+    fs::read_to_string(path)
+        .map(|contents| {
+            contents
+                .lines()
+                .rev()
+                .filter_map(|line| summarize_record_line(line, fields))
+                .take(limit)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn summarize_record_line(line: &str, fields: &[&str]) -> Option<String> {
+    let parts = fields
+        .iter()
+        .filter_map(|field| {
+            let value = json_field(line, field)?;
+            if value.trim().is_empty() {
+                None
+            } else {
+                Some(format!("{field}={}", clean_context_line(&value)))
+            }
+        })
+        .collect::<Vec<_>>();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("; "))
+    }
 }
 
 fn run_context_file(

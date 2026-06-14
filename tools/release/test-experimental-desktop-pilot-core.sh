@@ -295,4 +295,41 @@ assert records[-1].get("kind") == "artifact-regeneration-proposal", records
 assert records[-1].get("provider") == "explicit-test", records
 PY
 
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" reasoning-policy set-default --policy computer-pilot >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" run-context write --workspace-id ws --conversation-id conv --queue-item-id item --prompt "Operate the computer and verify the result" > "$tmp_root/run-context.json"
+run_context_path=$(python3 - "$tmp_root/run-context.json" <<'PY'
+import json
+import sys
+print(json.load(open(sys.argv[1])).get("path", ""))
+PY
+)
+[ -f "$run_context_path" ] || {
+  printf '%s\n' "experimental run context was not written" >&2
+  exit 1
+}
+grep 'reasoning_policy: computer-pilot / compute=long / effort=high / verifiers=2' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not resolve the computer-pilot reasoning policy" >&2
+  exit 1
+}
+grep 'desktop_pilot_gate: for computer operation' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include desktop pilot gate guidance" >&2
+  exit 1
+}
+grep 'verification_gate: create a prediction before risky actions' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include verification gate guidance" >&2
+  exit 1
+}
+grep 'formal_check: invariant=expected token appears; subject=contract; status=passed' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include recent formal-check evidence" >&2
+  exit 1
+}
+grep 'run_interpretability: run_id=test-run; outcome=failed; failure_mode=planning' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include recent interpretability evidence" >&2
+  exit 1
+}
+grep 'cognitive_workspace: entry_kind=hypothesis; summary=blackboard records work' "$run_context_path" >/dev/null || {
+  printf '%s\n' "run context did not include recent cognitive workspace evidence" >&2
+  exit 1
+}
+
 printf '%s\n' "ok experimental desktop pilot core: flags, policies, safety gates, verification, workspace, memory, knowledge, formal checks, interpretability, harness, model faculties, artifacts, and records"
