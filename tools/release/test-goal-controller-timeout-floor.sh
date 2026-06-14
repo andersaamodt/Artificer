@@ -99,3 +99,8 @@ grep -q 'Record Artificer goal blockers' "$loop_file" || {
   printf '%s\n' "active goal no-op fallback must commit the blocker report through the project git workflow" >&2
   exit 1
 }
+
+grep -q 'active_goal_blocker_report_final=1' "$loop_file" || {
+  printf '%s\n' "active goal blocker report finals must be marked to prevent stale seeded finals" >&2
+  exit 1
+}

@@ -4569,6 +4569,8 @@ EOF
         "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before writing the blocker report." \
         "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
         "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.")
+      source_contract_verify_final_output_ok=1
+      active_goal_blocker_report_final=1
       final_state_mode="DONE"
       state_set "$state_file" "mode" "DONE"
       state_set "$state_file" "transition_reason" "active goal no-op verification fallback"
@@ -5160,6 +5162,9 @@ EOF
     fi
 
     source_contract_verified_final_after_programming=$(trim "${source_contract_verify_preserved_final-}")
+    if [ "${active_goal_blocker_report_final:-0}" -eq 1 ]; then
+      source_contract_verified_final_after_programming=""
+    fi
     if [ -n "$source_contract_verified_final_after_programming" ] && \
        [ "$final_state_mode" = "DONE" ] && \
        [ "$programming_capability_active" -eq 1 ] && \
@@ -5171,6 +5176,7 @@ EOF
       source_contract_verified_final_after_programming=""
     fi
     if [ -z "$source_contract_verified_final_after_programming" ] && \
+       [ "${active_goal_blocker_report_final:-0}" -ne 1 ] && \
        [ "$final_state_mode" = "DONE" ] && \
        [ "$programming_capability_active" -eq 1 ] && \
        [ -s "$contract_file" ] && \
