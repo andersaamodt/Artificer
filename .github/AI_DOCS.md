@@ -10,6 +10,8 @@
 - General reasoning context from the compiled core belongs in typed sidecar files keyed by workspace, conversation, and queue item. Do not mutate the user-visible prompt or transcript to carry internal capability context.
 - General reasoning context should advertise exact mediated core-tool commands when the model may need memory, image generation, resident-agent, or desktop-control actions.
 - Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.
+- Persistent session goals are the visible long-running work model. Do not reintroduce a separate visible "Until complete" checkbox; goal continuations may use the internal `until-complete` budget behind the scenes.
+- Active goals must self-prompt before ordinary queued messages, then release the queue only when paused, deleted, or complete.
 - Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
 - Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.

@@ -462,11 +462,6 @@
       renderUi();
     });
 
-    on(el.untilCompleteToggle, "change", function () {
-      saveUntilComplete(el.untilCompleteToggle.checked);
-      renderUi();
-    });
-
     on(el.workspaceModalClose, "click", function () {
       closeModal(el.workspaceModal);
     });

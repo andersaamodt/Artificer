@@ -163,10 +163,6 @@
       }
     }
 
-    if (el.untilCompleteToggle) {
-      el.untilCompleteToggle.checked = !!state.untilComplete;
-    }
-
     var triageMode = !!state.activeTriage;
     if (el.toolbar) {
       el.toolbar.classList.toggle("triage-toolbar-mode", triageMode);

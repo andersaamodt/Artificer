@@ -295,15 +295,6 @@
     return next;
   }
 
-  function saveUntilComplete(enabled) {
-    state.untilComplete = !!enabled;
-    storageSet("artificer.untilComplete", state.untilComplete ? "1" : "0");
-    if (!state.untilComplete && state.computeBudget === "until-complete") {
-      state.computeBudget = computeBudgetForReasoningEffort(state.reasoningEffort);
-      storageSet("artificer.computeBudget", state.computeBudget);
-    }
-  }
-
   function normalizeProgrammerReviewEnabledValue(value) {
     if (value === true || value === 1 || value === "1") {
       return true;
@@ -378,11 +369,7 @@
   }
 
   function composerEffortLabel() {
-    var label = effortPresetLabel(effortPresetForState());
-    if (state.untilComplete) {
-      return label + " + Until complete";
-    }
-    return label;
+    return effortPresetLabel(effortPresetForState());
   }
 
   function computeBudgetRequestTimeoutMs(value, runPayload) {
@@ -493,7 +480,7 @@
       reasoning: reasoning,
       maxIterations: iterations,
       advancedLoop: advancedLoop,
-      computeBudget: state.untilComplete ? "until-complete" : normalizeComputeBudget(state.computeBudget)
+      computeBudget: normalizeComputeBudget(state.computeBudget)
     };
   }
 

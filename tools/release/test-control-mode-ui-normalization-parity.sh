@@ -88,8 +88,16 @@ for effort_name in $canonical_effort_options; do
 done
 
 for file_path in "$index_md_file" "$index_html_file"; do
-  if ! grep -Fq 'id="until-complete-toggle"' "$file_path"; then
-    printf '%s\n' "$file_path missing Until complete checkbox" >&2
+  if grep -Fq 'id="until-complete-toggle"' "$file_path"; then
+    printf '%s\n' "$file_path should not expose the legacy Until complete checkbox" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'id="send-menu-goal-btn"' "$file_path"; then
+    printf '%s\n' "$file_path missing goal send-menu action" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'id="goal-tray"' "$file_path"; then
+    printf '%s\n' "$file_path missing active goal tray" >&2
     exit 1
   fi
 done

@@ -900,7 +900,7 @@
     runModeMoreExpanded: false,
     reasoningEffort: storageGet("artificer.reasoningEffort", "medium"),
     computeBudget: storageGet("artificer.computeBudget", "auto"),
-    untilComplete: storageGet("artificer.untilComplete", storageGet("artificer.computeBudget", "auto") === "until-complete" ? "1" : "0") === "1",
+    untilComplete: false,
     programmerReviewEnabled: storageGet("artificer.programmerReviewEnabled", "1") !== "0",
     programmerReviewRounds: Number(storageGet("artificer.programmerReviewRounds", "2")),
     gitByWorkspace: {},
@@ -1331,7 +1331,7 @@
   ) {
     state.computeBudget = "auto";
   }
-  state.untilComplete = !!state.untilComplete || state.computeBudget === "until-complete";
+  state.untilComplete = false;
   if (!/^[a-z0-9_-]+$/.test(String(state.activeTheme || ""))) {
     state.activeTheme = "psionic";
   }
@@ -1401,14 +1401,12 @@
     state.agentLoopEnabled = true;
     state.reasoningEffort = "extra-high";
   }
-  if (!state.untilComplete) {
-    if (state.reasoningEffort === "low") {
-      state.computeBudget = "quick";
-    } else if (state.reasoningEffort === "high" || state.reasoningEffort === "extra-high") {
-      state.computeBudget = "long";
-    } else if (state.computeBudget !== "auto") {
-      state.computeBudget = "standard";
-    }
+  if (state.reasoningEffort === "low") {
+    state.computeBudget = "quick";
+  } else if (state.reasoningEffort === "high" || state.reasoningEffort === "extra-high") {
+    state.computeBudget = "long";
+  } else if (state.computeBudget !== "auto") {
+    state.computeBudget = "standard";
   }
   state.untilComplete = false;
   storageSet("artificer.untilComplete", "0");
@@ -1493,7 +1491,6 @@
     agentLoopToggle: document.getElementById("agent-loop-toggle"),
     reasoningMenuBtn: document.getElementById("reasoning-menu-btn"),
     reasoningMenu: document.getElementById("reasoning-menu"),
-    untilCompleteToggle: document.getElementById("until-complete-toggle"),
     runTodoMonitor: document.getElementById("run-todo-monitor"),
     runTodoMonitorLabel: document.getElementById("run-todo-monitor-label"),
     runTodoMonitorList: document.getElementById("run-todo-monitor-list"),
