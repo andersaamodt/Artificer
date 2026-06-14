@@ -74,6 +74,9 @@ fn run(args: Vec<String>) -> Result<()> {
         "desktop-pilot" => desktop_pilot(&args[2..]),
         "verification" => verification(&args[2..]),
         "cognitive-workspace" => cognitive_workspace(&args[2..]),
+        "reasoning-policy" => reasoning_policy(&args[2..]),
+        "memory-evolution" => memory_evolution(&args[2..]),
+        "knowledge-ingest" => knowledge_ingest(&args[2..]),
         "memory" => memory(&args[2..]),
         "image" => image(&args[2..]),
         "macos-control" => macos_control(&args[2..]),
@@ -84,7 +87,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, memory, image, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -233,6 +236,20 @@ fn capability_registry() -> Vec<Capability> {
             promotion_target: "publish concise typed hypotheses, evidence, blockers, and tool requests as run sidecars",
             health: experimental_feature_health("cognitive_workspace"),
             description: "Shared typed blackboard for operational state without leaking hidden reasoning into transcripts.",
+        },
+        Capability {
+            id: "reasoning_policy",
+            name: "Reasoning Policy",
+            status: "available".to_string(),
+            scope: "run-policy",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: "ready".to_string(),
+            description: "Explicit fast, balanced, deep, verify, debate, formalize, and computer-pilot run policy presets.",
         },
         Capability {
             id: "governed_work_kernel",
@@ -723,6 +740,12 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- background_agents: use resident agents for durable follow-up work and scheduled review, not as hidden one-off branches.\n");
     output.push_str("- image_generation: create local or explicitly configured image artifacts when visual mockups, generated assets, or design exploration would help.\n");
     output.push_str("- desktop_control: use structured audited desktop actions only; never use freeform shell or AppleScript as a control surface.\n");
+    output.push_str("- desktop_pilot: when enabled, pilot the computer through observe/plan/act/verify records, one bounded action at a time.\n");
+    output.push_str("- verification_policy: make risky work prove itself with prediction, expected observation, falsifier, outcome, and evidence records.\n");
+    output.push_str("- cognitive_workspace: publish concise typed operational state, not hidden reasoning traces.\n");
+    output.push_str("- reasoning_policy: choose explicit fast, balanced, deep, verify, debate, formalize, or computer-pilot execution policies.\n");
+    output.push_str("- memory_evolution: when enabled, propose shadow memory projections before any active memory change.\n");
+    output.push_str("- knowledge_graph_ingest: when enabled, turn papers, docs, and source packs into claim/evidence/method knowledge objects for self-improvement.\n");
     output.push_str("- governed_work_kernel: use the external local governed kernel as the rigorous transform engine; do not vendor or rename its implementation into Artificer.\n");
     output.push_str("- governed_transforms: preserve typed inputs, explicit transformations, and verifiable outputs through reasoning.\n");
     output.push_str("- programming_workflow: use structured plan/implement/verify loops, mediated commands, patches, and concrete verification for software tasks.\n");
@@ -750,6 +773,9 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- scripts/artificer-native-backend.sh macos-control-click <x> <y>\n");
     output.push_str("- scripts/artificer-native-backend.sh macos-control-scroll <amount>\n");
     output.push_str("- scripts/artificer-native-backend.sh macos-control-keystroke <key-code>\n");
+    output.push_str("- scripts/artificer-native-backend.sh reasoning-policy-resolve <policy>\n");
+    output.push_str("- scripts/artificer-native-backend.sh verification-predict <scope> <claim> <expected> [falsifier]\n");
+    output.push_str("- scripts/artificer-native-backend.sh cognitive-workspace-publish <kind> <summary> [evidence]\n");
     output.push('\n');
     output.push_str("Relevant memory:\n");
     let memories = relevant_memories(prompt, 8);
@@ -1294,6 +1320,293 @@ fn validate_workspace_entry_kind(kind: &str) -> Result<()> {
         ))
         .into()),
     }
+}
+
+const REASONING_POLICIES: &[(&str, &str, &str, &str, u8, bool, bool, bool)] = &[
+    ("fast", "Fast", "short", "low", 0, false, false, false),
+    (
+        "balanced", "Balanced", "standard", "medium", 1, false, false, false,
+    ),
+    ("deep", "Deep", "long", "high", 1, true, false, false),
+    ("verify", "Verify", "long", "high", 2, true, true, false),
+    (
+        "debate",
+        "Debate",
+        "long",
+        "extra-high",
+        2,
+        true,
+        true,
+        false,
+    ),
+    (
+        "formalize",
+        "Formalize",
+        "long",
+        "extra-high",
+        2,
+        true,
+        true,
+        false,
+    ),
+    (
+        "computer-pilot",
+        "Computer Pilot",
+        "long",
+        "high",
+        2,
+        true,
+        true,
+        true,
+    ),
+];
+
+fn reasoning_policy(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => reasoning_policy_state(),
+        "resolve" => {
+            let policy = arg_value(args, "--policy").unwrap_or_else(|| default_reasoning_policy());
+            reasoning_policy_resolve(&policy)
+        }
+        "set-default" => {
+            let policy = require_arg(args, "--policy")?;
+            set_default_reasoning_policy(&policy)
+        }
+        other => {
+            Err(CoreError::new(format!("unsupported reasoning-policy command: {other}")).into())
+        }
+    }
+}
+
+fn reasoning_policy_state() -> Result<()> {
+    let policies_json = REASONING_POLICIES
+        .iter()
+        .map(reasoning_policy_json)
+        .collect::<Vec<_>>()
+        .join(",");
+    println!(
+        "{{\"success\":true,\"default_policy\":{},\"path\":{},\"policies\":[{policies_json}]}}",
+        json_string(&default_reasoning_policy()),
+        json_string_path(&reasoning_policy_file())
+    );
+    Ok(())
+}
+
+fn reasoning_policy_resolve(policy: &str) -> Result<()> {
+    let resolved = canonical_reasoning_policy(policy)?;
+    println!(
+        "{{\"success\":true,\"policy\":{}}}",
+        reasoning_policy_json(&resolved)
+    );
+    Ok(())
+}
+
+fn set_default_reasoning_policy(policy: &str) -> Result<()> {
+    let resolved = canonical_reasoning_policy(policy)?;
+    if let Some(parent) = reasoning_policy_file().parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(
+        &reasoning_policy_file(),
+        format!("default_policy={}\n", resolved.0),
+    )?;
+    reasoning_policy_state()
+}
+
+fn default_reasoning_policy() -> String {
+    fs::read_to_string(reasoning_policy_file())
+        .ok()
+        .and_then(|contents| {
+            contents.lines().find_map(|line| {
+                let (key, value) = line.split_once('=')?;
+                if key == "default_policy" && canonical_reasoning_policy(value).is_ok() {
+                    Some(value.to_string())
+                } else {
+                    None
+                }
+            })
+        })
+        .unwrap_or_else(|| "balanced".to_string())
+}
+
+fn canonical_reasoning_policy(
+    policy: &str,
+) -> Result<(
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    u8,
+    bool,
+    bool,
+    bool,
+)> {
+    REASONING_POLICIES
+        .iter()
+        .copied()
+        .find(|entry| entry.0 == policy)
+        .ok_or_else(|| CoreError::new(format!("unsupported reasoning policy: {policy}")).into())
+}
+
+fn reasoning_policy_json(policy: &(&str, &str, &str, &str, u8, bool, bool, bool)) -> String {
+    format!(
+        "{{\"id\":{},\"label\":{},\"compute_budget\":{},\"reasoning_effort\":{},\"verifier_count\":{},\"use_workspace\":{},\"use_verification\":{},\"desktop_pilot_careful\":{}}}",
+        json_string(policy.0),
+        json_string(policy.1),
+        json_string(policy.2),
+        json_string(policy.3),
+        policy.4,
+        json_bool(policy.5),
+        json_bool(policy.6),
+        json_bool(policy.7)
+    )
+}
+
+fn memory_evolution(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => memory_evolution_state(),
+        "propose" => {
+            if !experimental_feature_enabled("memory_evolution") {
+                return Err(CoreError::new(
+                    "memory evolution is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let source = arg_value(args, "--source").unwrap_or_else(|| "run".to_string());
+            let summary = require_arg(args, "--summary")?;
+            let confidence = arg_value(args, "--confidence").unwrap_or_else(|| "0.50".to_string());
+            memory_evolution_propose(&source, &summary, &confidence)
+        }
+        "list" => print_file_as_json_lines(&memory_evolution_file(), "proposals"),
+        "audit" => print_file_as_json_lines(&memory_evolution_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported memory-evolution command: {other}")).into())
+        }
+    }
+}
+
+fn memory_evolution_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"mode\":\"shadow-proposals\",\"promotion\":\"operator-or-benchmark-gated\"}}",
+        json_bool(experimental_feature_enabled("memory_evolution")),
+        json_string_path(&memory_evolution_file())
+    );
+    Ok(())
+}
+
+fn memory_evolution_propose(source: &str, summary: &str, confidence: &str) -> Result<()> {
+    reject_control_value(source, "memory evolution source")?;
+    reject_control_value(summary, "memory evolution summary")?;
+    reject_decimalish(confidence, "memory evolution confidence")?;
+    let id = new_id("mem-evo");
+    append_jsonl(
+        &memory_evolution_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"memory-evolution-proposal\",\"source\":{},\"summary\":{},\"confidence\":{},\"promotion_state\":\"shadow\",\"created_at\":{}}}",
+            json_string(&id),
+            json_string(source),
+            json_string(summary),
+            json_string(confidence),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"promotion_state\":\"shadow\"}}",
+        json_string(&id)
+    );
+    Ok(())
+}
+
+fn knowledge_ingest(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => knowledge_ingest_state(),
+        "ingest" => {
+            if !experimental_feature_enabled("knowledge_graph_ingest") {
+                return Err(CoreError::new(
+                    "knowledge graph ingest is disabled in Self-improve preferences",
+                )
+                .into());
+            }
+            let source = require_arg(args, "--source")?;
+            let title = require_arg(args, "--title")?;
+            let content = require_arg(args, "--content")?;
+            knowledge_ingest_record(&source, &title, &content)
+        }
+        "list" => print_file_as_json_lines(&knowledge_ingest_file(), "objects"),
+        "audit" => print_file_as_json_lines(&knowledge_ingest_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported knowledge-ingest command: {other}")).into())
+        }
+    }
+}
+
+fn knowledge_ingest_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"object_model\":\"claims-evidence-methods-contradictions-mechanisms\"}}",
+        json_bool(experimental_feature_enabled("knowledge_graph_ingest")),
+        json_string_path(&knowledge_ingest_file())
+    );
+    Ok(())
+}
+
+fn knowledge_ingest_record(source: &str, title: &str, content: &str) -> Result<()> {
+    reject_control_value(source, "knowledge source")?;
+    reject_control_value(title, "knowledge title")?;
+    reject_control_value(content, "knowledge content")?;
+    let id = new_id("knowledge");
+    let claims = extract_claims(content, 6)
+        .into_iter()
+        .map(|claim| json_string(&claim))
+        .collect::<Vec<_>>()
+        .join(",");
+    append_jsonl(
+        &knowledge_ingest_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"knowledge-object\",\"source\":{},\"title\":{},\"claims\":[{}],\"created_at\":{}}}",
+            json_string(&id),
+            json_string(source),
+            json_string(title),
+            claims,
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"claims\":{}}}",
+        json_string(&id),
+        claims_count(content, 6)
+    );
+    Ok(())
+}
+
+fn extract_claims(content: &str, limit: usize) -> Vec<String> {
+    content
+        .split(['\n', '.', ';'])
+        .filter_map(|part| {
+            let cleaned = clean_context_line(part);
+            if cleaned.len() >= 12 {
+                Some(cleaned)
+            } else {
+                None
+            }
+        })
+        .take(limit)
+        .collect()
+}
+
+fn claims_count(content: &str, limit: usize) -> usize {
+    extract_claims(content, limit).len()
+}
+
+fn reject_decimalish(value: &str, label: &str) -> Result<()> {
+    if value.is_empty()
+        || value.len() > 16
+        || value.contains('\n')
+        || value.contains('\r')
+        || value.chars().any(|ch| !ch.is_ascii_digit() && ch != '.')
+    {
+        return Err(CoreError::new(format!("invalid {label}")).into());
+    }
+    Ok(())
 }
 
 fn relevant_memories(prompt: &str, limit: usize) -> Vec<MemoryRecord> {
@@ -2555,6 +2868,18 @@ fn verification_file() -> PathBuf {
 
 fn cognitive_workspace_file() -> PathBuf {
     state_root().join("cognitive-workspace.jsonl")
+}
+
+fn reasoning_policy_file() -> PathBuf {
+    config_root().join("reasoning-policy.env")
+}
+
+fn memory_evolution_file() -> PathBuf {
+    state_root().join("memory-evolution.jsonl")
+}
+
+fn knowledge_ingest_file() -> PathBuf {
+    state_root().join("knowledge-ingest.jsonl")
 }
 
 fn capability_events_file() -> PathBuf {

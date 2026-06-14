@@ -63,6 +63,9 @@
 - Full-system piloting must go through `artificer-core desktop-pilot` observe/plan/act/verify records. Keep pilot actions one bounded step at a time, gated by the Experimental feature switch, and backed by structured desktop-control primitives.
 - Verification records belong in `artificer-core verification` as claim/expected/falsifier/outcome/evidence data. Use them to support risky action completion instead of relying on conversational claims.
 - Cognitive workspace entries belong in `artificer-core cognitive-workspace` as concise typed operational state. Do not store hidden reasoning traces there; publish hypotheses, evidence, blockers, tool requests, decisions, and risks.
+- Reasoning policy presets belong in `artificer-core reasoning-policy`, not in scattered prompt text. Keep policy output explicit: compute budget, reasoning effort, verifier count, workspace use, verification use, and desktop-pilot caution.
+- Memory evolution must stay shadow-first: `artificer-core memory-evolution` may propose projected memories, but active memory changes still go through the existing memory proposal/commit policy.
+- Knowledge graph ingest belongs under Self-improve evidence. `artificer-core knowledge-ingest` stores claim-oriented knowledge objects and must stay gated by its Self-improve/Experimental switch while it is experimental.
 - Experimental faculties must be declared through the compiled-core experimental registry and surfaced in native Preferences. Keep execution disabled when the switch is off even if schemas and audit files exist.
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.

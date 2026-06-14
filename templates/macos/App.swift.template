@@ -5773,6 +5773,30 @@ private struct RuntimePreferencesTab: View {
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
+      PreferencesSection("Reasoning Policy") {
+        Picker("Default policy", selection: Binding(
+          get: { model.reasoningPolicyDefault },
+          set: { nextValue in
+            Task { await model.setReasoningPolicyDefault(nextValue) }
+          }
+        )) {
+          ForEach(model.reasoningPolicies) { policy in
+            Text(policy.label).tag(policy.id)
+          }
+        }
+        .pickerStyle(.menu)
+        .frame(maxWidth: 260, alignment: .leading)
+        if let policy = model.reasoningPolicies.first(where: { $0.id == model.reasoningPolicyDefault }) {
+          SettingsInfoRow(title: "Compute", value: policy.computeBudget)
+          SettingsInfoRow(title: "Reasoning", value: policy.reasoningEffort)
+          SettingsInfoRow(title: "Verifiers", value: "\(policy.verifierCount)")
+        }
+        if !model.reasoningPolicyMessage.isEmpty {
+          Text(model.reasoningPolicyMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
       PreferencesSection("Artificer Core") {
         TextField("Artificer core root", text: $model.coreRootDraft)
           .textFieldStyle(.roundedBorder)
@@ -6581,6 +6605,9 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreDesktopClickYDraft = "0"
   @Published var coreDesktopScrollDraft = "-3"
   @Published var coreDesktopMessage = ""
+  @Published var reasoningPolicies: [ReasoningPolicy] = []
+  @Published var reasoningPolicyDefault = "balanced"
+  @Published var reasoningPolicyMessage = ""
   @Published var experimentalFeatures: [ExperimentalFeature] = []
   @Published var experimentalMessage = ""
   @Published var desktopPilotState: DesktopPilotState?
@@ -9126,10 +9153,30 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func loadCoreFeatureState() async {
+    await loadReasoningPolicy()
     await loadCoreMemory()
     await loadCoreAgents()
     await loadCoreImages()
     await loadCoreDesktopControl()
+  }
+
+  func loadReasoningPolicy() async {
+    if let response = decode(ReasoningPolicyStateResponse.self, from: await runBackend("reasoning-policy-state", trackBusy: false)) {
+      reasoningPolicies = response.policies
+      reasoningPolicyDefault = response.defaultPolicy
+      reasoningPolicyMessage = response.policies.isEmpty ? "No reasoning policies reported." : "\(response.policies.count) reasoning policies available."
+    }
+  }
+
+  func setReasoningPolicyDefault(_ policy: String) async {
+    let result = await runBackend("reasoning-policy-set-default", policy)
+    if let response = decode(ReasoningPolicyStateResponse.self, from: result) {
+      reasoningPolicies = response.policies
+      reasoningPolicyDefault = response.defaultPolicy
+      reasoningPolicyMessage = "Reasoning policy saved."
+    } else if let error = decode(CoreErrorResponse.self, from: result) {
+      reasoningPolicyMessage = error.error
+    }
   }
 
   func loadCoreMemory() async {
@@ -11558,6 +11605,55 @@ private struct DesktopPilotObservationResponse: Decodable {
     success = container.decodeFlexibleBool(forKey: .success)
     id = (try? container.decode(String.self, forKey: .id)) ?? ""
     snapshotPath = (try? container.decode(String.self, forKey: .snapshotPath)) ?? ""
+  }
+}
+
+private struct ReasoningPolicyStateResponse: Decodable {
+  let defaultPolicy: String
+  let policies: [ReasoningPolicy]
+
+  enum CodingKeys: String, CodingKey {
+    case defaultPolicy = "default_policy"
+    case policies
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    defaultPolicy = (try? container.decode(String.self, forKey: .defaultPolicy)) ?? "balanced"
+    policies = (try? container.decode([ReasoningPolicy].self, forKey: .policies)) ?? []
+  }
+}
+
+private struct ReasoningPolicy: Identifiable, Decodable, Hashable {
+  let id: String
+  let label: String
+  let computeBudget: String
+  let reasoningEffort: String
+  let verifierCount: Int
+  let useWorkspace: Bool
+  let useVerification: Bool
+  let desktopPilotCareful: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case id, label
+    case computeBudget = "compute_budget"
+    case reasoningEffort = "reasoning_effort"
+    case verifierCount = "verifier_count"
+    case useWorkspace = "use_workspace"
+    case useVerification = "use_verification"
+    case desktopPilotCareful = "desktop_pilot_careful"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    label = (try? container.decode(String.self, forKey: .label)) ?? id
+    computeBudget = (try? container.decode(String.self, forKey: .computeBudget)) ?? "standard"
+    reasoningEffort = (try? container.decode(String.self, forKey: .reasoningEffort)) ?? "medium"
+    verifierCount = container.decodeFlexibleInt(forKey: .verifierCount)
+    useWorkspace = container.decodeFlexibleBool(forKey: .useWorkspace)
+    useVerification = container.decodeFlexibleBool(forKey: .useVerification)
+    desktopPilotCareful = container.decodeFlexibleBool(forKey: .desktopPilotCareful)
   }
 }
 

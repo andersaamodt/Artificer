@@ -41,6 +41,17 @@ Actions:
   cognitive-workspace-publish KIND SUMMARY [EVIDENCE] [WORKSPACE_ID] [CONVERSATION_ID]
   cognitive-workspace-list
   cognitive-workspace-audit
+  reasoning-policy-state
+  reasoning-policy-resolve [POLICY]
+  reasoning-policy-set-default POLICY
+  memory-evolution-state
+  memory-evolution-propose SOURCE SUMMARY [CONFIDENCE]
+  memory-evolution-list
+  memory-evolution-audit
+  knowledge-ingest-state
+  knowledge-ingest SOURCE TITLE CONTENT
+  knowledge-ingest-list
+  knowledge-ingest-audit
   desktop-snapshot
   memory-state
   memory-search QUERY
@@ -1742,6 +1753,51 @@ case "$action" in
     ;;
   cognitive-workspace-audit)
     run_artificer_core cognitive-workspace audit
+    ;;
+  reasoning-policy-state)
+    run_artificer_core reasoning-policy state
+    ;;
+  reasoning-policy-resolve)
+    policy=${1-}
+    if [ -n "$policy" ]; then
+      run_artificer_core reasoning-policy resolve --policy "$policy"
+    else
+      run_artificer_core reasoning-policy resolve
+    fi
+    ;;
+  reasoning-policy-set-default)
+    policy=${1-}
+    run_artificer_core reasoning-policy set-default --policy "$policy"
+    ;;
+  memory-evolution-state)
+    run_artificer_core memory-evolution state
+    ;;
+  memory-evolution-propose)
+    source=${1:-run}
+    summary=${2-}
+    confidence=${3:-0.50}
+    run_artificer_core memory-evolution propose --source "$source" --summary "$summary" --confidence "$confidence"
+    ;;
+  memory-evolution-list)
+    run_artificer_core memory-evolution list
+    ;;
+  memory-evolution-audit)
+    run_artificer_core memory-evolution audit
+    ;;
+  knowledge-ingest-state)
+    run_artificer_core knowledge-ingest state
+    ;;
+  knowledge-ingest)
+    source=${1-}
+    title=${2-}
+    content=${3-}
+    run_artificer_core knowledge-ingest ingest --source "$source" --title "$title" --content "$content"
+    ;;
+  knowledge-ingest-list)
+    run_artificer_core knowledge-ingest list
+    ;;
+  knowledge-ingest-audit)
+    run_artificer_core knowledge-ingest audit
     ;;
   desktop-snapshot)
     run_artificer_core desktop-snapshot

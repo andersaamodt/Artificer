@@ -36,6 +36,10 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Experimental settings should expose Desktop Pilot status through the backend: $file" >&2
     exit 1
   }
+  grep -q 'Reasoning Policy' "$file" || {
+    printf '%s\n' "Native Runtime settings should expose reasoning policy controls: $file" >&2
+    exit 1
+  }
   if grep -q 'VoiceControlPreferencesTab(model: model)\|PreferencesTabDescriptor(id: "voice-control"' "$file"; then
     printf '%s\n' "Native Settings should not expose the removed voice-command preferences tab: $file" >&2
     exit 1
@@ -155,7 +159,18 @@ for action in \
   cognitive-workspace-state \
   cognitive-workspace-publish \
   cognitive-workspace-list \
-  cognitive-workspace-audit
+  cognitive-workspace-audit \
+  reasoning-policy-state \
+  reasoning-policy-resolve \
+  reasoning-policy-set-default \
+  memory-evolution-state \
+  memory-evolution-propose \
+  memory-evolution-list \
+  memory-evolution-audit \
+  knowledge-ingest-state \
+  knowledge-ingest \
+  knowledge-ingest-list \
+  knowledge-ingest-audit
 do
   grep -q "$action" "$backend" || {
     printf '%s\n' "Native backend should expose $action" >&2

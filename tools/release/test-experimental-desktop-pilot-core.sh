@@ -64,6 +64,22 @@ assert "act" in payload.get("actions", []), payload
 assert payload.get("write_policy") == "one-bounded-action-then-verify", payload
 PY
 
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" reasoning-policy state > "$tmp_root/reasoning-policy.json"
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" reasoning-policy resolve --policy verify > "$tmp_root/reasoning-verify.json"
+python3 - "$tmp_root/reasoning-policy.json" "$tmp_root/reasoning-verify.json" <<'PY'
+import json
+import sys
+
+state = json.load(open(sys.argv[1]))
+policies = {item.get("id"): item for item in state.get("policies", [])}
+for required in ["fast", "balanced", "deep", "verify", "debate", "formalize", "computer-pilot"]:
+    assert required in policies, policies
+resolved = json.load(open(sys.argv[2]))["policy"]
+assert resolved.get("id") == "verify", resolved
+assert resolved.get("use_verification") is True, resolved
+assert resolved.get("verifier_count") >= 2, resolved
+PY
+
 if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" desktop-pilot act --action keystroke --key 36 > "$tmp_root/disabled-act.json"; then
   printf '%s\n' "desktop pilot action unexpectedly succeeded while disabled" >&2
   exit 1
@@ -130,4 +146,46 @@ records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
 assert records[-1].get("entry_kind") == "hypothesis", records
 PY
 
-printf '%s\n' "ok experimental desktop pilot core: flags, safety gates, verification, workspace, and records"
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" memory-evolution propose --source run --summary "memory should be gated" > "$tmp_root/memory-evolution-disabled.json"; then
+  printf '%s\n' "memory evolution unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"memory evolution is disabled' "$tmp_root/memory-evolution-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled memory evolution did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature memory_evolution --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" memory-evolution propose --source run --summary "Accepted memories need conflict-aware projection" --confidence 0.72 > "$tmp_root/memory-evolution.json"
+python3 - "$tmp_root/memory-evolution.json" "$state_root/core/memory-evolution.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("promotion_state") == "shadow", records
+PY
+
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" knowledge-ingest ingest --source paper --title "Gated" --content "Knowledge graph ingest should be gated." > "$tmp_root/knowledge-disabled.json"; then
+  printf '%s\n' "knowledge ingest unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"knowledge graph ingest is disabled' "$tmp_root/knowledge-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled knowledge ingest did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature knowledge_graph_ingest --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" knowledge-ingest ingest --source paper --title "Agents K" --content "Scientific agents need claim graphs. Evidence should remain attached to methods. Contradictions need explicit records." > "$tmp_root/knowledge.json"
+python3 - "$tmp_root/knowledge.json" "$state_root/core/knowledge-ingest.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("claims") >= 2, payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "knowledge-object", records
+assert len(records[-1].get("claims") or []) >= 2, records
+PY
+
+printf '%s\n' "ok experimental desktop pilot core: flags, policies, safety gates, verification, workspace, memory, knowledge, and records"
