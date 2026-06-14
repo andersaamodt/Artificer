@@ -12,9 +12,6 @@ API_SCRIPT="$APP_ROOT/hosted-web/cgi/artificer-api"
 . "$SCRIPT_DIR/lib/kv.sh"
 . "$SCRIPT_DIR/lib/lockdir.sh"
 
-STATE_ROOT=${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}
-LOCK_DIR="$STATE_ROOT/automation-worker.lock"
-PAUSE_FILE="$STATE_ROOT/automation-daemon.paused"
 DAEMON_LABEL="com.artificer.automations"
 SYSTEMD_TIMER="artificer-automations.timer"
 SYSTEMD_SERVICE="artificer-automations.service"
@@ -23,6 +20,11 @@ CRON_MARKER="ARTIFICER_AUTOMATIONS"
 : "${WIZARDRY_SITE_NAME:=artificer}"
 : "${WIZARDRY_SITES_DIR:=$HOME/sites}"
 export WIZARDRY_SITE_NAME WIZARDRY_SITES_DIR
+
+STATE_ROOT=${ARTIFICER_STATE_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/artificer}
+DATA_ROOT=${ARTIFICER_DATA_ROOT:-$WIZARDRY_SITES_DIR/.sitedata/$WIZARDRY_SITE_NAME/artificer}
+LOCK_DIR="$STATE_ROOT/automation-worker.lock"
+PAUSE_FILE="$STATE_ROOT/automation-daemon.paused"
 
 desktop_prefs_file() {
   printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/artificer/ui-prefs.env"
@@ -241,7 +243,7 @@ deadline_expired() {
 }
 
 automation_queue_targets_from_state_files() {
-  workspaces_dir="$STATE_ROOT/workspaces"
+  workspaces_dir="$DATA_ROOT/workspaces"
   [ -d "$workspaces_dir" ] || return 0
   python3 - "$workspaces_dir" <<'PY'
 import pathlib

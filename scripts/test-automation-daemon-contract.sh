@@ -23,6 +23,8 @@ require_absent() {
 
 require_contains 'automation_queue_targets_from_state_files\(\)'
 require_contains 'targets=\$\(automation_queue_targets_from_state_files\)'
+require_contains 'DATA_ROOT=\$\{ARTIFICER_DATA_ROOT:-\$WIZARDRY_SITES_DIR/.sitedata/\$WIZARDRY_SITE_NAME/artificer\}'
+require_contains 'workspaces_dir="\$DATA_ROOT/workspaces"'
 require_contains 'goal/status'
 require_contains 'status != "active"'
 require_contains 'resident_tick_info=\$\(resident_agents_tick_kv\)'
