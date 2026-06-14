@@ -63,6 +63,11 @@ grep -q 'broader goal remains active and needs the next concrete implementation 
   exit 1
 }
 
+grep -q 'external evidence frontier' "$programming_summary_file" || {
+  printf '%s\n' "active goal terminal blocker finals must avoid truncated internal prompt text" >&2
+  exit 1
+}
+
 grep -q 'repeating verification-only checks' "$programming_summary_file" || {
   printf '%s\n' "active goal next-action fallback must push concrete progress instead of another verification-only round" >&2
   exit 1
@@ -75,6 +80,16 @@ grep -q 'completion criteria' "$programming_summary_file" || {
 
 grep -q 'Do not run another verification-only round' "$queue_file" || {
   printf '%s\n' "active goal continuation prompts must forbid repeated no-op verification rounds" >&2
+  exit 1
+}
+
+grep -q 'Active native-mobile verifier repair fast path active: starting from runtime-shell regeneration' "$loop_file" || {
+  printf '%s\n' "active native-mobile continuations with missing runtime-shell evidence must start at the renderer repair frontier" >&2
+  exit 1
+}
+
+grep -q 'native_mobile_full_app_route=1' "$loop_file" || {
+  printf '%s\n' "active native-mobile continuations must infer full-app routing from workspace source state when prompt wording is stale" >&2
   exit 1
 }
 
@@ -105,6 +120,11 @@ grep -q 'Terminal native-mobile active goal fast path active: starting from bloc
 
 grep -q 'Verify native-mobile external evidence blocker' "$loop_file" || {
   printf '%s\n' "terminal native-mobile active goal seed must name the external evidence blocker frontier" >&2
+  exit 1
+}
+
+grep -q 'terminal-native-mobile-blocker-verification' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goal verification must mark governed phases before DONE" >&2
   exit 1
 }
 

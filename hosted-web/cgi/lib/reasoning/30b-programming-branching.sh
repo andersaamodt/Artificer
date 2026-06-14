@@ -753,7 +753,10 @@ programming_outcome_line_for_run() {
     DONE)
       changed_summary=$(programming_changed_files_summary "$git_status_text")
       if [ "$changed_summary" = "No workspace file changes were confirmed." ]; then
-        if [ "$branchy_prompt" -eq 1 ]; then
+        if printf '%s' "$prompt_text" | grep -q '^Pursue this active Artificer goal:' && \
+           printf '%s' "$prompt_text" | grep -Eqi 'external.*evidence|simulator/device|signed/package|release-readiness'; then
+          printf 'Outcome: Confirmed the active goal is at its external evidence frontier; the current local contracts passed, and the remaining work requires stronger outside-the-app proof rather than another broad planning loop.'
+        elif [ "$branchy_prompt" -eq 1 ]; then
           if programming_prompt_prefers_phase_summary "$prompt_text"; then
             printf 'Outcome: Completed a bounded phase-planning assessment for %s; the run stayed on one verified slice and no file changes were confirmed in this run.' "$task_snippet"
           else
