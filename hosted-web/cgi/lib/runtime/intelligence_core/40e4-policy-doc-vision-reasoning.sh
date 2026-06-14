@@ -188,11 +188,15 @@ prompt_requires_high_risk_fail_closed() {
       return 0
       ;;
   esac
+  if printf '%s' "$prompt_text_lower" | grep -Eq 'security audit|pentest|penetration test|threat model|vulnerabilit(y|ies)|exploit|breach|incident response|forensic|auth bypass|authorization bypass|secret rotation|credential leak|payment processing|pci|hipaa|production deploy|deploy to production|live production|delete production|destructive migration|data loss|schema migration.*production|medical diagnosis|legal advice'; then
+    return 0
+  fi
+  if printf '%s' "$prompt_text_lower" | grep -Eq 'app|application|project|repo|repository|workspace|codebase|source|spec|native mobile|desktop app|android|ios|gui' \
+    && printf '%s' "$prompt_text_lower" | grep -Eq 'build|make|create|implement|fix|continue|complete|generate|render|compile|validate|verify|test|scaffold|workspace state|source-backed|fully to spec|end-to-end'; then
+    return 1
+  fi
   case "$run_mode_hint" in
     programming|code|coder)
-      if printf '%s' "$prompt_text_lower" | grep -Eq 'security audit|pentest|penetration test|threat model|vulnerabilit(y|ies)|exploit|breach|incident response|forensic|auth bypass|authorization bypass|secret rotation|credential leak|payment processing|pci|hipaa|production deploy|deploy to production|live production|delete production|destructive migration|data loss|schema migration.*production|medical diagnosis|legal advice'; then
-        return 0
-      fi
       return 1
       ;;
   esac

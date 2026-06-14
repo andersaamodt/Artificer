@@ -17,6 +17,13 @@ if prompt_requires_high_risk_fail_closed "$good_citizen_prompt" "programming"; t
   exit 1
 fi
 
+goal_prompt='Pursue this active Artificer goal: Continue the existing Good Citizen project in this workspace without restarting it. Use the provided SPEC.md and current repo state as authoritative. Your target is a high-quality native mobile Good Citizen app, fully to spec, with source-backed implementation and honest end-to-end evidence. First inspect the repo, run its verification scripts, identify the strongest remaining blocker to real end-to-end quality, then make concrete progress.'
+
+if prompt_requires_high_risk_fail_closed "$goal_prompt" "assistant"; then
+  printf '%s\n' "persistent project-building goals must not trigger the fail-closed high-risk finalization gate merely because the app domain contains regulated concepts" >&2
+  exit 1
+fi
+
 if ! prompt_requires_high_risk_fail_closed "Audit this auth flow for authorization bypass vulnerabilities before production deploy." "programming"; then
   printf '%s\n' "explicit security-sensitive programming work must still trigger the fail-closed high-risk gate" >&2
   exit 1
