@@ -499,10 +499,11 @@ ensure_output_has_runtime_command_evidence() {
   output_lower=$(printf '%s' "$output_text" | tr '[:upper:]' '[:lower:]')
   if ! printf '%s' "$output_lower" | grep -Eq 'verification evidence:'; then
     if [ "$enforce_claim_map" -eq 1 ]; then
-      output_text=$(printf '%s\nVerification Evidence: Command anchors from this run for scenario (%s): %s.' "$output_text" "$scenario_ref" "$command_anchor_summary")
+      output_text=$(printf '%s\nVerification Evidence: Command-backed evidence was collected for scenario (%s).' "$output_text" "$scenario_ref")
       output_lower=$(printf '%s' "$output_text" | tr '[:upper:]' '[:lower:]')
     fi
-  elif ! printf '%s' "$output_lower" | grep -Eq 'command anchors:'; then
+  fi
+  if ! printf '%s' "$output_lower" | grep -Eq 'command anchors:'; then
     output_text=$(printf '%s\nCommand Anchors: %s.' "$output_text" "$command_anchor_summary")
     output_lower=$(printf '%s' "$output_text" | tr '[:upper:]' '[:lower:]')
   fi

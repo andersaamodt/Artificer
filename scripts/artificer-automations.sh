@@ -250,7 +250,7 @@ for workspace in payload.get("workspaces", []) or []:
             pending = 0
         goal = conv.get("goal") if isinstance(conv.get("goal"), dict) else {}
         goal_active = bool(goal.get("active")) or str(goal.get("status", "")).lower() == "active"
-        if running or (pending <= 0 and not goal_active):
+        if pending <= 0 and not goal_active:
             continue
         print(f"{workspace_id}\t{conversation_id}")
 PY
