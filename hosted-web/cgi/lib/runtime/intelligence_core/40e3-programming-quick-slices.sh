@@ -2144,6 +2144,9 @@ ios_product=$(printf '%s\n' "$app_name" | awk '
 ')
 [ -n "$ios_product" ] || ios_product=SourceContractApp
 
+if [ ! -x scripts/render-runtime-shell.sh ]; then
+  rm -rf generated/mobile/android/app/src/main/java generated/mobile/ios/Host "generated/mobile/ios/$ios_product"
+fi
 mkdir -p generated/mobile/android/app/src/main/java/$android_pkg_dir generated/mobile/ios/$ios_product
 
 cat > generated/mobile/android/README.md <<'ANDROID'
@@ -2623,6 +2626,9 @@ ios_product=$(printf '%s\n' "$app_name" | awk '
 ')
 [ -n "$ios_product" ] || ios_product=SourceContractApp
 
+if [ ! -x scripts/render-runtime-shell.sh ]; then
+  rm -rf generated/mobile/android/app/src/main/java generated/mobile/ios/Host "generated/mobile/ios/$ios_product"
+fi
 mkdir -p generated/mobile/android/app/src/main/java/$android_pkg_dir generated/mobile/ios/$ios_product
 
 cat > generated/mobile/android/README.md <<'ANDROID'
@@ -2834,6 +2840,7 @@ version_code=$(printf '%s' "$app_version" | cksum | awk '{print $1}')
 [ -n "$version_code" ] || version_code=1
 
 android_pkg_dir=$(printf '%s' "$android_package" | tr '.' '/')
+rm -rf "$android_dir/app/src/main/java" "$ios_dir/Host" "$ios_dir/$ios_product"
 mkdir -p \
   "$android_dir/app/src/main/java/$android_pkg_dir" \
   "$android_dir/app/src/main/res/values" \
@@ -2872,9 +2879,9 @@ ios_report_items=$(jq -r '.atlas.reports[]? | "        \"" + (. | gsub("\\\\";"\
 event_items=$(jq -r '.app.domain.eventTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
 deadline_items=$(jq -r '.app.domain.deadlineTypes[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
 mitigation_items=$(jq -r '.app.domain.mitigationOptions[]? | "        \"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\","' "$ir_path")
-event_java=$(jq -r '.app.domain.eventTypes[]? | "        eventTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-deadline_java=$(jq -r '.app.domain.deadlineTypes[]? | "        deadlineTypes.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
-mitigation_java=$(jq -r '.app.domain.mitigationOptions[]? | "        mitigationOptions.add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+event_java=$(jq -r '.app.domain.eventTypes[]? | "        add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+deadline_java=$(jq -r '.app.domain.deadlineTypes[]? | "        add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
+mitigation_java=$(jq -r '.app.domain.mitigationOptions[]? | "        add(\"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$ir_path")
 
 cat > "$android_dir/settings.gradle" <<GRADLE
 pluginManagement {
@@ -5000,6 +5007,100 @@ SWIFT
       }
       { print }
     ' "$render_runtime_main_activity" > "$render_runtime_tmp_main" && mv "$render_runtime_tmp_main" "$render_runtime_main_activity"
+  else
+    cat > "$render_runtime_main_activity" <<JAVA
+package $render_runtime_android_package;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+public final class MainActivity extends Activity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(247, 247, 242));
+        LinearLayout root = new LinearLayout(this);
+        AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);
+        AtlasRuntimeSnapshot runtimeSnapshot = runtimeStore.loadDefaultState();
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(28, 28, 28, 32);
+
+        TextView title = new TextView(this);
+        title.setText("Atlas");
+        title.setTextSize(26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.rgb(24, 33, 35));
+        root.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addSubtitle(root, runtimeSnapshot.summaryLine());
+        addLabelCard(root, "Runtime Shell", runtimeSnapshot.runtimeShellDetail());
+        addSectionTitle(root, "Atlas Overview");
+        addLabelCard(root, "Active Matters", "$render_runtime_matter_count matters tracked locally");
+        addLabelCard(root, "Jurisdictions", "$render_runtime_jurisdiction_count jurisdiction layers represented");
+        addLabelCard(root, "Events", "$render_runtime_event_count event types and changes represented");
+        addLabelCard(root, "Privacy", "$render_runtime_privacy_mode keeps the atlas on device unless the user chooses otherwise");
+
+        scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
+    }
+
+    private void addSubtitle(LinearLayout root, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(15);
+        view.setTextColor(Color.rgb(93, 93, 88));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 8;
+        params.bottomMargin = 12;
+        root.addView(view, params);
+    }
+
+    private void addSectionTitle(LinearLayout root, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(19);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        view.setTextColor(Color.rgb(34, 40, 42));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = 18;
+        params.bottomMargin = 8;
+        root.addView(view, params);
+    }
+
+    private void addLabelCard(LinearLayout root, String title, String detail) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(20, 18, 20, 18);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(252, 250, 246));
+        background.setCornerRadius(10f);
+        background.setStroke(2, Color.rgb(220, 214, 203));
+        card.setBackground(background);
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextSize(16);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextColor(Color.rgb(24, 33, 35));
+        card.addView(heading);
+        TextView body = new TextView(this);
+        body.setText(detail);
+        body.setTextSize(14);
+        body.setTextColor(Color.rgb(83, 86, 84));
+        card.addView(body);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = 10;
+        root.addView(card, params);
+    }
+}
+JAVA
   fi
 
   render_runtime_content_view=$render_runtime_ios_host_dir/ContentView.swift
@@ -5036,6 +5137,34 @@ SWIFT
       }
       { print }
     ' "$render_runtime_content_view" > "$render_runtime_tmp_swift" && mv "$render_runtime_tmp_swift" "$render_runtime_content_view"
+  else
+    cat > "$render_runtime_content_view" <<SWIFT
+import SwiftUI
+
+struct ContentView: View {
+    @StateObject private var runtimeStore = AtlasRuntimeStore()
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Runtime Shell") {
+                    Text(runtimeStore.summaryLine)
+                    Text(runtimeStore.runtimeShellDetail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Atlas Overview") {
+                    LabeledContent("Active Matters", value: "$render_runtime_matter_count")
+                    LabeledContent("Jurisdictions", value: "$render_runtime_jurisdiction_count")
+                    LabeledContent("Events", value: "$render_runtime_event_count")
+                    LabeledContent("Privacy", value: "$render_runtime_privacy_mode")
+                }
+            }
+            .navigationTitle("Atlas")
+        }
+    }
+}
+SWIFT
   fi
 
   printf '%s\n' 'status=ok'
