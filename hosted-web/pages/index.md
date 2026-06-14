@@ -727,7 +727,7 @@ pagetitle: "Artificer"
 
 <script>
 (function loadArtificerRuntime() {
-  var versionTag = "20260605-fast-startup-shell";
+  var versionTag = "20260614-boot-ready-flag";
   var modules = [
     "01-boot-and-storage.js",
     "01b-runtime-state-and-automation.js",

@@ -39,9 +39,15 @@
   }
 
   function setArtificerBootPhase(phase, text) {
+    if (typeof window !== "undefined" && window.__artificerBootOverlayReleased && String(phase || "") !== "ready") {
+      return;
+    }
     updateArtificerBootOverlay(phase, text);
     if (typeof window !== "undefined") {
       window.__artificerBooted = String(phase || "loading");
+      if (String(phase || "") === "ready") {
+        window.__artificerBooted = true;
+      }
     }
     var statusText = trim(text || "");
     if (statusText) {
