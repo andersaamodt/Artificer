@@ -4898,6 +4898,16 @@ EOF
 }
 EOF
 
+  cat > "$workspace_path/data/device-smoke-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-device-smoke/v1",
+  "requiredEvidence": ["android emulator status", "iOS simulator status", "startup surface", "primary workflow surface", "build artifact reference"],
+  "acceptedStatuses": ["ok", "failed", "unavailable"],
+  "claimRule": "record unavailable simulator/device tooling explicitly; do not claim device interaction unless a simulator or device command actually ran",
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/device/device-smoke.json"
+}
+EOF
+
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -5799,6 +5809,165 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-local-state-mutations.sh"
 
+  cat > "$workspace_path/scripts/collect-device-smoke.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_generated_mobile_root=$root/generated/mobile
+  project_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/build
+  project_device_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/device
+fi
+
+device_evidence_dir=$project_device_evidence_root
+build_evidence_file=$project_evidence_root/local-build-smoke.json
+mkdir -p "$device_evidence_dir"
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'collect-device-smoke: jq is required' >&2; exit 1; }
+
+timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)
+android_main=$(find "$project_generated_mobile_root/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$android_main" ] || android_main=$project_generated_mobile_root/android/app/src/main/java/app/generated/good_citizen/MainActivity.java
+ios_content=$project_generated_mobile_root/ios/Host/ContentView.swift
+
+[ -f "$android_main" ] || { printf '%s\n' 'missing generated Android startup surface' >&2; exit 1; }
+[ -f "$ios_content" ] || { printf '%s\n' 'missing generated iOS startup surface' >&2; exit 1; }
+grep -q 'Onboarding Privacy' "$android_main" || { printf '%s\n' 'android startup surface missing onboarding privacy' >&2; exit 1; }
+grep -q 'Declaration-first Discovery' "$android_main" || { printf '%s\n' 'android primary workflow surface missing discovery' >&2; exit 1; }
+grep -q 'Your atlas stays on this device unless you choose otherwise' "$ios_content" || { printf '%s\n' 'iOS startup surface missing onboarding privacy' >&2; exit 1; }
+grep -q 'Declaration-first Discovery' "$ios_content" || { printf '%s\n' 'iOS primary workflow surface missing discovery' >&2; exit 1; }
+
+android_status=unavailable
+android_reason=''
+android_command=''
+if command -v adb >/dev/null 2>&1; then
+  android_command='adb devices'
+  android_log=$device_evidence_dir/android-adb-devices.log
+  if adb devices >"$android_log" 2>&1; then
+    if grep -q '[[:space:]]device$' "$android_log"; then
+      android_status=ok
+    else
+      android_reason='adb available but no connected Android device or emulator'
+    fi
+  else
+    android_status=failed
+    android_reason='adb devices failed'
+  fi
+else
+  android_reason='adb unavailable'
+fi
+
+ios_status=unavailable
+ios_reason=''
+ios_command=''
+if [ "$(uname -s 2>/dev/null || printf unknown)" != 'Darwin' ]; then
+  ios_reason='iOS simulator requires macOS'
+elif command -v xcrun >/dev/null 2>&1; then
+  ios_command='xcrun simctl list devices -j'
+  ios_log=$device_evidence_dir/ios-simctl-devices.json
+  if xcrun simctl list devices -j >"$ios_log" 2>&1; then
+    if jq -e '.devices | length > 0' "$ios_log" >/dev/null 2>&1; then
+      ios_status=ok
+    else
+      ios_reason='simctl available but no simulator devices listed'
+    fi
+  else
+    ios_reason=$(sed -n '1p' "$ios_log")
+    [ -n "$ios_reason" ] || ios_reason='simctl unavailable through xcrun'
+  fi
+else
+  ios_reason='xcrun unavailable'
+fi
+
+android_build_status=unknown
+android_build_artifact=''
+if [ -f "$build_evidence_file" ]; then
+  android_build_status=$(jq -r '.android.status // "unknown"' "$build_evidence_file")
+  android_build_artifact=$(jq -r '.android.artifactPath // ""' "$build_evidence_file")
+fi
+
+jq -n \
+  --arg collectedAt "$timestamp" \
+  --arg androidStatus "$android_status" \
+  --arg androidReason "$android_reason" \
+  --arg androidCommand "$android_command" \
+  --arg iosStatus "$ios_status" \
+  --arg iosReason "$ios_reason" \
+  --arg iosCommand "$ios_command" \
+  --arg androidMain "$android_main" \
+  --arg iosContent "$ios_content" \
+  --arg androidBuildStatus "$android_build_status" \
+  --arg androidBuildArtifact "$android_build_artifact" \
+  '{
+    collectedAt: $collectedAt,
+    android: {
+      status: $androidStatus,
+      reason: (if $androidReason == "" then null else $androidReason end),
+      command: (if $androidCommand == "" then null else $androidCommand end),
+      buildStatus: $androidBuildStatus,
+      buildArtifact: (if $androidBuildArtifact == "" then null else $androidBuildArtifact end)
+    },
+    ios: {
+      status: $iosStatus,
+      reason: (if $iosReason == "" then null else $iosReason end),
+      command: (if $iosCommand == "" then null else $iosCommand end)
+    },
+    surfaces: {
+      startup: [$androidMain, $iosContent],
+      primaryWorkflow: ["Declaration-first Discovery", "What-if Simulation", "Report Actions", "Source Lifecycle"]
+    },
+    completionBoundary: "device-smoke evidence records real device/simulator availability or blocker status; unavailable is not a pass"
+  }' > "$device_evidence_dir/device-smoke.json"
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/collect-device-smoke.sh"
+
+  cat > "$workspace_path/scripts/verify-device-smoke.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_device_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/device
+fi
+
+evidence=$project_device_evidence_root/device-smoke.json
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'verify-device-smoke: jq is required' >&2; exit 1; }
+[ -f "$root/data/device-smoke-contract.json" ] || { printf '%s\n' 'missing device-smoke contract' >&2; exit 1; }
+[ -f "$evidence" ] || { printf '%s\n' 'missing device-smoke evidence' >&2; exit 1; }
+
+jq -e '
+  .collectedAt != null and
+  (.android.status == "ok" or .android.status == "failed" or .android.status == "unavailable") and
+  (.ios.status == "ok" or .ios.status == "failed" or .ios.status == "unavailable") and
+  (.surfaces.startup | length == 2) and
+  (.surfaces.primaryWorkflow | index("Declaration-first Discovery")) and
+  (.completionBoundary | test("unavailable is not a pass"))
+' "$evidence" >/dev/null || { printf '%s\n' 'invalid device-smoke evidence structure' >&2; exit 1; }
+
+jq -e 'if .android.status == "ok" then .android.command != null else .android.reason != null end' "$evidence" >/dev/null || {
+  printf '%s\n' 'android device-smoke status lacks command or reason' >&2
+  exit 1
+}
+
+jq -e 'if .ios.status == "ok" then .ios.command != null else .ios.reason != null end' "$evidence" >/dev/null || {
+  printf '%s\n' 'iOS device-smoke status lacks command or reason' >&2
+  exit 1
+}
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-device-smoke.sh"
+
   if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
     cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 
@@ -5875,9 +6044,25 @@ The current implementation includes a local state-mutation evidence layer. This 
 EOF
   fi
 
+  if ! grep -q '## Device-Smoke Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Device-Smoke Evidence
+
+The current implementation includes a device-smoke evidence layer. This probes local Android and iOS simulator/device tooling, records explicit blockers when tools are unavailable, and verifies startup plus primary workflow surfaces without claiming real device interaction unless a simulator or device command actually runs.
+
+| Device-smoke area | Implemented in | Verification |
+| --- | --- | --- |
+| Device smoke contract | `data/device-smoke-contract.json` | `scripts/verify-device-smoke.sh` |
+| Tooling probe | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/device/device-smoke.json` | `scripts/collect-device-smoke.sh` `scripts/verify-device-smoke.sh` |
+| Startup surface evidence | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/collect-device-smoke.sh` |
+| Primary workflow surface evidence | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/collect-device-smoke.sh` |
+EOF
+  fi
+
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, and a local state-mutation evidence layer. Real simulator/device captures, richer on-device mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a local state-mutation evidence layer, and a device-smoke evidence layer. Real simulator/device captures, richer on-device mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -5898,11 +6083,14 @@ require_file data/runtime-shell-contract.json
 require_file data/runtime-action-contract.json
 require_file data/product-workflow-contract.json
 require_file data/local-state-mutation-contract.json
+require_file data/device-smoke-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
 require_file scripts/verify-runtime-actions.sh
 require_file scripts/verify-product-workflows.sh
 require_file scripts/verify-local-state-mutations.sh
+require_file scripts/collect-device-smoke.sh
+require_file scripts/verify-device-smoke.sh
 runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
 [ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
 runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
@@ -5913,6 +6101,7 @@ require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shel
 require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-action coverage language'
 require_grep 'product-workflow evidence layer' docs/spec-coverage.md 'product-workflow coverage language'
 require_grep 'local state-mutation evidence layer' docs/spec-coverage.md 'local state-mutation coverage language'
+require_grep 'device-smoke evidence layer' docs/spec-coverage.md 'device-smoke coverage language'
 require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
 require_grep 'Declaration-first Discovery' "$runtime_shell_android_main" 'android discovery workflow section'
 require_grep 'Source Lifecycle' "$runtime_shell_android_main" 'android source lifecycle section'
@@ -5924,13 +6113,14 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
     printf '%s\n' data/runtime-action-contract.json
     printf '%s\n' data/product-workflow-contract.json
     printf '%s\n' data/local-state-mutation-contract.json
+    printf '%s\n' data/device-smoke-contract.json
     printf '%s\n' docs/spec-coverage.md
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/render-runtime-shell.sh
@@ -5939,6 +6129,8 @@ EOF
     printf '%s\n' scripts/verify-runtime-actions.sh
     printf '%s\n' scripts/verify-product-workflows.sh
     printf '%s\n' scripts/verify-local-state-mutations.sh
+    printf '%s\n' scripts/collect-device-smoke.sh
+    printf '%s\n' scripts/verify-device-smoke.sh
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
@@ -5948,7 +6140,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json data/device-smoke-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh scripts/collect-device-smoke.sh scripts/verify-device-smoke.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -5960,7 +6152,7 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, and local state-mutation evidence.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, local state-mutation evidence, and blocker-honest device-smoke evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
@@ -5969,6 +6161,8 @@ EOF
     printf '%s\n' 'sh scripts/verify-runtime-actions.sh'
     printf '%s\n' 'sh scripts/verify-product-workflows.sh'
     printf '%s\n' 'sh scripts/verify-local-state-mutations.sh'
+    printf '%s\n' 'sh scripts/collect-device-smoke.sh'
+    printf '%s\n' 'sh scripts/verify-device-smoke.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
