@@ -4868,6 +4868,25 @@ render_runtime_matter_count=$(jq '.atlas.obligations | length' "$render_runtime_
 render_runtime_jurisdiction_count=$(jq '.atlas.jurisdictions | length' "$render_runtime_fixture_path")
 render_runtime_event_count=$(jq '.atlas.events | length' "$render_runtime_fixture_path")
 render_runtime_privacy_mode=$(jq -r '.atlas.privacyModes[0] // "Observatory Mode"' "$render_runtime_fixture_path")
+render_runtime_android_metric_cards=$(jq -r '.atlas.metrics[]? | "        addMetricCard(root, \"" + (.label | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$render_runtime_fixture_path")
+render_runtime_android_matter_cards=$(jq -r '.atlas.obligations[]? | "        addMatterCard(root, \"" + (.id | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (.status | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.risk // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + ((.burden // "unknown") | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\", \"" + (((.deadlines[0].kind // "no deadline") + " / " + (.jurisdiction // "unknown jurisdiction")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\");"' "$render_runtime_fixture_path")
+render_runtime_android_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "            \"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_entity_rows=$(jq -r '.atlas.entities[]? | "            \"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_relationship_rows=$(jq -r '.atlas.relationships[]? | "            \"" + (((.from // "?") + " " + (.kind // "links") + " " + (.to // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_event_rows=$(jq -r '.atlas.events[]? | "            \"" + (((.type // "event") + " -> " + ((.triggers // []) | join(", "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_procedure_rows=$(jq -r '.atlas.procedures[]? | "            \"" + (((.id // "procedure") + ": " + ((.steps // []) | join(" -> "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_simulation_rows=$(jq -r '.atlas.simulations[]? | "            \"" + (((.title // .id // "simulation") + " | adds: " + ((.adds // []) | join(", "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_source_rows=$(jq -r '.atlas.sourceInspection[]? | "            \"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_report_rows=$(jq -r '.atlas.reports[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_ios_metric_rows=$(jq -r '.atlas.metrics[]? | "                    LabeledContent(\"" + (.label | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", value: \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_matter_rows=$(jq -r '.atlas.obligations[]? | "                    Text(\"" + ((.id + " | " + .status + " | risk " + (.risk // "unknown") + " | burden " + (.burden // "unknown")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "                    Text(\"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_entity_rows=$(jq -r '.atlas.entities[]? | "                    Text(\"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_workflow_rows=$(jq -r '.atlas.events[]?, .atlas.procedures[]?, .atlas.simulations[]? | "                    Text(\"" + (((.type // .id // .title // "workflow") + " | " + (((.triggers // .steps // .adds // []) | join(", ")))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_source_rows=$(jq -r '.atlas.sourceInspection[]? | "                    Text(\"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_report_rows=$(jq -r '.atlas.reports[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 
 cat > "$render_runtime_android_java_dir/AtlasRuntimeSnapshot.java" <<JAVA
 package $render_runtime_android_package;
@@ -5043,10 +5062,45 @@ public final class MainActivity extends Activity {
         addSubtitle(root, runtimeSnapshot.summaryLine());
         addLabelCard(root, "Runtime Shell", runtimeSnapshot.runtimeShellDetail());
         addSectionTitle(root, "Atlas Overview");
-        addLabelCard(root, "Active Matters", "$render_runtime_matter_count matters tracked locally");
-        addLabelCard(root, "Jurisdictions", "$render_runtime_jurisdiction_count jurisdiction layers represented");
-        addLabelCard(root, "Events", "$render_runtime_event_count event types and changes represented");
-        addLabelCard(root, "Privacy", "$render_runtime_privacy_mode keeps the atlas on device unless the user chooses otherwise");
+$render_runtime_android_metric_cards
+        addSectionTitle(root, "Active Matters");
+$render_runtime_android_matter_cards
+        addSectionTitle(root, "Jurisdictions");
+        addBulletCard(root, new String[] {
+$render_runtime_android_jurisdiction_rows
+        });
+        addSectionTitle(root, "Life Objects");
+        addBulletCard(root, new String[] {
+$render_runtime_android_entity_rows
+        });
+        addSectionTitle(root, "Relationships");
+        addBulletCard(root, new String[] {
+$render_runtime_android_relationship_rows
+        });
+        addSectionTitle(root, "Events");
+        addBulletCard(root, new String[] {
+$render_runtime_android_event_rows
+        });
+        addSectionTitle(root, "Procedures");
+        addBulletCard(root, new String[] {
+$render_runtime_android_procedure_rows
+        });
+        addSectionTitle(root, "Simulations");
+        addBulletCard(root, new String[] {
+$render_runtime_android_simulation_rows
+        });
+        addSectionTitle(root, "Source Records");
+        addBulletCard(root, new String[] {
+$render_runtime_android_source_rows
+        });
+        addSectionTitle(root, "Privacy");
+        addBulletCard(root, new String[] {
+$render_runtime_android_privacy_rows
+        });
+        addSectionTitle(root, "Reports");
+        addBulletCard(root, new String[] {
+$render_runtime_android_report_rows
+        });
 
         scroll.addView(root, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(scroll);
@@ -5073,6 +5127,36 @@ public final class MainActivity extends Activity {
         params.topMargin = 18;
         params.bottomMargin = 8;
         root.addView(view, params);
+    }
+
+    private void addMetricCard(LinearLayout root, String label, String value) {
+        addLabelCard(root, label, "Score " + value);
+    }
+
+    private void addMatterCard(LinearLayout root, String id, String status, String risk, String burden, String deadline) {
+        addLabelCard(root, id, "status " + status + " | risk " + risk + " | burden " + burden + " | " + deadline);
+    }
+
+    private void addBulletCard(LinearLayout root, String[] rows) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(20, 18, 20, 18);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(Color.rgb(252, 250, 246));
+        background.setCornerRadius(10f);
+        background.setStroke(2, Color.rgb(220, 214, 203));
+        card.setBackground(background);
+        for (String row : rows) {
+            if (row == null || row.length() == 0) continue;
+            TextView item = new TextView(this);
+            item.setText("• " + row);
+            item.setTextSize(14);
+            item.setTextColor(Color.rgb(45, 49, 49));
+            card.addView(item);
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = 10;
+        root.addView(card, params);
     }
 
     private void addLabelCard(LinearLayout root, String title, String detail) {
@@ -5154,10 +5238,28 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Atlas Overview") {
-                    LabeledContent("Active Matters", value: "$render_runtime_matter_count")
-                    LabeledContent("Jurisdictions", value: "$render_runtime_jurisdiction_count")
-                    LabeledContent("Events", value: "$render_runtime_event_count")
-                    LabeledContent("Privacy", value: "$render_runtime_privacy_mode")
+$render_runtime_ios_metric_rows
+                }
+                Section("Active Matters") {
+$render_runtime_ios_matter_rows
+                }
+                Section("Jurisdictions") {
+$render_runtime_ios_jurisdiction_rows
+                }
+                Section("Life Objects") {
+$render_runtime_ios_entity_rows
+                }
+                Section("Workflows") {
+$render_runtime_ios_workflow_rows
+                }
+                Section("Source Records") {
+$render_runtime_ios_source_rows
+                }
+                Section("Privacy") {
+$render_runtime_ios_privacy_rows
+                }
+                Section("Reports") {
+$render_runtime_ios_report_rows
                 }
             }
             .navigationTitle("Atlas")
