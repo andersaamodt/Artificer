@@ -1430,6 +1430,8 @@ This is continuation round $((rounds + 1)). Review the current conversation and 
 
 Preserve existing project work. Before creating or replacing broad scaffolding, inspect current files and git history enough to understand what already exists. Do not restart, simplify, delete evidence layers, or overwrite a more complete implementation with a smaller scaffold unless the goal explicitly asks for that and the reason is verified. If a previous round regressed the project, repair or revert that regression before adding new scope.
 
+Do not repeat a previous completed round. Read the latest assistant result, especially any "Next Improvement" or residual-risk lines, and either complete that next step or explain with evidence why a different blocker is now stronger.
+
 If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If it is not complete, make concrete progress, summarize only what matters, and do not include "Goal complete."
 EOF
 }
