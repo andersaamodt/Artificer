@@ -303,5 +303,17 @@ grep 'Compiled core context:' "$repo_root/hosted-web/cgi/actions/run_parts/run-p
   printf '%s\n' "runtime controller does not consume compiled core context" >&2
   exit 1
 }
+grep 'compiled_core_context_completion_gate_reason' "$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh" >/dev/null || {
+  printf '%s\n' "runtime controller does not evaluate compiled core completion gates before finalizing" >&2
+  exit 1
+}
+grep 'final:compiled-core-completion-gate' "$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh" >/dev/null || {
+  printf '%s\n' "runtime controller does not record compiled core completion gate failures" >&2
+  exit 1
+}
+grep 'Compiled-core completion gate converted DONE to VERIFY' "$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh" >/dev/null || {
+  printf '%s\n' "runtime controller does not convert gated DONE responses to VERIFY" >&2
+  exit 1
+}
 
 printf '%s\n' "ok theurgy core runtime: compiled core, backend bridge, run context, memory, image adapter, agents, and desktop control status work"

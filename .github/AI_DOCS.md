@@ -71,6 +71,7 @@
 - Harness evolution belongs in `artificer-core harness-evolution` as rollbackable candidates moving through proposed, trial, shadow, active, adopted, and archived states.
 - Specialist model faculties belong in `artificer-core model-faculty` and whole-artifact revision proposals belong in `artificer-core artifact-regenerator`. Providers, purposes, risks, and artifact targets must be explicit.
 - Run guidance from these faculties belongs in compiled-core run-context sidecars: resolved policy, completion gates, and recent operational evidence. Do not inject that guidance directly into user-visible prompts or transcripts.
+- Hosted finalization must consume compiled-core run-context gates before appending final assistant messages. When a gate lacks required evidence, convert `DONE` to `VERIFY` and emit a bounded incomplete response instead of claiming completion.
 - Experimental faculties must be declared through the compiled-core experimental registry and surfaced in native Preferences. Keep execution disabled when the switch is off even if schemas and audit files exist.
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.

@@ -284,6 +284,56 @@ $explicit_skill_context_text"
 Compiled core context:
 $compiled_core_context_text"
     fi
+    compiled_core_context_has_line() {
+      pattern=$1
+      [ -n "$(trim "$compiled_core_context_text")" ] || return 1
+      printf '%s\n' "$compiled_core_context_text" | grep -Fq -- "$pattern"
+    }
+    compiled_core_context_has_nonempty_evidence() {
+      label=$1
+      [ -n "$(trim "$compiled_core_context_text")" ] || return 1
+      printf '%s\n' "$compiled_core_context_text" | grep -F -- "- $label: " | grep -Fvq -- "- $label: none"
+    }
+    compiled_core_final_has_evidence_basis() {
+      final_text=$1
+      printf '%s\n' "$final_text" | grep -Eiq 'verification evidence:|evidence basis:|evidence:|verified|validated|passed|ran [0-9]+|command anchors:'
+    }
+    compiled_core_context_completion_gate_reason() {
+      final_mode_value=$1
+      final_text=$2
+      [ "$final_mode_value" = "DONE" ] || return 0
+      compiled_core_context_has_line "completion_gate:" || return 0
+
+      if compiled_core_context_has_line "verification_gate:"; then
+        if ! compiled_core_final_has_evidence_basis "$final_text" && ! compiled_core_context_has_nonempty_evidence "verification"; then
+          printf '%s' "Compiled-core verification gate withheld DONE because the final output had no verification evidence and the run sidecar had no recent verification record."
+          return 0
+        fi
+      fi
+
+      if compiled_core_context_has_line "formal_check_gate:"; then
+        if ! printf '%s\n' "$final_text" | grep -Eiq 'formal|invariant|spec|contract|verification evidence:' && ! compiled_core_context_has_nonempty_evidence "formal_check"; then
+          printf '%s' "Compiled-core formal-check gate withheld DONE because no invariant/spec evidence was present in the final output or run sidecar."
+          return 0
+        fi
+      fi
+
+      if compiled_core_context_has_line "desktop_pilot_gate:"; then
+        if ! printf '%s\n' "$final_text" | grep -Eiq 'observe|plan|verify|verified|desktop|computer|verification evidence:' && ! compiled_core_context_has_nonempty_evidence "desktop_pilot"; then
+          printf '%s' "Compiled-core desktop-pilot gate withheld DONE because no observe-plan-verify evidence was present for computer operation."
+          return 0
+        fi
+      fi
+
+      if compiled_core_context_has_line "interpretability_gate:" && [ "$run_command_success_total" -eq 0 ] 2>/dev/null; then
+        if ! compiled_core_context_has_nonempty_evidence "run_interpretability"; then
+          printf '%s' "Compiled-core interpretability gate withheld DONE because the run had no successful command evidence and no attribution report."
+          return 0
+        fi
+      fi
+
+      printf '%s' ""
+    }
     if [ -n "$assistant_mode_id" ]; then
       augmented_user_prompt="${augmented_user_prompt}
 
@@ -5090,6 +5140,25 @@ recommended_review_spacing_days=$teacher_review_days
 EOF
 )
       append_teacher_model_note "$teacher_model_file" "Post-run teaching summary" "$teacher_post_note"
+    fi
+
+    compiled_core_gate_reason=$(compiled_core_context_completion_gate_reason "$final_state_mode" "$assistant_output")
+    if [ -n "$(trim "$compiled_core_gate_reason")" ]; then
+      append_failure_entry "$failures_file" "final:compiled-core-completion-gate" \
+        "Compiled-core run-context gate withheld final done status" \
+        "$compiled_core_gate_reason" \
+        "Collect the missing verification evidence or disable the relevant experimental gate"
+      assistant_output=$(structured_incomplete_run_message \
+        "$final_state_mode" \
+        "collect the missing compiled-core gate evidence, then rerun." \
+        "$compiled_core_gate_reason" \
+        "$augmented_user_prompt" \
+        "$loop_summary" \
+        "$git_status" \
+        "$run_command_success_total")
+      final_state_mode="VERIFY"
+      state_set "$state_file" "blocking" "$compiled_core_gate_reason"
+      stream_emit_line "$stream_output_file" "Compiled-core completion gate converted DONE to VERIFY pending evidence."
     fi
 
     append_session_entry "$session_log_file" "final response" "$assistant_output"
