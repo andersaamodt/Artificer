@@ -323,7 +323,7 @@ command_matches_global_safe_default() {
     return 1
   fi
   case "$cmd" in
-    ls|ls\ *|pwd|pwd\ *|whoami|whoami\ *|uname|uname\ *|cat\ *|head\ *|tail\ *|wc\ *|grep\ *|find\ *|stat\ *|file\ *|realpath\ *|rg\ *)
+    ls|ls\ *|pwd|pwd\ *|whoami|whoami\ *|uname|uname\ *|cat\ *|head\ *|tail\ *|sed\ *|wc\ *|grep\ *|find\ *|stat\ *|file\ *|realpath\ *|rg\ *)
       return 0
       ;;
     git\ status|git\ status\ *|git\ diff|git\ diff\ *|git\ log|git\ log\ *|git\ show|git\ show\ *|git\ branch|git\ branch\ *|git\ rev-parse|git\ rev-parse\ *)
@@ -339,6 +339,9 @@ command_matches_global_safe_default() {
       return 0
       ;;
     sh\ -n\ *|bash\ -n\ *|test\ -f\ *|python\ -m\ py_compile\ *|python3\ -m\ py_compile\ *|node\ --check\ *)
+      return 0
+      ;;
+    sh\ scripts/validate.sh|sh\ scripts/verify-*.sh|sh\ scripts/render-*.sh|sh\ scripts/collect-*.sh)
       return 0
       ;;
   esac
@@ -1424,6 +1427,8 @@ Pursue this active Artificer goal:
 $goal_text
 
 This is continuation round $((rounds + 1)). Review the current conversation and workspace state, decide whether the goal is already complete, and then do the next most useful bounded step.
+
+Preserve existing project work. Before creating or replacing broad scaffolding, inspect current files and git history enough to understand what already exists. Do not restart, simplify, delete evidence layers, or overwrite a more complete implementation with a smaller scaffold unless the goal explicitly asks for that and the reason is verified. If a previous round regressed the project, repair or revert that regression before adding new scope.
 
 If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If it is not complete, make concrete progress, summarize only what matters, and do not include "Goal complete."
 EOF

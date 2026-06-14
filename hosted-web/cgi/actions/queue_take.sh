@@ -96,10 +96,11 @@
       item_id=$(new_id)
       prompt_text=$(goal_continuation_prompt_for_conversation "$conv_dir")
       goal_id=$(new_id)
+      goal_command_exec_mode=$(command_policy_mode_for_workspace "$workspace_id")
       printf '%s' "$prompt_text" > "$running_file"
       queue_empty_file=$(mktemp)
       : > "$queue_empty_file"
-      queue_meta_write "$running_meta_file" "auto" "" "until-complete" "" "" "0" "0" "$queue_empty_file" "$queue_empty_file" "" "" "1" "1" "high"
+      queue_meta_write "$running_meta_file" "auto" "" "until-complete" "$goal_command_exec_mode" "" "0" "0" "$queue_empty_file" "$queue_empty_file" "" "" "1" "1" "high"
       rm -f "$queue_empty_file"
       {
         printf 'internal_kind=goal\n'
@@ -116,10 +117,11 @@
       item_id_json=$(json_escape "$item_id")
       prompt_json=$(json_escape "$prompt_text")
       queue_first_id_json=$(json_escape "$queue_first_id")
+      goal_command_exec_mode_json=$(json_escape "$goal_command_exec_mode")
       goal_json=$(conversation_goal_json_for "$conv_dir")
 
-      printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":[],"run_mode":"auto","assistant_mode_id":"","compute_budget":"until-complete","reasoning_effort":"high","command_exec_mode":"","permission_mode":"","reflexive_knowledge":"1","self_actuation":"1","programmer_review":"0","programmer_review_rounds":"0","explicit_skill_ids":[],"internal_kind":"goal","goal":%s},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
-        "$item_id_json" "$prompt_json" "$goal_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
+      printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":[],"run_mode":"auto","assistant_mode_id":"","compute_budget":"until-complete","reasoning_effort":"high","command_exec_mode":"%s","permission_mode":"","reflexive_knowledge":"1","self_actuation":"1","programmer_review":"0","programmer_review_rounds":"0","explicit_skill_ids":[],"internal_kind":"goal","goal":%s},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
+        "$item_id_json" "$prompt_json" "$goal_command_exec_mode_json" "$goal_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
       exit 0
     fi
 

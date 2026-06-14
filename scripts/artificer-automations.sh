@@ -19,6 +19,10 @@ SYSTEMD_TIMER="artificer-automations.timer"
 SYSTEMD_SERVICE="artificer-automations.service"
 CRON_MARKER="ARTIFICER_AUTOMATIONS"
 
+: "${WIZARDRY_SITE_NAME:=artificer}"
+: "${WIZARDRY_SITES_DIR:=$HOME/sites}"
+export WIZARDRY_SITE_NAME WIZARDRY_SITES_DIR
+
 desktop_prefs_file() {
   printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/artificer/ui-prefs.env"
 }
@@ -244,7 +248,9 @@ for workspace in payload.get("workspaces", []) or []:
             pending = int(pending_raw)
         except Exception:
             pending = 0
-        if running or pending <= 0:
+        goal = conv.get("goal") if isinstance(conv.get("goal"), dict) else {}
+        goal_active = bool(goal.get("active")) or str(goal.get("status", "")).lower() == "active"
+        if running or (pending <= 0 and not goal_active):
             continue
         print(f"{workspace_id}\t{conversation_id}")
 PY
@@ -397,7 +403,7 @@ case "$resident_agents_processed" in
 esac
 
 if [ "$ok" = "1" ]; then
-  state_json=$(api_post_json "$(form_body action state level light cached 1)")
+  state_json=$(api_post_json "$(form_body action state level light cached 0)")
   targets=$(queue_targets_from_state_json "$state_json")
 
   max_runs=${ARTIFICER_AUTOMATION_MAX_RUNS_PER_TICK:-1}
