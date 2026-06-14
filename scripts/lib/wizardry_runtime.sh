@@ -14,7 +14,7 @@ wizardry_bootstrap_or_install() {
   release_common="$app_root/tools/release/common.sh"
   if [ -f "$release_common" ]; then
     # shellcheck disable=SC1090
-    . "$release_common"
+    ARTIFICER_RELEASE_ROOT="$app_root" . "$release_common"
   fi
 
   preferred_wiz=${WIZARDRY_DIR:-}

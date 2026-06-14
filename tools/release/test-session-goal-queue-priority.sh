@@ -108,6 +108,7 @@ take_goal_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&conve
 [ "$(json_query "$take_goal_json" 'data.get("success")')" = "true" ] || fail "queue_take goal failed"
 [ "$(json_query "$take_goal_json" 'data.get("has_item")')" = "true" ] || fail "active goal should create a run item"
 [ "$(json_query "$take_goal_json" '((data.get("item") or {}).get("internal_kind") or "")')" = "goal" ] || fail "active goal should preempt ordinary queued work"
+[ "$(json_query "$take_goal_json" 'data.get("queue_last_status")')" = "running" ] || fail "goal take should set visible queue status to running"
 [ "$(json_query "$take_goal_json" 'data.get("queue_pending")')" = "1" ] || fail "ordinary queued item should remain pending behind the goal"
 printf '%s\n' "$(json_query "$take_goal_json" '((data.get("item") or {}).get("prompt") or "")')" | grep -Fq "Pursue this active Artificer goal:" || fail "goal run prompt should self-prompt from the active goal"
 
@@ -125,6 +126,7 @@ take_queued_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&con
 [ "$(json_query "$take_queued_json" 'data.get("success")')" = "true" ] || fail "queue_take queued failed"
 [ "$(json_query "$take_queued_json" 'data.get("has_item")')" = "true" ] || fail "queued item should run after goal completion"
 [ "$(json_query "$take_queued_json" '((data.get("item") or {}).get("internal_kind") or "")')" != "goal" ] || fail "completed goal should not keep preempting the queue"
+[ "$(json_query "$take_queued_json" 'data.get("queue_last_status")')" = "running" ] || fail "queued take should set visible queue status to running"
 printf '%s\n' "$(json_query "$take_queued_json" '((data.get("item") or {}).get("prompt") or "")')" | grep -Fq "ordinary queued follow-up" || fail "queued prompt should be preserved after goal"
 
 printf '%s\n' "ok session goal queue priority: active goals self-prompt before queued messages and release the queue when complete"

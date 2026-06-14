@@ -443,9 +443,7 @@ governed_work_done_gate_reason() {
   fi
 
   verification_audit=0
-  if [ "$run_mode_value" = "programming" ] && \
-     [ "$verify_seen" -eq 1 ] && \
-     governed_work_request_is_verification_audit "$record_dir"; then
+  if [ "$run_mode_value" = "programming" ] && governed_work_request_is_verification_audit "$record_dir"; then
     verification_audit=1
   fi
 

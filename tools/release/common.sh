@@ -2,7 +2,10 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
-ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)
+ROOT_DIR=${ARTIFICER_RELEASE_ROOT:-}
+if [ -z "$ROOT_DIR" ]; then
+  ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)
+fi
 . "$ROOT_DIR/scripts/artificer-paths.sh"
 
 artificer_version() {

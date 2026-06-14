@@ -30,8 +30,16 @@ for rel_path in $publish_surface_files; do
 done
 
 common_file="$repo_root/tools/release/common.sh"
+grep -F 'ROOT_DIR=${ARTIFICER_RELEASE_ROOT:-}' "$common_file" >/dev/null || {
+  printf '%s\n' "release common helper must honor explicit source-time repo root override" >&2
+  exit 1
+}
 grep -F 'ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)' "$common_file" >/dev/null || {
-  printf '%s\n' "release common helper must resolve the repo root before sourcing scripts/artificer-paths.sh" >&2
+  printf '%s\n' "release common helper must still resolve the repo root directly before sourcing scripts/artificer-paths.sh" >&2
+  exit 1
+}
+grep -F 'ARTIFICER_RELEASE_ROOT="$app_root" . "$release_common"' "$repo_root/scripts/lib/wizardry_runtime.sh" >/dev/null || {
+  printf '%s\n' "wizardry runtime must source release common with an explicit repo root" >&2
   exit 1
 }
 
