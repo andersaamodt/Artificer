@@ -4512,6 +4512,68 @@ $iteration_report"
       git_diff="No working tree changes."
     fi
 
+    if printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:' \
+      && printf '%s' "$augmented_user_prompt" | grep -q 'Do not run another verification-only round' \
+      && [ -z "$(trim "$git_status")" ] \
+      && [ "$run_command_success_total" -gt 0 ] \
+      && [ -d "$workspace_path" ]; then
+      goal_blocker_dir="$workspace_path/docs"
+      goal_blocker_report="$goal_blocker_dir/artificer-goal-blockers.md"
+      mkdir -p "$goal_blocker_dir"
+      goal_blocker_now=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)
+      goal_blocker_scope="general project goal"
+      if command -v programming_prompt_requests_native_mobile_full_app_depth >/dev/null 2>&1 && programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt"; then
+        goal_blocker_scope="native mobile full-app goal"
+      fi
+      goal_blocker_current_evidence="Command-backed verification evidence exists in the Artificer run log."
+      goal_blocker_remaining="The goal still needs a concrete implementation/evidence step beyond repeated verification."
+      if command -v programming_source_contract_native_mobile_full_spec_ready >/dev/null 2>&1 && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
+        goal_blocker_current_evidence="Source-backed app-depth, runtime-state, source-catalog, build-evidence, local build-smoke, runtime-shell, workflow, UX-surface, local-mutation, device-smoke, and release-readiness contracts are present and locally verifiable."
+        goal_blocker_remaining="Remaining proof is external/device/release quality: real simulator or physical-device execution, screenshots or interaction evidence, signed release artifacts, and store-packaging readiness. Current local blocker reports are acceptable evidence only when they explicitly say unavailable or blocked."
+      fi
+      {
+        printf '%s\n\n' '# Artificer Goal Blockers'
+        printf 'Updated: %s\n\n' "$goal_blocker_now"
+        printf 'Scope: %s\n\n' "$goal_blocker_scope"
+        printf '%s\n\n' '## Current Evidence'
+        printf '%s\n\n' "$goal_blocker_current_evidence"
+        printf '%s\n\n' 'The latest active-goal round produced command-backed verification but no workspace changes. Artificer wrote this report because the goal prompt explicitly required a concrete implementation/evidence change or a committed blocker report instead of another verification-only pass.'
+        printf '%s\n\n' '## Strongest Remaining Blocker'
+        printf '%s\n\n' "$goal_blocker_remaining"
+        printf '%s\n\n' '## Next Required Step'
+        printf '%s\n\n' "Run the smallest normal project workflow that can replace a blocker with evidence. If the blocker is environmental, record the exact unavailable tool, command, or signing prerequisite and keep the app's implementation state unchanged."
+        printf '%s\n\n' '## Guardrail'
+        printf '%s\n' 'Do not claim the full goal complete until the blocker above has direct evidence. Re-running already-passing validation without changing implementation, evidence, or this blocker record is not progress.'
+      } > "$goal_blocker_report"
+      if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+        if (cd "$workspace_path" && git add -- docs/artificer-goal-blockers.md && ! git diff --cached --quiet -- docs/artificer-goal-blockers.md); then
+          if (cd "$workspace_path" && git commit -m "Record Artificer goal blockers" >/dev/null 2>&1); then
+            stream_emit_line "$stream_output_file" "Active goal fallback wrote and committed docs/artificer-goal-blockers.md."
+          else
+            stream_emit_line "$stream_output_file" "Active goal fallback wrote docs/artificer-goal-blockers.md but git commit failed."
+          fi
+        fi
+      fi
+      git_status=$(cd "$workspace_path" && git status --short 2>/dev/null || printf 'Not a git repository.')
+      git_diff=$(cd "$workspace_path" && git --no-pager diff --no-color 2>/dev/null || printf 'Not a git repository.')
+      [ -n "$git_diff" ] || git_diff="No working tree changes."
+      loop_summary=$(cat <<EOF
+$loop_summary
+Active goal fallback:
+Wrote docs/artificer-goal-blockers.md because the previous goal round was verification-only and this round produced command evidence without a workspace change.
+EOF
+)
+      assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
+        "Outcome: Recorded the active goal's strongest remaining blocker instead of repeating a verification-only round." \
+        "Files Changed: docs/artificer-goal-blockers.md" \
+        "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before writing the blocker report." \
+        "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+        "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.")
+      final_state_mode="DONE"
+      state_set "$state_file" "mode" "DONE"
+      state_set "$state_file" "transition_reason" "active goal no-op verification fallback"
+    fi
+
     plan_text=$(sed -n '1,260p' "$plan_file")
     failures_tail=$(tail -n 600 "$failures_file" 2>/dev/null || sed -n '1,600p' "$failures_file")
     session_tail=$(tail -n 800 "$session_log_file" 2>/dev/null || sed -n '1,800p' "$session_log_file")

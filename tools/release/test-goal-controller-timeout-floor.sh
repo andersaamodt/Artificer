@@ -89,3 +89,13 @@ grep -q 'avoid awaiting_decision pause' "$loop_file" || {
   printf '%s\n' "active goal continuations must not pause on generic missing-input decisions" >&2
   exit 1
 }
+
+grep -q 'docs/artificer-goal-blockers.md' "$loop_file" || {
+  printf '%s\n' "active goal no-op fallback must write a committed blocker report" >&2
+  exit 1
+}
+
+grep -q 'Record Artificer goal blockers' "$loop_file" || {
+  printf '%s\n' "active goal no-op fallback must commit the blocker report through the project git workflow" >&2
+  exit 1
+}
