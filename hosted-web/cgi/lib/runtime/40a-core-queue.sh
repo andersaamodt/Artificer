@@ -2478,9 +2478,28 @@ queue_finalize_for_run_item() {
   queue_dir=$(conversation_queue_dir_for "$conv_dir")
   running_file="$queue_dir/running.txt"
   running_id=$(read_file_line "$queue_dir/running.id" "")
+  running_meta_file=$(queue_running_meta_file_for "$conv_dir")
+  running_internal_kind=$(queue_meta_internal_kind_from_file "$running_meta_file")
 
   if [ -n "$running_id" ] && [ "$running_id" != "$item_id" ]; then
     return 0
+  fi
+
+  if [ "$running_internal_kind" = "goal" ]; then
+    if [ "$finish_status" = "done" ]; then
+      last_goal_assistant=$(conversation_last_message_for_role "$conv_dir" "assistant")
+      if assistant_output_marks_goal_complete "$last_goal_assistant"; then
+        conversation_goal_mark_complete "$conv_dir"
+      else
+        conversation_goal_increment_rounds "$conv_dir"
+      fi
+      queue_remove_pending_internal_kind "$conv_dir" "goal"
+    elif [ "$finish_status" = "cancelled" ]; then
+      goal_text=$(conversation_goal_text "$conv_dir")
+      if [ -n "$(trim "$goal_text")" ]; then
+        conversation_goal_write "$conv_dir" "$goal_text" "paused"
+      fi
+    fi
   fi
 
   queue_clear_running_state "$conv_dir"
