@@ -25,6 +25,22 @@ Actions:
   core-capabilities
   core-run-context-path WORKSPACE_ID CONVERSATION_ID QUEUE_ITEM_ID
   core-run-context-write WORKSPACE_ID CONVERSATION_ID QUEUE_ITEM_ID PROMPT
+  experimental-state
+  experimental-set FEATURE ENABLED
+  desktop-pilot-state
+  desktop-pilot-observe
+  desktop-pilot-plan GOAL [EXPECTED] [FALSIFIER]
+  desktop-pilot-act ACTION [ARGS...]
+  desktop-pilot-verify OUTCOME [PREDICTION_ID] [EVIDENCE]
+  desktop-pilot-audit
+  verification-state
+  verification-predict SCOPE CLAIM EXPECTED [FALSIFIER]
+  verification-record OUTCOME [PREDICTION_ID] [EVIDENCE]
+  verification-audit
+  cognitive-workspace-state
+  cognitive-workspace-publish KIND SUMMARY [EVIDENCE] [WORKSPACE_ID] [CONVERSATION_ID]
+  cognitive-workspace-list
+  cognitive-workspace-audit
   desktop-snapshot
   memory-state
   memory-search QUERY
@@ -1656,6 +1672,76 @@ case "$action" in
     queue_item_id=${3-}
     prompt=${4-}
     run_artificer_core run-context write --workspace-id "$workspace_id" --conversation-id "$conversation_id" --queue-item-id "$queue_item_id" --prompt "$prompt"
+    ;;
+  experimental-state)
+    run_artificer_core experimental state
+    ;;
+  experimental-set)
+    feature=${1-}
+    enabled_value=${2-0}
+    run_artificer_core experimental set --feature "$feature" --enabled "$enabled_value"
+    ;;
+  desktop-pilot-state)
+    run_artificer_core desktop-pilot state
+    ;;
+  desktop-pilot-observe)
+    run_artificer_core desktop-pilot observe
+    ;;
+  desktop-pilot-plan)
+    goal=${1-}
+    expected=${2-}
+    falsifier=${3-}
+    run_artificer_core desktop-pilot plan --goal "$goal" --expected "$expected" --falsifier "$falsifier"
+    ;;
+  desktop-pilot-act)
+    action_value=${1-}
+    shift || true
+    run_artificer_core desktop-pilot act --action "$action_value" "$@"
+    ;;
+  desktop-pilot-verify)
+    outcome=${1-}
+    prediction_id=${2-}
+    evidence=${3-}
+    run_artificer_core desktop-pilot verify --outcome "$outcome" --prediction-id "$prediction_id" --evidence "$evidence"
+    ;;
+  desktop-pilot-audit)
+    run_artificer_core desktop-pilot audit
+    ;;
+  verification-state)
+    run_artificer_core verification state
+    ;;
+  verification-predict)
+    scope=${1:-run}
+    claim=${2-}
+    expected=${3-}
+    falsifier=${4-}
+    run_artificer_core verification predict --scope "$scope" --claim "$claim" --expected "$expected" --falsifier "$falsifier"
+    ;;
+  verification-record)
+    outcome=${1-}
+    prediction_id=${2-}
+    evidence=${3-}
+    run_artificer_core verification record --outcome "$outcome" --prediction-id "$prediction_id" --evidence "$evidence"
+    ;;
+  verification-audit)
+    run_artificer_core verification audit
+    ;;
+  cognitive-workspace-state)
+    run_artificer_core cognitive-workspace state
+    ;;
+  cognitive-workspace-publish)
+    entry_kind=${1-}
+    summary=${2-}
+    evidence=${3-}
+    workspace_id=${4-}
+    conversation_id=${5-}
+    run_artificer_core cognitive-workspace publish --kind "$entry_kind" --summary "$summary" --evidence "$evidence" --workspace-id "$workspace_id" --conversation-id "$conversation_id"
+    ;;
+  cognitive-workspace-list)
+    run_artificer_core cognitive-workspace list
+    ;;
+  cognitive-workspace-audit)
+    run_artificer_core cognitive-workspace audit
     ;;
   desktop-snapshot)
     run_artificer_core desktop-snapshot

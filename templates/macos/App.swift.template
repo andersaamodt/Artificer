@@ -4938,6 +4938,8 @@ private struct SettingsView: View {
       ApprovalRulesPreferencesTab(model: model)
     case "self-improve":
       SelfImprovePreferencesTab(model: model)
+    case "experimental":
+      ExperimentalPreferencesTab(model: model)
     case "runtime":
       RuntimePreferencesTab(model: model)
     case "remote":
@@ -4961,6 +4963,7 @@ private let preferencesTabs = [
   PreferencesTabDescriptor(id: "automations", title: "Automations", systemImage: "clock.arrow.circlepath"),
   PreferencesTabDescriptor(id: "approvals", title: "Approvals", systemImage: "terminal"),
   PreferencesTabDescriptor(id: "self-improve", title: "Self-improve", systemImage: "wand.and.stars"),
+  PreferencesTabDescriptor(id: "experimental", title: "Experimental", systemImage: "flask"),
   PreferencesTabDescriptor(id: "runtime", title: "Runtime", systemImage: "slider.horizontal.3"),
   PreferencesTabDescriptor(id: "remote", title: "Remote", systemImage: "network"),
   PreferencesTabDescriptor(id: "git", title: "Git", systemImage: "arrow.triangle.branch")
@@ -5541,6 +5544,10 @@ private struct SelfImprovePreferencesTab: View {
           get: { model.selfImproveSourcePapers },
           set: { nextValue in Task { await model.saveSelfImproveOptions(sourcePapers: nextValue) } }
         ))
+        Toggle("Knowledge graph ingest", isOn: Binding(
+          get: { model.experimentalFeatureEnabled("knowledge_graph_ingest") },
+          set: { nextValue in Task { await model.setExperimentalFeature("knowledge_graph_ingest", enabled: nextValue) } }
+        ))
         Toggle("Web signals", isOn: Binding(
           get: { model.selfImproveSourceWeb },
           set: { nextValue in Task { await model.saveSelfImproveOptions(sourceWeb: nextValue) } }
@@ -5671,6 +5678,75 @@ private struct SelfImproveArchivedPluginRow: View {
       .help("Remove archive")
     }
     .buttonStyle(.bordered)
+  }
+}
+
+private struct ExperimentalPreferencesTab: View {
+  @ObservedObject var model: ArtificerModel
+
+  var body: some View {
+    PreferencesPane {
+      PreferencesSection("Feature Switches") {
+        if model.experimentalFeatures.isEmpty {
+          Text("No experimental faculties reported.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else {
+          ForEach(model.experimentalFeatures.filter { $0.tab == "experimental" }) { feature in
+            ExperimentalFeatureRow(model: model, feature: feature)
+          }
+        }
+        if !model.experimentalMessage.isEmpty {
+          Text(model.experimentalMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      PreferencesSection("Pilot Safety") {
+        if let pilot = model.desktopPilotState {
+          SettingsInfoRow(title: "Desktop Pilot", value: pilot.enabled ? "Enabled" : "Disabled")
+          SettingsInfoRow(title: "Policy", value: pilot.writePolicy)
+        }
+        HStack {
+          Button("Observe") { Task { await model.observeDesktopPilot() } }
+          Button("Refresh") { Task { await model.loadExperimentalSettings() } }
+        }
+        .buttonStyle(.bordered)
+        if !model.desktopPilotMessage.isEmpty {
+          Text(model.desktopPilotMessage)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .textSelection(.enabled)
+        }
+      }
+    }
+  }
+}
+
+private struct ExperimentalFeatureRow: View {
+  @ObservedObject var model: ArtificerModel
+  let feature: ExperimentalFeature
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      Toggle(feature.name, isOn: Binding(
+        get: { feature.enabled },
+        set: { nextValue in Task { await model.setExperimentalFeature(feature.id, enabled: nextValue) } }
+      ))
+      .toggleStyle(.switch)
+      .fixedSize()
+      VStack(alignment: .leading, spacing: 3) {
+        Text(feature.description)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Text("\(feature.status) / \(feature.health)")
+          .font(.caption2)
+          .foregroundStyle(.tertiary)
+      }
+    }
+    .padding(.vertical, 4)
   }
 }
 
@@ -6505,6 +6581,10 @@ private final class ArtificerModel: ObservableObject {
   @Published var coreDesktopClickYDraft = "0"
   @Published var coreDesktopScrollDraft = "-3"
   @Published var coreDesktopMessage = ""
+  @Published var experimentalFeatures: [ExperimentalFeature] = []
+  @Published var experimentalMessage = ""
+  @Published var desktopPilotState: DesktopPilotState?
+  @Published var desktopPilotMessage = ""
   @Published var isWorkspaceDropTargeted = false
   @Published var isComposerDropTargeted = false
   @Published var pendingAttachments: [PendingAttachment] = []
@@ -8349,6 +8429,7 @@ private final class ArtificerModel: ObservableObject {
     await loadDictationStatus()
     await loadDictationPreferences()
     await loadSelfImproveSettings()
+    await loadExperimentalSettings()
     await loadModeRuntime()
     await loadGitRuntimeSettings()
     await loadGitStatusAndBranches()
@@ -8366,6 +8447,7 @@ private final class ArtificerModel: ObservableObject {
     await loadDesktopPrefs()
     await loadRemoteStatus()
     await loadSelfImproveSettings()
+    await loadExperimentalSettings()
     await loadModeRuntime()
     await loadGitRuntimeSettings()
     await loadGitStatusAndBranches()
@@ -8991,7 +9073,10 @@ private final class ArtificerModel: ObservableObject {
       await loadCommandRulesForCurrentSelection()
     case "self-improve":
       await loadSelfImproveSettings()
+      await loadExperimentalSettings()
       await loadModeRuntime()
+    case "experimental":
+      await loadExperimentalSettings()
     case "runtime":
       await loadCodexWorkCheckSettings()
       await loadCoreCapabilities()
@@ -9183,6 +9268,43 @@ private final class ArtificerModel: ObservableObject {
   func loadCoreDesktopControl() async {
     if let status = decode(CoreDesktopControlStatusResponse.self, from: await runBackend("macos-control-status", trackBusy: false)) {
       coreDesktopControlStatus = status
+    }
+  }
+
+  func loadExperimentalSettings() async {
+    if let response = decode(ExperimentalStateResponse.self, from: await runBackend("experimental-state", trackBusy: false)) {
+      experimentalFeatures = response.features
+      experimentalMessage = response.features.isEmpty ? "No experimental features available." : "\(response.features.count) feature switches loaded."
+    }
+    if let state = decode(DesktopPilotState.self, from: await runBackend("desktop-pilot-state", trackBusy: false)) {
+      desktopPilotState = state
+    }
+  }
+
+  func experimentalFeatureEnabled(_ id: String) -> Bool {
+    experimentalFeatures.first(where: { $0.id == id })?.enabled ?? false
+  }
+
+  func setExperimentalFeature(_ id: String, enabled: Bool) async {
+    let result = await runBackend("experimental-set", id, enabled ? "1" : "0")
+    if let response = decode(ExperimentalStateResponse.self, from: result) {
+      experimentalFeatures = response.features
+      experimentalMessage = enabled ? "Experimental feature enabled." : "Experimental feature disabled."
+      if id == "desktop_pilot" {
+        await loadExperimentalSettings()
+      }
+    } else if let error = decode(CoreErrorResponse.self, from: result) {
+      experimentalMessage = error.error
+    }
+  }
+
+  func observeDesktopPilot() async {
+    let result = await runBackend("desktop-pilot-observe")
+    if let response = decode(DesktopPilotObservationResponse.self, from: result), response.success {
+      desktopPilotMessage = response.snapshotPath.isEmpty ? "Observation recorded." : response.snapshotPath
+      await loadExperimentalSettings()
+    } else if let error = decode(CoreErrorResponse.self, from: result) {
+      desktopPilotMessage = error.error
     }
   }
 
@@ -11358,6 +11480,84 @@ private struct CoreActionIDResponse: Decodable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     success = container.decodeFlexibleBool(forKey: .success)
     id = (try? container.decode(String.self, forKey: .id)) ?? ""
+  }
+}
+
+private struct ExperimentalStateResponse: Decodable {
+  let success: Bool
+  let path: String
+  let features: [ExperimentalFeature]
+
+  enum CodingKeys: String, CodingKey {
+    case success, path, features
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    features = (try? container.decode([ExperimentalFeature].self, forKey: .features)) ?? []
+  }
+}
+
+private struct ExperimentalFeature: Identifiable, Decodable, Hashable {
+  let id: String
+  let name: String
+  let description: String
+  let tab: String
+  let enabled: Bool
+  let status: String
+  let health: String
+
+  enum CodingKeys: String, CodingKey {
+    case id, name, description, tab, enabled, status, health
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = (try? container.decode(String.self, forKey: .id)) ?? UUID().uuidString
+    name = (try? container.decode(String.self, forKey: .name)) ?? id.replacingOccurrences(of: "_", with: " ")
+    description = (try? container.decode(String.self, forKey: .description)) ?? ""
+    tab = (try? container.decode(String.self, forKey: .tab)) ?? "experimental"
+    enabled = container.decodeFlexibleBool(forKey: .enabled)
+    status = (try? container.decode(String.self, forKey: .status)) ?? ""
+    health = (try? container.decode(String.self, forKey: .health)) ?? ""
+  }
+}
+
+private struct DesktopPilotState: Decodable {
+  let enabled: Bool
+  let path: String
+  let writePolicy: String
+
+  enum CodingKeys: String, CodingKey {
+    case enabled, path
+    case writePolicy = "write_policy"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    enabled = container.decodeFlexibleBool(forKey: .enabled)
+    path = (try? container.decode(String.self, forKey: .path)) ?? ""
+    writePolicy = (try? container.decode(String.self, forKey: .writePolicy)) ?? ""
+  }
+}
+
+private struct DesktopPilotObservationResponse: Decodable {
+  let success: Bool
+  let id: String
+  let snapshotPath: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, id
+    case snapshotPath = "snapshot_path"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success)
+    id = (try? container.decode(String.self, forKey: .id)) ?? ""
+    snapshotPath = (try? container.decode(String.self, forKey: .snapshotPath)) ?? ""
   }
 }
 

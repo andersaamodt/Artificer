@@ -24,6 +24,18 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native Settings should restore Git policy controls: $file" >&2
     exit 1
   }
+  grep -q 'ExperimentalPreferencesTab(model: model)' "$file" || {
+    printf '%s\n' "Native Settings should expose experimental feature switches: $file" >&2
+    exit 1
+  }
+  grep -q 'Knowledge graph ingest' "$file" || {
+    printf '%s\n' "Native Self-improve settings should expose Knowledge Graph Ingest as an evidence source: $file" >&2
+    exit 1
+  }
+  grep -q 'desktop-pilot-state' "$file" || {
+    printf '%s\n' "Native Experimental settings should expose Desktop Pilot status through the backend: $file" >&2
+    exit 1
+  }
   if grep -q 'VoiceControlPreferencesTab(model: model)\|PreferencesTabDescriptor(id: "voice-control"' "$file"; then
     printf '%s\n' "Native Settings should not expose the removed voice-command preferences tab: $file" >&2
     exit 1
@@ -127,7 +139,23 @@ for action in \
   git-runtime-settings-set \
   command-rules-list \
   command-rules-clear \
-  command-rule-delete
+  command-rule-delete \
+  experimental-state \
+  experimental-set \
+  desktop-pilot-state \
+  desktop-pilot-observe \
+  desktop-pilot-plan \
+  desktop-pilot-act \
+  desktop-pilot-verify \
+  desktop-pilot-audit \
+  verification-state \
+  verification-predict \
+  verification-record \
+  verification-audit \
+  cognitive-workspace-state \
+  cognitive-workspace-publish \
+  cognitive-workspace-list \
+  cognitive-workspace-audit
 do
   grep -q "$action" "$backend" || {
     printf '%s\n' "Native backend should expose $action" >&2

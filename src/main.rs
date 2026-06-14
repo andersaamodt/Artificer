@@ -70,6 +70,10 @@ fn run(args: Vec<String>) -> Result<()> {
         "startup-sidebar" => startup_sidebar(),
         "desktop-snapshot" => desktop_snapshot(),
         "run-context" => run_context(&args[2..]),
+        "experimental" => experimental(&args[2..]),
+        "desktop-pilot" => desktop_pilot(&args[2..]),
+        "verification" => verification(&args[2..]),
+        "cognitive-workspace" => cognitive_workspace(&args[2..]),
         "memory" => memory(&args[2..]),
         "image" => image(&args[2..]),
         "macos-control" => macos_control(&args[2..]),
@@ -80,7 +84,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, memory, image, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -189,6 +193,48 @@ fn capability_registry() -> Vec<Capability> {
             description: "Fast local desktop/runtime snapshot for native UI and reasoning context.",
         },
         Capability {
+            id: "desktop_pilot",
+            name: "Desktop Pilot",
+            status: experimental_feature_status("desktop_pilot"),
+            scope: "observe-plan-act-verify",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: experimental_feature_health("desktop_pilot"),
+            description: "Bounded full-system piloting layer over structured desktop control with prediction, action, evidence, and verification records.",
+        },
+        Capability {
+            id: "verification_policy",
+            name: "Verification Policy",
+            status: experimental_feature_status("verification_policy"),
+            scope: "prediction-evidence-records",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 1,
+            promotion_target: "wire prediction and evidence records into high-risk run finalization paths",
+            health: experimental_feature_health("verification_policy"),
+            description: "Typed claims, expected observations, falsifiers, and verification outcomes for risky actions.",
+        },
+        Capability {
+            id: "cognitive_workspace",
+            name: "Cognitive Workspace",
+            status: experimental_feature_status("cognitive_workspace"),
+            scope: "workspace-blackboard",
+            governed: true,
+            kind: "core",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 1,
+            promotion_target: "publish concise typed hypotheses, evidence, blockers, and tool requests as run sidecars",
+            health: experimental_feature_health("cognitive_workspace"),
+            description: "Shared typed blackboard for operational state without leaking hidden reasoning into transcripts.",
+        },
+        Capability {
             id: "governed_work_kernel",
             name: "Governed Work Kernel",
             status: if governed_kernel_ready {
@@ -269,6 +315,90 @@ fn capability_registry() -> Vec<Capability> {
             promotion_target: "compile selected state projections after benchmark summaries are stable",
             health: readiness_health(self_improve_ready),
             description: "Capability benchmarks, improvement proposals, controller variants, failure taxonomy, and plugin lifecycle.",
+        },
+        Capability {
+            id: "memory_evolution",
+            name: "Memory evolution",
+            status: experimental_feature_status("memory_evolution"),
+            scope: "memory-projection",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 2,
+            promotion_target: "add shadow consolidation, conflict handling, freshness, and benchmarked recall promotion",
+            health: experimental_feature_health("memory_evolution"),
+            description: "Shadow consolidation and conflict-aware projection from raw traces into active memory.",
+        },
+        Capability {
+            id: "knowledge_graph_ingest",
+            name: "Knowledge Graph Ingest",
+            status: experimental_feature_status("knowledge_graph_ingest"),
+            scope: "self-improve-evidence",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 2,
+            promotion_target: "extract claims, evidence, methods, contradictions, and reusable mechanisms from research/source packs",
+            health: experimental_feature_health("knowledge_graph_ingest"),
+            description: "Self-improvement evidence faculty for turning papers, docs, and source packs into agent-native knowledge objects.",
+        },
+        Capability {
+            id: "formal_check",
+            name: "Formal Check",
+            status: experimental_feature_status("formal_check"),
+            scope: "invariants-and-contracts",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 3,
+            promotion_target: "add narrow invariant/spec checks for shell contracts, permissions, migrations, and queue transitions",
+            health: experimental_feature_health("formal_check"),
+            description: "Selective formalization loop for high-risk invariants rather than broad proof attempts.",
+        },
+        Capability {
+            id: "run_interpretability",
+            name: "Run Interpretability",
+            status: experimental_feature_status("run_interpretability"),
+            scope: "failure-attribution",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 3,
+            promotion_target: "cluster failures by perception, planning, execution, stale state, and model reasoning evidence",
+            health: experimental_feature_health("run_interpretability"),
+            description: "Operational attribution reports for why a run succeeded, failed, or chose a risky action.",
+        },
+        Capability {
+            id: "harness_evolution",
+            name: "Harness Evolution",
+            status: experimental_feature_status("harness_evolution"),
+            scope: "governed-self-improvement",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 4,
+            promotion_target: "promote isolated harness candidates through proposed, trial, shadow, active, adopted, and archived states",
+            health: experimental_feature_health("harness_evolution"),
+            description: "Rollbackable self-improvement lane for test harness and controller improvements.",
+        },
+        Capability {
+            id: "artifact_regenerator",
+            name: "Artifact Regenerator",
+            status: experimental_feature_status("artifact_regenerator"),
+            scope: "whole-artifact-revision",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 5,
+            promotion_target: "route whole-artifact edits to explicitly configured specialist or future diffusion-style models",
+            health: experimental_feature_health("artifact_regenerator"),
+            description: "Experimental slot for non-chat or specialist artifact revision models.",
         },
         Capability {
             id: "capability_benchmark",
@@ -697,6 +827,473 @@ fn safe_context_component(value: &str, label: &str) -> Result<String> {
         return Err(CoreError::new(format!("invalid run context {label}")).into());
     }
     Ok(value.to_string())
+}
+
+const EXPERIMENTAL_FEATURES: &[(&str, &str, &str, &str)] = &[
+    (
+        "desktop_pilot",
+        "Desktop Pilot",
+        "Full-system piloting through bounded observe, plan, act, and verify records.",
+        "experimental",
+    ),
+    (
+        "verification_policy",
+        "Verification Policy",
+        "Prediction, evidence, falsifier, and outcome records for risky work.",
+        "experimental",
+    ),
+    (
+        "cognitive_workspace",
+        "Cognitive Workspace",
+        "Typed blackboard for hypotheses, evidence, blockers, and tool requests.",
+        "experimental",
+    ),
+    (
+        "memory_evolution",
+        "Memory Evolution",
+        "Shadow consolidation and conflict-aware projection for durable memory.",
+        "experimental",
+    ),
+    (
+        "knowledge_graph_ingest",
+        "Knowledge Graph Ingest",
+        "Self-improvement evidence extraction from papers, docs, and source packs.",
+        "self-improve",
+    ),
+    (
+        "formal_check",
+        "Formal Check",
+        "Selective invariant and specification checks for high-risk contracts.",
+        "experimental",
+    ),
+    (
+        "run_interpretability",
+        "Run Interpretability",
+        "Operational attribution reports for run decisions and failures.",
+        "experimental",
+    ),
+    (
+        "harness_evolution",
+        "Harness Evolution",
+        "Governed harness candidates with trial, shadow, promotion, and rollback states.",
+        "experimental",
+    ),
+    (
+        "artifact_regenerator",
+        "Artifact Regenerator",
+        "Specialist model slot for whole-artifact revision and regeneration.",
+        "experimental",
+    ),
+];
+
+fn experimental(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => experimental_state(),
+        "set" => {
+            let feature = require_arg(args, "--feature")?;
+            let enabled = require_arg(args, "--enabled")?;
+            set_experimental_feature(&feature, is_true(&enabled))
+        }
+        other => Err(CoreError::new(format!("unsupported experimental command: {other}")).into()),
+    }
+}
+
+fn experimental_state() -> Result<()> {
+    let features = EXPERIMENTAL_FEATURES
+        .iter()
+        .map(|(id, name, description, tab)| {
+            format!(
+                "{{\"id\":{},\"name\":{},\"description\":{},\"tab\":{},\"enabled\":{},\"status\":{},\"health\":{}}}",
+                json_string(id),
+                json_string(name),
+                json_string(description),
+                json_string(tab),
+                json_bool(experimental_feature_enabled(id)),
+                json_string(&experimental_feature_status(id)),
+                json_string(&experimental_feature_health(id))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    println!(
+        "{{\"success\":true,\"path\":{},\"features\":[{features}]}}",
+        json_string_path(&experimental_features_file())
+    );
+    Ok(())
+}
+
+fn set_experimental_feature(feature: &str, enabled: bool) -> Result<()> {
+    validate_experimental_feature(feature)?;
+    let file = experimental_features_file();
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut entries = read_experimental_features();
+    entries.insert(feature.to_string(), enabled);
+    let mut lines = entries
+        .iter()
+        .map(|(key, value)| format!("{key}={}", if *value { "1" } else { "0" }))
+        .collect::<Vec<_>>();
+    lines.sort();
+    fs::write(&file, format!("{}\n", lines.join("\n")))?;
+    record_capability_event(
+        "experimental-feature-set",
+        feature,
+        if enabled { "enabled" } else { "disabled" },
+        true,
+    )?;
+    experimental_state()
+}
+
+fn validate_experimental_feature(feature: &str) -> Result<()> {
+    if EXPERIMENTAL_FEATURES
+        .iter()
+        .any(|(id, _, _, _)| *id == feature)
+    {
+        Ok(())
+    } else {
+        Err(CoreError::new(format!("unsupported experimental feature: {feature}")).into())
+    }
+}
+
+fn experimental_feature_status(feature: &str) -> String {
+    if experimental_feature_enabled(feature) {
+        "experimental-enabled".to_string()
+    } else {
+        "experimental-disabled".to_string()
+    }
+}
+
+fn experimental_feature_health(feature: &str) -> String {
+    if experimental_feature_enabled(feature) {
+        "active".to_string()
+    } else {
+        "disabled".to_string()
+    }
+}
+
+fn experimental_feature_enabled(feature: &str) -> bool {
+    read_experimental_features()
+        .get(feature)
+        .copied()
+        .unwrap_or(false)
+}
+
+fn read_experimental_features() -> HashMap<String, bool> {
+    fs::read_to_string(experimental_features_file())
+        .map(|contents| {
+            contents
+                .lines()
+                .filter_map(|line| {
+                    let (key, value) = line.split_once('=')?;
+                    if validate_experimental_feature(key).is_ok() {
+                        Some((key.to_string(), is_true(value)))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn desktop_pilot(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => desktop_pilot_state(),
+        "observe" => desktop_pilot_observe(),
+        "plan" => {
+            let goal = require_arg(args, "--goal")?;
+            let expected = arg_value(args, "--expected").unwrap_or_default();
+            let falsifier = arg_value(args, "--falsifier").unwrap_or_default();
+            desktop_pilot_plan(&goal, &expected, &falsifier)
+        }
+        "act" => {
+            let action = require_arg(args, "--action")?;
+            let expected = arg_value(args, "--expected").unwrap_or_default();
+            desktop_pilot_act(&action, args, &expected)
+        }
+        "verify" => {
+            let prediction_id = arg_value(args, "--prediction-id").unwrap_or_default();
+            let outcome = require_arg(args, "--outcome")?;
+            let evidence = arg_value(args, "--evidence").unwrap_or_default();
+            desktop_pilot_verify(&prediction_id, &outcome, &evidence)
+        }
+        "audit" => print_file_as_json_lines(&desktop_pilot_file(), "events"),
+        other => Err(CoreError::new(format!("unsupported desktop-pilot command: {other}")).into()),
+    }
+}
+
+fn desktop_pilot_state() -> Result<()> {
+    let enabled = experimental_feature_enabled("desktop_pilot");
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"mode\":\"observe-plan-act-verify\",\"actions\":[\"observe\",\"plan\",\"act\",\"verify\",\"audit\"],\"write_policy\":\"one-bounded-action-then-verify\",\"primitive_actions\":[\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"]}}",
+        json_bool(enabled),
+        json_string_path(&desktop_pilot_file())
+    );
+    Ok(())
+}
+
+fn desktop_pilot_observe() -> Result<()> {
+    let id = new_id("pilot-observe");
+    let snapshot = desktop_snapshot_file()?
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+    append_jsonl(
+        &desktop_pilot_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"desktop-pilot-observation\",\"snapshot_path\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(&snapshot),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"snapshot_path\":{},\"next\":\"plan\"}}",
+        json_string(&id),
+        json_string(&snapshot)
+    );
+    Ok(())
+}
+
+fn desktop_pilot_plan(goal: &str, expected: &str, falsifier: &str) -> Result<()> {
+    reject_control_value(goal, "pilot goal")?;
+    let id = new_id("pilot-plan");
+    append_jsonl(
+        &desktop_pilot_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"desktop-pilot-plan\",\"goal\":{},\"expected\":{},\"falsifier\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(goal),
+            json_string(expected),
+            json_string(falsifier),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"next\":\"act\"}}",
+        json_string(&id)
+    );
+    Ok(())
+}
+
+fn desktop_pilot_act(action: &str, args: &[String], expected: &str) -> Result<()> {
+    if !experimental_feature_enabled("desktop_pilot") {
+        return Err(CoreError::new("desktop pilot is disabled in Experimental preferences").into());
+    }
+    let action_id = new_id("pilot-act");
+    let success = match action {
+        "open-url" => desktop_open_url_apply(&require_arg(args, "--url")?)?,
+        "open-app" => desktop_open_app_apply(&require_arg(args, "--name")?)?,
+        "reveal-path" => desktop_reveal_path_apply(&require_arg(args, "--path")?)?,
+        "type-text" => desktop_type_text_apply(&require_arg(args, "--text")?)?,
+        "set-focused-value" => {
+            let app = arg_value(args, "--app");
+            desktop_set_focused_value_apply(&require_arg(args, "--text")?, app.as_deref())?
+        }
+        "click" => {
+            desktop_click_apply(require_i32_arg(args, "--x")?, require_i32_arg(args, "--y")?)?
+        }
+        "click-label" => {
+            let app = arg_value(args, "--app");
+            desktop_click_label_apply(&require_arg(args, "--label")?, app.as_deref())?
+        }
+        "scroll" => desktop_scroll_apply(require_i32_arg(args, "--amount")?)?,
+        "keystroke" => desktop_keystroke_apply(&require_arg(args, "--key")?)?,
+        _ => {
+            return Err(
+                CoreError::new(format!("unsupported desktop pilot action: {action}")).into(),
+            )
+        }
+    };
+    append_jsonl(
+        &desktop_pilot_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"desktop-pilot-action\",\"action\":{},\"expected\":{},\"success\":{},\"created_at\":{}}}",
+            json_string(&action_id),
+            json_string(action),
+            json_string(expected),
+            json_bool(success),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":{},\"id\":{},\"action\":{},\"next\":\"verify\"}}",
+        json_bool(success),
+        json_string(&action_id),
+        json_string(action)
+    );
+    Ok(())
+}
+
+fn desktop_pilot_verify(prediction_id: &str, outcome: &str, evidence: &str) -> Result<()> {
+    reject_control_value(outcome, "pilot verification outcome")?;
+    let id = new_id("pilot-verify");
+    append_jsonl(
+        &desktop_pilot_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"desktop-pilot-verification\",\"prediction_id\":{},\"outcome\":{},\"evidence\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(prediction_id),
+            json_string(outcome),
+            json_string(evidence),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!("{{\"success\":true,\"id\":{}}}", json_string(&id));
+    Ok(())
+}
+
+fn verification(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => verification_state(),
+        "predict" => {
+            let claim = require_arg(args, "--claim")?;
+            let expected = require_arg(args, "--expected")?;
+            let falsifier = arg_value(args, "--falsifier").unwrap_or_default();
+            let scope = arg_value(args, "--scope").unwrap_or_else(|| "run".to_string());
+            verification_predict(&scope, &claim, &expected, &falsifier)
+        }
+        "record" => {
+            let prediction_id = arg_value(args, "--prediction-id").unwrap_or_default();
+            let outcome = require_arg(args, "--outcome")?;
+            let evidence = arg_value(args, "--evidence").unwrap_or_default();
+            verification_record(&prediction_id, &outcome, &evidence)
+        }
+        "audit" => print_file_as_json_lines(&verification_file(), "events"),
+        other => Err(CoreError::new(format!("unsupported verification command: {other}")).into()),
+    }
+}
+
+fn verification_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"record_model\":\"claim-expected-falsifier-outcome-evidence\",\"commands\":[\"predict\",\"record\",\"audit\"]}}",
+        json_bool(experimental_feature_enabled("verification_policy")),
+        json_string_path(&verification_file())
+    );
+    Ok(())
+}
+
+fn verification_predict(scope: &str, claim: &str, expected: &str, falsifier: &str) -> Result<()> {
+    reject_control_value(scope, "verification scope")?;
+    reject_control_value(claim, "verification claim")?;
+    reject_control_value(expected, "verification expected observation")?;
+    let id = new_id("verify-pred");
+    append_jsonl(
+        &verification_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"verification-prediction\",\"scope\":{},\"claim\":{},\"expected\":{},\"falsifier\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(scope),
+            json_string(claim),
+            json_string(expected),
+            json_string(falsifier),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!("{{\"success\":true,\"id\":{}}}", json_string(&id));
+    Ok(())
+}
+
+fn verification_record(prediction_id: &str, outcome: &str, evidence: &str) -> Result<()> {
+    reject_control_value(outcome, "verification outcome")?;
+    let id = new_id("verify-out");
+    append_jsonl(
+        &verification_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"verification-outcome\",\"prediction_id\":{},\"outcome\":{},\"evidence\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(prediction_id),
+            json_string(outcome),
+            json_string(evidence),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!("{{\"success\":true,\"id\":{}}}", json_string(&id));
+    Ok(())
+}
+
+fn cognitive_workspace(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => cognitive_workspace_state(),
+        "publish" => {
+            let kind = require_arg(args, "--kind")?;
+            let summary = require_arg(args, "--summary")?;
+            let evidence = arg_value(args, "--evidence").unwrap_or_default();
+            let workspace_id = arg_value(args, "--workspace-id").unwrap_or_default();
+            let conversation_id = arg_value(args, "--conversation-id").unwrap_or_default();
+            cognitive_workspace_publish(&kind, &summary, &evidence, &workspace_id, &conversation_id)
+        }
+        "list" => cognitive_workspace_list(),
+        "audit" => print_file_as_json_lines(&cognitive_workspace_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported cognitive-workspace command: {other}")).into())
+        }
+    }
+}
+
+fn cognitive_workspace_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"entry_kinds\":[\"hypothesis\",\"evidence\",\"blocker\",\"tool-request\",\"decision\",\"risk\"],\"visibility\":\"typed-operational-state-not-hidden-reasoning\"}}",
+        json_bool(experimental_feature_enabled("cognitive_workspace")),
+        json_string_path(&cognitive_workspace_file())
+    );
+    Ok(())
+}
+
+fn cognitive_workspace_publish(
+    kind: &str,
+    summary: &str,
+    evidence: &str,
+    workspace_id: &str,
+    conversation_id: &str,
+) -> Result<()> {
+    if !experimental_feature_enabled("cognitive_workspace") {
+        return Err(
+            CoreError::new("cognitive workspace is disabled in Experimental preferences").into(),
+        );
+    }
+    validate_workspace_entry_kind(kind)?;
+    reject_control_value(summary, "cognitive workspace summary")?;
+    let id = new_id("workspace");
+    append_jsonl(
+        &cognitive_workspace_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"cognitive-workspace-entry\",\"entry_kind\":{},\"summary\":{},\"evidence\":{},\"workspace_id\":{},\"conversation_id\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(kind),
+            json_string(summary),
+            json_string(evidence),
+            json_string(workspace_id),
+            json_string(conversation_id),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!("{{\"success\":true,\"id\":{}}}", json_string(&id));
+    Ok(())
+}
+
+fn cognitive_workspace_list() -> Result<()> {
+    let entries = fs::read_to_string(cognitive_workspace_file())
+        .map(|contents| {
+            contents
+                .lines()
+                .rev()
+                .take(40)
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    print_json_line_array("entries", &entries)
+}
+
+fn validate_workspace_entry_kind(kind: &str) -> Result<()> {
+    match kind {
+        "hypothesis" | "evidence" | "blocker" | "tool-request" | "decision" | "risk" => Ok(()),
+        _ => Err(CoreError::new(format!(
+            "unsupported cognitive workspace entry kind: {kind}"
+        ))
+        .into()),
+    }
 }
 
 fn relevant_memories(prompt: &str, limit: usize) -> Vec<MemoryRecord> {
@@ -1331,17 +1928,28 @@ end tell
 }
 
 fn desktop_open_url(url: &str) -> Result<()> {
+    let success = desktop_open_url_apply(url)?;
+    record_desktop_control("open-url", &format!("url={url}"), success)?;
+    print_control_result("open-url", success)
+}
+
+fn desktop_open_url_apply(url: &str) -> Result<bool> {
     reject_control_value(url, "url")?;
     let success = if env::consts::OS == "macos" {
         command_status("open", [OsStr::new(url)])?
     } else {
         command_status("xdg-open", [OsStr::new(url)])?
     };
-    record_desktop_control("open-url", &format!("url={url}"), success)?;
-    print_control_result("open-url", success)
+    Ok(success)
 }
 
 fn desktop_open_app(name: &str) -> Result<()> {
+    let success = desktop_open_app_apply(name)?;
+    record_desktop_control("open-app", &format!("name={name}"), success)?;
+    print_control_result("open-app", success)
+}
+
+fn desktop_open_app_apply(name: &str) -> Result<bool> {
     reject_control_value(name, "application name")?;
     let success = if env::consts::OS == "macos" {
         run_osascript(
@@ -1351,11 +1959,16 @@ fn desktop_open_app(name: &str) -> Result<()> {
     } else {
         command_status(name, std::iter::empty::<&OsStr>())?
     };
-    record_desktop_control("open-app", &format!("name={name}"), success)?;
-    print_control_result("open-app", success)
+    Ok(success)
 }
 
 fn desktop_reveal_path(path: &str) -> Result<()> {
+    let success = desktop_reveal_path_apply(path)?;
+    record_desktop_control("reveal-path", &format!("path={path}"), success)?;
+    print_control_result("reveal-path", success)
+}
+
+fn desktop_reveal_path_apply(path: &str) -> Result<bool> {
     reject_control_value(path, "path")?;
     let success = if env::consts::OS == "macos" {
         command_status("open", [OsStr::new("-R"), OsStr::new(path)])?
@@ -1368,11 +1981,16 @@ fn desktop_reveal_path(path: &str) -> Result<()> {
         };
         command_status("xdg-open", [dir.as_os_str()])?
     };
-    record_desktop_control("reveal-path", &format!("path={path}"), success)?;
-    print_control_result("reveal-path", success)
+    Ok(success)
 }
 
 fn desktop_type_text(text: &str) -> Result<()> {
+    let success = desktop_type_text_apply(text)?;
+    record_desktop_control("type-text", "text=<redacted>", success)?;
+    print_control_result("type-text", success)
+}
+
+fn desktop_type_text_apply(text: &str) -> Result<bool> {
     reject_control_value(text, "text")?;
     let success = if env::consts::OS == "macos" {
         run_osascript(
@@ -1389,11 +2007,16 @@ fn desktop_type_text(text: &str) -> Result<()> {
             ],
         )?
     };
-    record_desktop_control("type-text", "text=<redacted>", success)?;
-    print_control_result("type-text", success)
+    Ok(success)
 }
 
 fn desktop_set_focused_value(text: &str, app_name: Option<&str>) -> Result<()> {
+    let success = desktop_set_focused_value_apply(text, app_name)?;
+    record_desktop_control("set-focused-value", "text=<redacted>", success)?;
+    print_control_result("set-focused-value", success)
+}
+
+fn desktop_set_focused_value_apply(text: &str, app_name: Option<&str>) -> Result<bool> {
     reject_control_value(text, "text")?;
     let success = if env::consts::OS == "macos" {
         let script = r#"
@@ -1418,11 +2041,16 @@ end tell
     } else {
         false
     };
-    record_desktop_control("set-focused-value", "text=<redacted>", success)?;
-    print_control_result("set-focused-value", success)
+    Ok(success)
 }
 
 fn desktop_click(x: i32, y: i32) -> Result<()> {
+    let success = desktop_click_apply(x, y)?;
+    record_desktop_control("click", &format!("x={x} y={y}"), success)?;
+    print_control_result("click", success)
+}
+
+fn desktop_click_apply(x: i32, y: i32) -> Result<bool> {
     reject_coordinate(x, "x")?;
     reject_coordinate(y, "y")?;
     let success = if env::consts::OS == "macos" {
@@ -1439,11 +2067,16 @@ fn desktop_click(x: i32, y: i32) -> Result<()> {
             ],
         )?
     };
-    record_desktop_control("click", &format!("x={x} y={y}"), success)?;
-    print_control_result("click", success)
+    Ok(success)
 }
 
 fn desktop_click_label(label: &str, app_name: Option<&str>) -> Result<()> {
+    let success = desktop_click_label_apply(label, app_name)?;
+    record_desktop_control("click-label", &format!("label={label}"), success)?;
+    print_control_result("click-label", success)
+}
+
+fn desktop_click_label_apply(label: &str, app_name: Option<&str>) -> Result<bool> {
     reject_control_value(label, "label")?;
     let success = if env::consts::OS == "macos" {
         let script = r#"
@@ -1516,11 +2149,16 @@ end tell
     } else {
         false
     };
-    record_desktop_control("click-label", &format!("label={label}"), success)?;
-    print_control_result("click-label", success)
+    Ok(success)
 }
 
 fn desktop_scroll(amount: i32) -> Result<()> {
+    let success = desktop_scroll_apply(amount)?;
+    record_desktop_control("scroll", &format!("amount={amount}"), success)?;
+    print_control_result("scroll", success)
+}
+
+fn desktop_scroll_apply(amount: i32) -> Result<bool> {
     if amount == 0 || amount.abs() > 50 {
         return Err(CoreError::new("invalid desktop control scroll amount").into());
     }
@@ -1534,11 +2172,16 @@ fn desktop_scroll(amount: i32) -> Result<()> {
         }
         ok
     };
-    record_desktop_control("scroll", &format!("amount={amount}"), success)?;
-    print_control_result("scroll", success)
+    Ok(success)
 }
 
 fn desktop_keystroke(key: &str) -> Result<()> {
+    let success = desktop_keystroke_apply(key)?;
+    record_desktop_control("keystroke", &format!("key={key}"), success)?;
+    print_control_result("keystroke", success)
+}
+
+fn desktop_keystroke_apply(key: &str) -> Result<bool> {
     reject_control_value(key, "key")?;
     let success = if env::consts::OS == "macos" {
         run_osascript(
@@ -1548,8 +2191,7 @@ fn desktop_keystroke(key: &str) -> Result<()> {
     } else {
         command_status("xdotool", [OsStr::new("key"), OsStr::new(key)])?
     };
-    record_desktop_control("keystroke", &format!("key={key}"), success)?;
-    print_control_result("keystroke", success)
+    Ok(success)
 }
 
 fn run_osascript(script: &str, envs: &[(&str, &str)]) -> Result<bool> {
@@ -1676,45 +2318,42 @@ fn reject_coordinate(value: i32, label: &str) -> Result<()> {
 }
 
 fn desktop_screen_snapshot() -> Result<()> {
-    let dir = state_root().join("desktop-snapshots");
-    fs::create_dir_all(&dir)?;
-    let output = dir.join(format!("{}.png", new_id("screen")));
-    let mut attempted = Vec::new();
-    if env::consts::OS == "macos" {
-        attempted.push("screencapture");
-        if command_status("screencapture", ["-x".as_ref(), output.as_os_str()])? && output.is_file()
-        {
+    match desktop_snapshot_file()? {
+        Some(output) => {
             println!(
                 "{{\"success\":true,\"path\":{},\"method\":\"screencapture\"}}",
                 json_string_path(&output)
             );
-            return Ok(());
+        }
+        None => {
+            println!(
+                "{{\"success\":false,\"error\":\"desktop snapshot command was unavailable or denied\",\"attempted\":\"screencapture,gnome-screenshot,grim\"}}"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn desktop_snapshot_file() -> Result<Option<PathBuf>> {
+    let dir = state_root().join("desktop-snapshots");
+    fs::create_dir_all(&dir)?;
+    let output = dir.join(format!("{}.png", new_id("screen")));
+    if env::consts::OS == "macos" {
+        if command_status("screencapture", ["-x".as_ref(), output.as_os_str()])? && output.is_file()
+        {
+            return Ok(Some(output));
         }
     } else {
-        attempted.push("gnome-screenshot");
         if command_status("gnome-screenshot", ["-f".as_ref(), output.as_os_str()])?
             && output.is_file()
         {
-            println!(
-                "{{\"success\":true,\"path\":{},\"method\":\"gnome-screenshot\"}}",
-                json_string_path(&output)
-            );
-            return Ok(());
+            return Ok(Some(output));
         }
-        attempted.push("grim");
         if command_status("grim", [output.as_os_str()])? && output.is_file() {
-            println!(
-                "{{\"success\":true,\"path\":{},\"method\":\"grim\"}}",
-                json_string_path(&output)
-            );
-            return Ok(());
+            return Ok(Some(output));
         }
     }
-    println!(
-        "{{\"success\":false,\"error\":\"desktop snapshot command was unavailable or denied\",\"attempted\":{}}}",
-        json_string(&attempted.join(","))
-    );
-    Ok(())
+    Ok(None)
 }
 
 fn background_agents(args: &[String]) -> Result<()> {
@@ -1902,6 +2541,26 @@ fn artifact_index_file() -> PathBuf {
     state_root().join("artifacts.jsonl")
 }
 
+fn experimental_features_file() -> PathBuf {
+    config_root().join("experimental-features.env")
+}
+
+fn desktop_pilot_file() -> PathBuf {
+    state_root().join("desktop-pilot.jsonl")
+}
+
+fn verification_file() -> PathBuf {
+    state_root().join("verification.jsonl")
+}
+
+fn cognitive_workspace_file() -> PathBuf {
+    state_root().join("cognitive-workspace.jsonl")
+}
+
+fn capability_events_file() -> PathBuf {
+    state_root().join("capability-events.jsonl")
+}
+
 fn image_dir() -> PathBuf {
     state_root().join("artifacts/images")
 }
@@ -1949,6 +2608,21 @@ fn record_artifact(id: &str, kind: &str, provider: &str, prompt: &str, path: &Pa
             json_string(provider),
             json_string(prompt),
             json_string_path(path),
+            json_string(&timestamp_string())
+        ),
+    )
+}
+
+fn record_capability_event(action: &str, feature: &str, detail: &str, success: bool) -> Result<()> {
+    append_jsonl(
+        &capability_events_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"capability-event\",\"action\":{},\"feature\":{},\"detail\":{},\"success\":{},\"created_at\":{}}}",
+            json_string(&new_id("cap")),
+            json_string(action),
+            json_string(feature),
+            json_string(detail),
+            json_bool(success),
             json_string(&timestamp_string())
         ),
     )

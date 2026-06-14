@@ -127,6 +127,12 @@ Durable native UI Preferences live in
 state lives under `${XDG_STATE_HOME:-$HOME/.local/state}/artificer-native`.
 Native SwiftPM scratch output for the macOS desktop build lives under
 `${XDG_STATE_HOME:-$HOME/.local/state}/artificer/native-macos-swift`.
+Compiled-core capability settings live under
+`${XDG_CONFIG_HOME:-$HOME/.config}/artificer/core`, including experimental
+faculty switches. Compiled-core audit state lives under
+`${XDG_STATE_HOME:-$HOME/.local/state}/artificer/core`, including desktop
+pilot, verification, cognitive workspace, memory, artifacts, and resident-agent
+records.
 
 Implemented natively:
 

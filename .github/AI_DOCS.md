@@ -60,6 +60,10 @@
 - When a broad governed run reaches a deeper verified frontier later in the same session, finalization must discard any preserved shallow verify summary and regenerate the final from the deepest verified phase. Earlier scaffold-only wording is stale evidence once runtime-shell or later readiness has been proved.
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
+- Full-system piloting must go through `artificer-core desktop-pilot` observe/plan/act/verify records. Keep pilot actions one bounded step at a time, gated by the Experimental feature switch, and backed by structured desktop-control primitives.
+- Verification records belong in `artificer-core verification` as claim/expected/falsifier/outcome/evidence data. Use them to support risky action completion instead of relying on conversational claims.
+- Cognitive workspace entries belong in `artificer-core cognitive-workspace` as concise typed operational state. Do not store hidden reasoning traces there; publish hypotheses, evidence, blockers, tool requests, decisions, and risks.
+- Experimental faculties must be declared through the compiled-core experimental registry and surfaced in native Preferences. Keep execution disabled when the switch is off even if schemas and audit files exist.
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.
 - Native preferences should expose typed core capability panels when a capability becomes operational, not just a readiness row.
