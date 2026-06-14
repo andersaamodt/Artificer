@@ -1023,6 +1023,7 @@ for required_runtime_shell_path in \
   data/runtime-shell-contract.json \
   data/runtime-action-contract.json \
   data/product-workflow-contract.json \
+  data/mobile-ux-surface-contract.json \
   data/local-state-mutation-contract.json \
   data/device-smoke-contract.json \
   data/release-readiness-contract.json \
@@ -1033,6 +1034,8 @@ for required_runtime_shell_path in \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
   scripts/verify-product-workflows.sh \
+  scripts/collect-mobile-ux-surface.sh \
+  scripts/verify-mobile-ux-surface.sh \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
   scripts/verify-device-smoke.sh \
@@ -1050,12 +1053,12 @@ do
   }
 done
 
-(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/collect-mobile-ux-surface.sh >/dev/null && sh scripts/verify-mobile-ux-surface.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
   printf '%s\n' "runtime-shell generated project did not validate" >&2
   exit 1
 }
 
-(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/collect-mobile-ux-surface.sh >/dev/null && sh scripts/verify-mobile-ux-surface.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null) || {
   printf '%s\n' "runtime-shell renderer should be idempotent across reruns" >&2
   exit 1
 }
@@ -1082,6 +1085,8 @@ for generated_script in \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
   scripts/verify-product-workflows.sh \
+  scripts/collect-mobile-ux-surface.sh \
+  scripts/verify-mobile-ux-surface.sh \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
   scripts/verify-device-smoke.sh \
@@ -1105,6 +1110,8 @@ for restricted_script in \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
   scripts/verify-product-workflows.sh \
+  scripts/collect-mobile-ux-surface.sh \
+  scripts/verify-mobile-ux-surface.sh \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
   scripts/verify-device-smoke.sh \
@@ -1208,6 +1215,11 @@ grep -q 'simulation preview prepared: move jurisdiction' "${XDG_STATE_HOME:-$HOM
 
 grep -q 'declaration-first discovery' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/product-workflows.json" || {
   printf '%s\n' "product-workflow verifier should record local discovery evidence" >&2
+  exit 1
+}
+
+grep -q 'mobile UX surface evidence only' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/mobile-ux-surface.json" || {
+  printf '%s\n' "mobile UX surface verifier should record bounded surface evidence" >&2
   exit 1
 }
 

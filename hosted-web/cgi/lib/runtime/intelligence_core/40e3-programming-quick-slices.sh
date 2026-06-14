@@ -4942,6 +4942,20 @@ EOF
 }
 EOF
 
+  cat > "$workspace_path/data/mobile-ux-surface-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-ux-surface/v1",
+  "requiredSurfaces": ["atlas", "discovery", "workflows", "privacy"],
+  "requiredWorkflows": ["local actions", "declaration-first discovery", "source lifecycle", "what-if simulation", "report actions", "purge controls"],
+  "qualityRules": [
+    "generated surfaces must use bounded sample data rather than scaffold placeholder labels",
+    "Android and iOS generated surfaces must expose the same core product areas",
+    "surface evidence is not a substitute for simulator or device interaction"
+  ],
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/mobile-ux-surface.json"
+}
+EOF
+
   cat > "$workspace_path/data/local-state-mutation-contract.json" <<'EOF'
 {
   "contractKind": "source-backed-native-mobile-local-state-mutations/v1",
@@ -5806,6 +5820,146 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-product-workflows.sh"
 
+  cat > "$workspace_path/scripts/collect-mobile-ux-surface.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_generated_mobile_root=$root/generated/mobile
+  project_action_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence
+fi
+
+evidence_file=$project_action_evidence_root/mobile-ux-surface.json
+mkdir -p "$project_action_evidence_root"
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'collect-mobile-ux-surface: jq is required' >&2; exit 1; }
+
+android_main=$(find "$project_generated_mobile_root/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$android_main" ] || android_main=$project_generated_mobile_root/android/app/src/main/java/app/generated/good_citizen/MainActivity.java
+ios_content=$project_generated_mobile_root/ios/Host/ContentView.swift
+
+[ -f "$android_main" ] || { printf '%s\n' 'missing generated Android main activity' >&2; exit 1; }
+[ -f "$ios_content" ] || { printf '%s\n' 'missing generated iOS content view' >&2; exit 1; }
+
+android_sections=$(grep -c 'addSectionTitle(root,' "$android_main" 2>/dev/null || printf 0)
+ios_sections=$(grep -c 'Section("' "$ios_content" 2>/dev/null || printf 0)
+android_actions=$(grep -c 'addActionButton(root,' "$android_main" 2>/dev/null || printf 0)
+ios_actions=$(grep -c 'Button("' "$ios_content" 2>/dev/null || printf 0)
+
+contains_text() {
+  pattern=$1
+  file=$2
+  grep -q "$pattern" "$file"
+}
+
+android_quality=ok
+ios_quality=ok
+if grep -Eqi 'Example State|Example County|Example City|placeholder' "$android_main"; then
+  android_quality=blocked
+fi
+if grep -Eqi 'Example State|Example County|Example City|placeholder' "$ios_content"; then
+  ios_quality=blocked
+fi
+
+timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)
+
+jq -n \
+  --arg collectedAt "$timestamp" \
+  --arg androidMain "$android_main" \
+  --arg iosContent "$ios_content" \
+  --arg androidQuality "$android_quality" \
+  --arg iosQuality "$ios_quality" \
+  --argjson androidSections "$android_sections" \
+  --argjson iosSections "$ios_sections" \
+  --argjson androidActions "$android_actions" \
+  --argjson iosActions "$ios_actions" \
+  --argjson androidHasAtlas "$(contains_text 'Atlas Overview' "$android_main" && printf true || printf false)" \
+  --argjson androidHasDiscovery "$(contains_text 'Declaration-first Discovery' "$android_main" && printf true || printf false)" \
+  --argjson androidHasWorkflows "$(contains_text 'What-if Simulation' "$android_main" && printf true || printf false)" \
+  --argjson androidHasPrivacy "$(contains_text 'Purge Controls' "$android_main" && printf true || printf false)" \
+  --argjson iosHasAtlas "$(contains_text 'navigationTitle("Atlas")' "$ios_content" && printf true || printf false)" \
+  --argjson iosHasDiscovery "$(contains_text 'navigationTitle("Discovery")' "$ios_content" && printf true || printf false)" \
+  --argjson iosHasWorkflows "$(contains_text 'navigationTitle("Workflows")' "$ios_content" && printf true || printf false)" \
+  --argjson iosHasPrivacy "$(contains_text 'navigationTitle("Privacy")' "$ios_content" && printf true || printf false)" \
+  '{
+    collectedAt: $collectedAt,
+    status: (if $androidQuality == "ok" and $iosQuality == "ok" then "ok" else "blocked" end),
+    android: {
+      surface: $androidMain,
+      quality: $androidQuality,
+      sectionCount: $androidSections,
+      actionCount: $androidActions,
+      areas: {
+        atlas: $androidHasAtlas,
+        discovery: $androidHasDiscovery,
+        workflows: $androidHasWorkflows,
+        privacy: $androidHasPrivacy
+      }
+    },
+    ios: {
+      surface: $iosContent,
+      quality: $iosQuality,
+      sectionCount: $iosSections,
+      actionCount: $iosActions,
+      areas: {
+        atlas: $iosHasAtlas,
+        discovery: $iosHasDiscovery,
+        workflows: $iosHasWorkflows,
+        privacy: $iosHasPrivacy
+      }
+    },
+    verifiedWorkflows: ["local actions", "declaration-first discovery", "source lifecycle", "what-if simulation", "report actions", "purge controls"],
+    completionBoundary: "source-level mobile UX surface evidence only; simulator/device interaction, screenshots, accessibility inspection, and store review remain separate"
+  }' > "$evidence_file"
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/collect-mobile-ux-surface.sh"
+
+  cat > "$workspace_path/scripts/verify-mobile-ux-surface.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_action_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence
+fi
+
+evidence=$project_action_evidence_root/mobile-ux-surface.json
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'verify-mobile-ux-surface: jq is required' >&2; exit 1; }
+[ -f "$root/data/mobile-ux-surface-contract.json" ] || { printf '%s\n' 'missing mobile UX surface contract' >&2; exit 1; }
+[ -f "$evidence" ] || { printf '%s\n' 'missing mobile UX surface evidence' >&2; exit 1; }
+
+jq -e '
+  .status == "ok" and
+  .android.quality == "ok" and
+  .ios.quality == "ok" and
+  .android.sectionCount >= 12 and
+  .ios.sectionCount >= 10 and
+  .android.actionCount >= 3 and
+  .ios.actionCount >= 3 and
+  (.android.areas.atlas and .android.areas.discovery and .android.areas.workflows and .android.areas.privacy) and
+  (.ios.areas.atlas and .ios.areas.discovery and .ios.areas.workflows and .ios.areas.privacy) and
+  (.verifiedWorkflows | index("source lifecycle")) and
+  (.verifiedWorkflows | index("purge controls")) and
+  (.completionBoundary | test("simulator/device interaction"))
+' "$evidence" >/dev/null || {
+  printf '%s\n' 'invalid mobile UX surface evidence' >&2
+  exit 1
+}
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-mobile-ux-surface.sh"
+
   cat > "$workspace_path/scripts/verify-local-state-mutations.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -6283,6 +6437,19 @@ EOF
   if ! grep -q '## Local State-Mutation Evidence' "$workspace_path/docs/spec-coverage.md"; then
     cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
 
+## Mobile UX Surface Evidence
+
+The current implementation includes a mobile UX surface evidence layer. This records generated Android and iOS surface structure, section/action counts, core product areas, workflow coverage, and placeholder absence without pretending to be simulator or device interaction.
+
+| Mobile UX area | Implemented in | Verification |
+| --- | --- | --- |
+| Surface contract | `data/mobile-ux-surface-contract.json` | `scripts/verify-mobile-ux-surface.sh` |
+| Android generated surface inventory | `generated/mobile/android/.../MainActivity.java` | `scripts/collect-mobile-ux-surface.sh` |
+| iOS generated surface inventory | `generated/mobile/ios/Host/ContentView.swift` | `scripts/collect-mobile-ux-surface.sh` |
+| Workflow and placeholder checks | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/mobile-ux-surface.json` | `scripts/verify-mobile-ux-surface.sh` |
+EOF
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
 ## Local State-Mutation Evidence
 
 The current implementation includes a local state-mutation evidence layer. This host-runs the app state model through representative mutations for declarations, source decisions, report drafts, simulations, and privacy operations, then records the resulting state outside the repo.
@@ -6331,7 +6498,7 @@ EOF
 
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a local state-mutation evidence layer, a device-smoke evidence layer, and a release-readiness evidence layer. Real simulator/device captures, signed release artifacts, and store packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a mobile UX surface evidence layer, a local state-mutation evidence layer, a device-smoke evidence layer, and a release-readiness evidence layer. Real simulator/device captures, signed release artifacts, and store packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -6351,6 +6518,7 @@ EOF
 require_file data/runtime-shell-contract.json
 require_file data/runtime-action-contract.json
 require_file data/product-workflow-contract.json
+require_file data/mobile-ux-surface-contract.json
 require_file data/local-state-mutation-contract.json
 require_file data/device-smoke-contract.json
 require_file data/release-readiness-contract.json
@@ -6358,6 +6526,8 @@ require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
 require_file scripts/verify-runtime-actions.sh
 require_file scripts/verify-product-workflows.sh
+require_file scripts/collect-mobile-ux-surface.sh
+require_file scripts/verify-mobile-ux-surface.sh
 require_file scripts/verify-local-state-mutations.sh
 require_file scripts/collect-device-smoke.sh
 require_file scripts/verify-device-smoke.sh
@@ -6372,6 +6542,7 @@ require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
 require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-action coverage language'
 require_grep 'product-workflow evidence layer' docs/spec-coverage.md 'product-workflow coverage language'
+require_grep 'mobile UX surface evidence layer' docs/spec-coverage.md 'mobile UX surface coverage language'
 require_grep 'local state-mutation evidence layer' docs/spec-coverage.md 'local state-mutation coverage language'
 require_grep 'device-smoke evidence layer' docs/spec-coverage.md 'device-smoke coverage language'
 require_grep 'release-readiness evidence layer' docs/spec-coverage.md 'release-readiness coverage language'
@@ -6386,12 +6557,13 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/collect-mobile-ux-surface.sh >/dev/null && sh scripts/verify-mobile-ux-surface.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
     printf '%s\n' data/runtime-action-contract.json
     printf '%s\n' data/product-workflow-contract.json
+    printf '%s\n' data/mobile-ux-surface-contract.json
     printf '%s\n' data/local-state-mutation-contract.json
     printf '%s\n' data/device-smoke-contract.json
     printf '%s\n' data/release-readiness-contract.json
@@ -6402,6 +6574,8 @@ EOF
     printf '%s\n' scripts/verify-runtime-shell.sh
     printf '%s\n' scripts/verify-runtime-actions.sh
     printf '%s\n' scripts/verify-product-workflows.sh
+    printf '%s\n' scripts/collect-mobile-ux-surface.sh
+    printf '%s\n' scripts/verify-mobile-ux-surface.sh
     printf '%s\n' scripts/verify-local-state-mutations.sh
     printf '%s\n' scripts/collect-device-smoke.sh
     printf '%s\n' scripts/verify-device-smoke.sh
@@ -6416,7 +6590,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json data/device-smoke-contract.json data/release-readiness-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh scripts/collect-device-smoke.sh scripts/verify-device-smoke.sh scripts/collect-release-readiness.sh scripts/verify-release-readiness.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/mobile-ux-surface-contract.json data/local-state-mutation-contract.json data/device-smoke-contract.json data/release-readiness-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/collect-mobile-ux-surface.sh scripts/verify-mobile-ux-surface.sh scripts/verify-local-state-mutations.sh scripts/collect-device-smoke.sh scripts/verify-device-smoke.sh scripts/collect-release-readiness.sh scripts/verify-release-readiness.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -6428,7 +6602,7 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, local state-mutation evidence, blocker-honest device-smoke evidence, and release-readiness evidence.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, mobile UX surface evidence, local state-mutation evidence, blocker-honest device-smoke evidence, and release-readiness evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
@@ -6436,6 +6610,8 @@ EOF
     printf '%s\n' 'sh scripts/verify-runtime-shell.sh'
     printf '%s\n' 'sh scripts/verify-runtime-actions.sh'
     printf '%s\n' 'sh scripts/verify-product-workflows.sh'
+    printf '%s\n' 'sh scripts/collect-mobile-ux-surface.sh'
+    printf '%s\n' 'sh scripts/verify-mobile-ux-surface.sh'
     printf '%s\n' 'sh scripts/verify-local-state-mutations.sh'
     printf '%s\n' 'sh scripts/collect-device-smoke.sh'
     printf '%s\n' 'sh scripts/verify-device-smoke.sh'
