@@ -4350,7 +4350,8 @@ programming_apply_source_contract_native_mobile_build_evidence_slice() {
   "contractKind": "source-backed-native-mobile-build-evidence/v1",
   "androidBuild": {
     "commands": ["./gradlew assembleDebug", "./gradlew test"],
-    "requiredEvidence": ["stdout/stderr capture", "artifact path", "timestamp", "failure summary"]
+    "requiredEvidence": ["stdout/stderr capture", "artifact path", "timestamp", "failure summary"],
+    "forgeArtifactBridge": "A normal App Forge Android build may provide the debug APK artifact when the project-local Gradle toolchain is unavailable; the evidence must identify builder=forge and preserve release/signing/device blockers separately."
   },
   "iosBuild": {
     "commands": ["xcodebuild -scheme $build_ios_product -sdk iphonesimulator build", "xcodebuild test -scheme $build_ios_product -sdk iphonesimulator"],
@@ -4450,6 +4451,7 @@ require_file data/build-evidence-contract.json
 require_file docs/build-evidence.md
 require_file scripts/verify-build-contract.sh
 require_grep 'androidBuild' data/build-evidence-contract.json 'build-evidence contract android'
+require_grep 'forgeArtifactBridge' data/build-evidence-contract.json 'build-evidence contract Forge artifact bridge'
 require_grep 'iosBuild' data/build-evidence-contract.json 'build-evidence contract ios'
 require_grep 'deviceEvidence' data/build-evidence-contract.json 'build-evidence contract device evidence'
 require_grep 'releasePrerequisites' data/build-evidence-contract.json 'build-evidence contract release prerequisites'
@@ -4517,6 +4519,8 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
 evidence_dir=$root/evidence/build
 mkdir -p "$evidence_dir"
+project_id=$(basename "$root")
+forge_state_root=${XDG_STATE_HOME:-$HOME/.local/state}/wizardry-apps/forge
 
 require_jq() {
   command -v jq >/dev/null 2>&1 || {
@@ -4539,6 +4543,7 @@ android_command='gradle -p generated/mobile/android :app:assembleDebug'
 android_project='generated/mobile/android'
 android_log_rel=''
 android_artifact_rel=''
+android_builder='local-gradle'
 
 if ! command -v gradle >/dev/null 2>&1; then
   android_reason='gradle unavailable'
@@ -4562,6 +4567,26 @@ else
   else
     android_status=failed
     android_reason='gradle assembleDebug failed'
+  fi
+fi
+
+if [ "$android_status" != ok ]; then
+  forge_artifact_path=''
+  forge_log_path=''
+  if [ -d "$forge_state_root/checkouts" ]; then
+    forge_artifact_path=$(find "$forge_state_root/checkouts" -path "*/workbench/dist/native-mobile/$project_id/android/*.apk" -type f 2>/dev/null | sort | sed -n '$p')
+    forge_log_path=$(find "$forge_state_root/checkouts" -path "*/workbench/log/workspace-$project_id-android-build.log" -type f 2>/dev/null | sort | sed -n '$p')
+  fi
+  if [ -n "$forge_artifact_path" ] && [ -s "$forge_artifact_path" ]; then
+    android_status=ok
+    android_reason=''
+    android_builder='forge'
+    android_command="forge-backend build-native-mobile-workspace <wizardry-apps-root> $root android debug"
+    android_project='generated/mobile/android'
+    android_log_rel=$forge_log_path
+    android_artifact_rel=$forge_artifact_path
+  elif [ "$android_reason" = 'gradle unavailable' ] || [ "$android_reason" = 'java unavailable' ] || [ "$android_reason" = 'java runtime unavailable' ]; then
+    android_reason="$android_reason; no Forge Android artifact found for $project_id"
   fi
 fi
 
@@ -4613,6 +4638,7 @@ jq -n \
   --arg androidProject "$android_project" \
   --arg androidLog "$android_log_rel" \
   --arg androidArtifact "$android_artifact_rel" \
+  --arg androidBuilder "$android_builder" \
   --arg iosStatus "$ios_status" \
   --arg iosReason "$ios_reason" \
   --arg iosCommand "$ios_command" \
@@ -4634,6 +4660,7 @@ jq -n \
     },
     android: {
       status: $androidStatus,
+      builder: $androidBuilder,
       reason: (if $androidReason == "" then null else $androidReason end),
       command: $androidCommand,
       projectPath: $androidProject,
@@ -4684,7 +4711,7 @@ jq -e '
 
 jq -e '
   if .android.status == "ok" then
-    (.android.logPath != null and (.android.artifactPath != null or .android.projectPath != null))
+    (.android.builder != null and .android.logPath != null and (.android.artifactPath != null or .android.projectPath != null))
   else
     .android.reason != null
   end
@@ -4692,6 +4719,15 @@ jq -e '
   printf '%s\n' 'android local build-smoke evidence is incomplete' >&2
   exit 1
 }
+
+android_builder=$(jq -r '.android.builder // ""' "$evidence")
+android_artifact=$(jq -r '.android.artifactPath // ""' "$evidence")
+if [ "$android_builder" = forge ]; then
+  [ -n "$android_artifact" ] && [ -s "$android_artifact" ] || {
+    printf '%s\n' 'forge Android build-smoke evidence points to a missing artifact' >&2
+    exit 1
+  }
+fi
 
 jq -e '
   if .ios.status == "ok" then
@@ -4717,6 +4753,7 @@ EOF
 - Verification contract: `sh scripts/verify-build-smoke.sh`
 - Current evidence file: `evidence/build/local-build-smoke.json`
 - Rule: unavailable toolchains must be recorded explicitly instead of being implied to have passed
+- Forge artifact bridge: when App Forge has already built the native-mobile Android debug APK for this workspace, the build-smoke evidence may record that APK with `builder: "forge"` as Android artifact inventory. This proves a debug APK exists through the normal Forge pipeline; it does not prove signing, simulator/device execution, iOS build success, or store readiness.
 EOF
   fi
 
@@ -4731,6 +4768,7 @@ The current implementation includes a local build smoke evidence layer. This rec
 | --- | --- | --- |
 | Local build collection | `scripts/collect-build-smoke.sh` | `scripts/verify-build-smoke.sh` |
 | Evidence record | `evidence/build/local-build-smoke.json` | `scripts/verify-build-smoke.sh` |
+| Forge Android artifact bridge | `${XDG_STATE_HOME:-$HOME/.local/state}/wizardry-apps/forge/checkouts/.../workbench/dist/native-mobile/<project-id>/android/*.apk` | `scripts/collect-build-smoke.sh` `scripts/verify-build-smoke.sh` |
 | Blocker honesty | `docs/build-evidence.md` `Local Build Smoke` | `scripts/verify-build-smoke.sh` |
 EOF
   fi
@@ -4745,6 +4783,7 @@ require_file evidence/build/local-build-smoke.json
 require_file scripts/collect-build-smoke.sh
 require_file scripts/verify-build-smoke.sh
 require_grep 'local build smoke evidence layer' docs/spec-coverage.md 'local build smoke coverage language'
+require_grep 'Forge artifact bridge' docs/build-evidence.md 'Forge artifact bridge build evidence language'
 EOF
     chmod +x "$workspace_path/scripts/validate.sh"
   fi

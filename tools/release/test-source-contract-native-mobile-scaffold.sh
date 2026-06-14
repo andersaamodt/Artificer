@@ -962,9 +962,20 @@ programming_source_contract_native_mobile_local_build_smoke_ready "$workspace" |
 
 jq -e '
   (.android.status == "ok" or .android.status == "failed" or .android.status == "unavailable") and
-  (.ios.status == "ok" or .ios.status == "failed" or .ios.status == "unavailable")
+  (.ios.status == "ok" or .ios.status == "failed" or .ios.status == "unavailable") and
+  (.android.builder == "local-gradle" or .android.builder == "forge")
 ' "$workspace/evidence/build/local-build-smoke.json" >/dev/null || {
   printf '%s\n' "local build smoke evidence json should record per-platform statuses" >&2
+  exit 1
+}
+
+grep -q "android_builder='forge'" "$workspace/scripts/collect-build-smoke.sh" || {
+  printf '%s\n' "local build smoke collector should support Forge artifact evidence" >&2
+  exit 1
+}
+
+grep -q 'forge Android build-smoke evidence points to a missing artifact' "$workspace/scripts/verify-build-smoke.sh" || {
+  printf '%s\n' "local build smoke verifier should validate Forge artifact evidence" >&2
   exit 1
 }
 
