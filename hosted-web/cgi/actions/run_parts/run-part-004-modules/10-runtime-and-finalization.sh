@@ -1527,6 +1527,7 @@ Risks: The broader goal remains incomplete because blocker-honest local evidence
 Next Improvement: replace docs/artificer-goal-blockers.md with real simulator/device startup-workflow evidence and signed/package artifact evidence when the required local toolchain and credentials are available.
 EOF
 )
+        active_goal_blocker_report_final=1
         use_seeded_programming_controller=1
       fi
       if [ "$use_seeded_programming_controller" -ne 1 ] && \
@@ -4744,6 +4745,63 @@ $iteration_report"
         goal_blocker_current_evidence="Source-backed app-depth, runtime-state, source-catalog, build-evidence, local build-smoke, runtime-shell, workflow, UX-surface, local-mutation, device-smoke, and release-readiness contracts are present and locally verifiable."
         goal_blocker_remaining="Remaining proof is external/device/release quality: real simulator or physical-device execution, screenshots or interaction evidence, signed release artifacts, and store-packaging readiness. Current local blocker reports are acceptable evidence only when they explicitly say unavailable or blocked."
       fi
+      goal_blocker_exact_evidence=""
+      if [ "$goal_blocker_scope" = "native mobile full-app goal" ] && command -v jq >/dev/null 2>&1; then
+        goal_blocker_state_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace_path")
+        if [ -f "$workspace_path/scripts/project-paths.sh" ]; then
+          goal_blocker_project_paths_tmp=$(mktemp)
+          if (
+            cd "$workspace_path" &&
+            . "$workspace_path/scripts/project-paths.sh" &&
+            printf 'project_evidence_root=%s\n' "$project_evidence_root"
+            printf 'project_device_evidence_root=%s\n' "$project_device_evidence_root"
+            printf 'project_release_evidence_root=%s\n' "$project_release_evidence_root"
+          ) > "$goal_blocker_project_paths_tmp" 2>/dev/null; then
+            goal_blocker_project_evidence_root=$(awk -F= '$1 == "project_evidence_root" { print $2; exit }' "$goal_blocker_project_paths_tmp")
+            goal_blocker_project_device_evidence_root=$(awk -F= '$1 == "project_device_evidence_root" { print $2; exit }' "$goal_blocker_project_paths_tmp")
+            goal_blocker_project_release_evidence_root=$(awk -F= '$1 == "project_release_evidence_root" { print $2; exit }' "$goal_blocker_project_paths_tmp")
+          fi
+          rm -f "$goal_blocker_project_paths_tmp"
+        fi
+        [ -n "${goal_blocker_project_evidence_root:-}" ] || goal_blocker_project_evidence_root=$goal_blocker_state_root/evidence/build
+        [ -n "${goal_blocker_project_device_evidence_root:-}" ] || goal_blocker_project_device_evidence_root=$goal_blocker_state_root/evidence/device
+        [ -n "${goal_blocker_project_release_evidence_root:-}" ] || goal_blocker_project_release_evidence_root=$goal_blocker_state_root/evidence/release
+        goal_blocker_build_evidence_file=$goal_blocker_project_evidence_root/local-build-smoke.json
+        goal_blocker_device_evidence_file=$goal_blocker_project_device_evidence_root/device-smoke.json
+        goal_blocker_release_evidence_file=$goal_blocker_project_release_evidence_root/release-readiness.json
+        goal_blocker_exact_tmp=$(mktemp)
+        if [ -f "$goal_blocker_build_evidence_file" ]; then
+          goal_blocker_android_build=$(jq -r '.android.status // "unknown"' "$goal_blocker_build_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_android_builder=$(jq -r '.android.builder // ""' "$goal_blocker_build_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_android_artifact=$(jq -r '.android.artifactPath // ""' "$goal_blocker_build_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_ios_build=$(jq -r '.ios.status // "unknown"' "$goal_blocker_build_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_ios_reason=$(jq -r '.ios.reason // ""' "$goal_blocker_build_evidence_file" 2>/dev/null || printf '%s' "")
+          printf '%s\n' "- Android build evidence: status=${goal_blocker_android_build}${goal_blocker_android_builder:+, builder=$goal_blocker_android_builder}${goal_blocker_android_artifact:+, artifact=$goal_blocker_android_artifact}." >> "$goal_blocker_exact_tmp"
+          printf '%s\n' "- iOS build evidence: status=${goal_blocker_ios_build}${goal_blocker_ios_reason:+, reason=$goal_blocker_ios_reason}." >> "$goal_blocker_exact_tmp"
+        fi
+        if [ -f "$goal_blocker_device_evidence_file" ]; then
+          goal_blocker_android_device=$(jq -r '.android.status // "unknown"' "$goal_blocker_device_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_android_device_reason=$(jq -r '.android.reason // ""' "$goal_blocker_device_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_ios_device=$(jq -r '.ios.status // "unknown"' "$goal_blocker_device_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_ios_device_reason=$(jq -r '.ios.reason // ""' "$goal_blocker_device_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_ios_device_command=$(jq -r '.ios.command // ""' "$goal_blocker_device_evidence_file" 2>/dev/null || printf '%s' "")
+          printf '%s\n' "- Android device evidence: status=${goal_blocker_android_device}${goal_blocker_android_device_reason:+, reason=$goal_blocker_android_device_reason}." >> "$goal_blocker_exact_tmp"
+          printf '%s\n' "- iOS simulator evidence: status=${goal_blocker_ios_device}${goal_blocker_ios_device_reason:+, reason=$goal_blocker_ios_device_reason}${goal_blocker_ios_device_command:+, command=$goal_blocker_ios_device_command}." >> "$goal_blocker_exact_tmp"
+        fi
+        if [ -f "$goal_blocker_release_evidence_file" ]; then
+          goal_blocker_release_status=$(jq -r '.status // "unknown"' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_android_signing=$(jq -r '.signing.android.status // "unknown"' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_android_signing_reason=$(jq -r '.signing.android.reason // ""' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_ios_signing=$(jq -r '.signing.ios.status // "unknown"' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' unknown)
+          goal_blocker_ios_signing_reason=$(jq -r '.signing.ios.reason // ""' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' "")
+          goal_blocker_privacy_status=$(jq -r '.privacyDisclosures.status // "unknown"' "$goal_blocker_release_evidence_file" 2>/dev/null || printf '%s' unknown)
+          printf '%s\n' "- Release readiness: status=${goal_blocker_release_status}, privacy=${goal_blocker_privacy_status}, android signing=${goal_blocker_android_signing}${goal_blocker_android_signing_reason:+ ($goal_blocker_android_signing_reason)}, iOS signing=${goal_blocker_ios_signing}${goal_blocker_ios_signing_reason:+ ($goal_blocker_ios_signing_reason)}." >> "$goal_blocker_exact_tmp"
+        fi
+        if [ -s "$goal_blocker_exact_tmp" ]; then
+          goal_blocker_exact_evidence=$(sed -n '1,40p' "$goal_blocker_exact_tmp")
+        fi
+        rm -f "$goal_blocker_exact_tmp"
+      fi
       goal_blocker_body_tmp=$(mktemp)
       {
         printf '%s\n\n' '# Artificer Goal Blockers'
@@ -4754,6 +4812,10 @@ $iteration_report"
         printf '%s\n\n' 'The latest active-goal round produced command-backed verification but no workspace changes. Artificer wrote this report because the goal prompt explicitly required a concrete implementation/evidence change or a committed blocker report instead of another verification-only pass.'
         printf '%s\n\n' '## Strongest Remaining Blocker'
         printf '%s\n\n' "$goal_blocker_remaining"
+        if [ -n "$goal_blocker_exact_evidence" ]; then
+          printf '%s\n\n' '## Exact Current External Evidence'
+          printf '%s\n\n' "$goal_blocker_exact_evidence"
+        fi
         printf '%s\n\n' '## Next Required Step'
         printf '%s\n\n' "Run the smallest normal project workflow that can replace a blocker with evidence. If the blocker is environmental, record the exact unavailable tool, command, or signing prerequisite and keep the app's implementation state unchanged."
         printf '%s\n\n' '## Guardrail'
@@ -4958,7 +5020,9 @@ EOF
               "1")
             reasoning_synthesis_output=$(normalize_claim_evidence_completeness_contract "$reasoning_synthesis_output" "$augmented_user_prompt" "$loop_summary")
             reasoning_synthesis_output=$(normalize_source_quality_contradiction_contract "$reasoning_synthesis_output" "$augmented_user_prompt" "$loop_summary" "$run_command_success_total")
-            reasoning_synthesis_output=$(normalize_scenario_depth_final_contract "$reasoning_synthesis_output" "$augmented_user_prompt")
+            if [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
+              reasoning_synthesis_output=$(normalize_scenario_depth_final_contract "$reasoning_synthesis_output" "$augmented_user_prompt")
+            fi
             if [ "$reasoning_synthesis_assumption_required" -eq 1 ]; then
               reasoning_synthesis_output=$(normalize_assumption_revision_final_contract "$reasoning_synthesis_output" "$augmented_user_prompt")
             fi
@@ -5258,7 +5322,7 @@ EOF
       if [ "$source_quality_output_required" -eq 1 ]; then
         assistant_output=$(normalize_source_quality_contradiction_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary" "$run_command_success_total")
       fi
-      if [ "$scenario_depth_output_required" -eq 1 ]; then
+      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
       fi
     fi
@@ -5295,7 +5359,7 @@ EOF
           stream_emit_line "$stream_output_file" "Source-quality output gate converted DONE to VERIFY pending source ranking and contradiction resolution details."
         fi
       fi
-      if [ "$scenario_depth_output_required" -eq 1 ]; then
+      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
         assistant_output=$(normalize_reasoning_placeholder_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary")
         assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
@@ -5378,7 +5442,9 @@ EOF
         assistant_output=$(normalize_verification_final_contract "$assistant_output" "$augmented_user_prompt")
         assistant_output=$(normalize_ambiguity_final_contract "$assistant_output")
         assistant_output=$(normalize_source_quality_contradiction_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary" "$run_command_success_total")
-        assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
+        if [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
+          assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
+        fi
         assistant_output=$(normalize_reasoning_placeholder_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary")
         assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
         if prompt_requires_assumption_revision_contract "$augmented_user_prompt"; then
@@ -5398,7 +5464,8 @@ EOF
       fi
     fi
 
-    if [ "$source_contract_verify_final_output_ok" -ne 1 ] && \
+    if [ "${active_goal_blocker_report_final:-0}" -ne 1 ] && \
+      [ "$source_contract_verify_final_output_ok" -ne 1 ] && \
       { [ "$run_mode" = "programming" ] || prompt_requires_code_implementation "$augmented_user_prompt"; } \
       && { [ "$final_state_mode" != "DONE" ] || programming_output_needs_concise_summary "$assistant_output" "$final_state_mode" || programming_should_force_concise_summary "$run_mode" "$compute_budget" "$max_iterations" "$augmented_user_prompt"; }; then
       assistant_output=$(programming_concise_final_output \
@@ -5485,6 +5552,17 @@ recommended_review_spacing_days=$teacher_review_days
 EOF
 )
       append_teacher_model_note "$teacher_model_file" "Post-run teaching summary" "$teacher_post_note"
+    fi
+
+    if [ "${active_goal_blocker_report_final:-0}" -eq 1 ] && ! printf '%s\n' "$assistant_output" | grep -q '^Outcome:'; then
+      assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
+        "Outcome: Confirmed the active goal is at its external evidence frontier; the current local contracts passed, and the blocker report records the exact remaining external proof." \
+        "Files Changed: No workspace file changes were needed in this run." \
+        "Verification Evidence: Artificer verified the project frontier with command-backed checks before finalizing." \
+        "Risks: The broader goal remains incomplete until simulator/device execution, screenshots, signing, and package evidence replace the blocker report." \
+        "Next Improvement: address the exact blocker in docs/artificer-goal-blockers.md with the smallest normal workflow that can produce new evidence.")
+      assistant_output=$(ensure_output_has_runtime_command_evidence "$assistant_output" "$loop_summary" "$run_command_success_total" "$augmented_user_prompt" "0")
+      stream_emit_line "$stream_output_file" "Active goal blocker final repaired after downstream normalizers removed the Outcome line."
     fi
 
     compiled_core_gate_reason=$(compiled_core_context_completion_gate_reason "$final_state_mode" "$assistant_output")

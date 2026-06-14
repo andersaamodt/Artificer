@@ -128,6 +128,22 @@ grep -q 'terminal-native-mobile-blocker-verification' "$loop_file" || {
   exit 1
 }
 
+awk '
+  /Verify native-mobile external evidence blocker/ {
+    in_terminal_seed = 1
+  }
+  in_terminal_seed && /active_goal_blocker_report_final=1/ {
+    saw_terminal_seed_flag = 1
+    exit
+  }
+  END {
+    if (!saw_terminal_seed_flag) exit 1
+  }
+' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile blocker verification finals must bypass generic final normalizers" >&2
+  exit 1
+}
+
 grep -q 'avoid awaiting_decision pause' "$loop_file" || {
   printf '%s\n' "active goal continuations must not pause on generic missing-input decisions" >&2
   exit 1
@@ -138,6 +154,11 @@ grep -q 'docs/artificer-goal-blockers.md' "$loop_file" || {
   exit 1
 }
 
+grep -q 'Exact Current External Evidence' "$loop_file" || {
+  printf '%s\n' "active goal blocker reports must include exact toolchain and release evidence when evidence files exist" >&2
+  exit 1
+}
+
 grep -q 'Record Artificer goal blockers' "$loop_file" || {
   printf '%s\n' "active goal no-op fallback must commit the blocker report through the project git workflow" >&2
   exit 1
@@ -145,5 +166,20 @@ grep -q 'Record Artificer goal blockers' "$loop_file" || {
 
 grep -q 'active_goal_blocker_report_final=1' "$loop_file" || {
   printf '%s\n' "active goal blocker report finals must be marked to prevent stale seeded finals" >&2
+  exit 1
+}
+
+grep -q 'active_goal_blocker_report_final:-0.*-ne 1' "$loop_file" || {
+  printf '%s\n' "active goal blocker report finals must bypass generic programming concise-final normalization" >&2
+  exit 1
+}
+
+grep -q 'scenario_depth_output_required.*active_goal_blocker_report_final:-0.*-ne 1' "$loop_file" || {
+  printf '%s\n' "active goal blocker report finals must bypass scenario-depth audit text normalization" >&2
+  exit 1
+}
+
+grep -q 'Active goal blocker final repaired after downstream normalizers removed the Outcome line' "$loop_file" || {
+  printf '%s\n' "active goal blocker finals must restore humane output if downstream gates strip the Outcome line" >&2
   exit 1
 }
