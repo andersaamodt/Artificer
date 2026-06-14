@@ -1002,6 +1002,7 @@ for required_runtime_shell_path in \
   data/runtime-shell-contract.json \
   data/runtime-action-contract.json \
   data/product-workflow-contract.json \
+  data/local-state-mutation-contract.json \
   docs/spec-coverage.md \
   scripts/render-mobile.sh \
   scripts/render-runtime-shell.sh \
@@ -1009,6 +1010,7 @@ for required_runtime_shell_path in \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
   scripts/verify-product-workflows.sh \
+  scripts/verify-local-state-mutations.sh \
   "$expected_android_java_dir/AtlasRuntimeSnapshot.java" \
   "$expected_android_java_dir/AtlasRuntimeStore.java" \
   "$expected_android_java_dir/MainActivity.java" \
@@ -1021,12 +1023,12 @@ do
   }
 done
 
-(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
   printf '%s\n' "runtime-shell generated project did not validate" >&2
   exit 1
 }
 
-(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null) || {
   printf '%s\n' "runtime-shell renderer should be idempotent across reruns" >&2
   exit 1
 }
@@ -1052,7 +1054,8 @@ for generated_script in \
   scripts/render-runtime-shell.sh \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
-  scripts/verify-product-workflows.sh
+  scripts/verify-product-workflows.sh \
+  scripts/verify-local-state-mutations.sh
 do
   grep -q '^PATH=/usr/bin:/bin:/usr/sbin:/sbin' "$workspace/$generated_script" || {
     printf '%s\n' "generated script missing safe PATH bootstrap: $generated_script" >&2
@@ -1071,6 +1074,7 @@ for restricted_script in \
   scripts/verify-runtime-shell.sh \
   scripts/verify-runtime-actions.sh \
   scripts/verify-product-workflows.sh \
+  scripts/verify-local-state-mutations.sh \
   scripts/validate.sh
 do
   (
@@ -1124,6 +1128,11 @@ grep -q 'product-workflow evidence layer' "$workspace/docs/spec-coverage.md" || 
   exit 1
 }
 
+grep -q 'local state-mutation evidence layer' "$workspace/docs/spec-coverage.md" || {
+  printf '%s\n' "product-data repair should preserve local state-mutation evidence coverage summary" >&2
+  exit 1
+}
+
 programming_source_contract_native_mobile_full_spec_ready "$workspace" || {
   printf '%s\n' "product-data repair after runtime shell should not break full-spec readiness" >&2
   exit 1
@@ -1154,6 +1163,11 @@ grep -q 'simulation preview prepared: move jurisdiction' "${XDG_STATE_HOME:-$HOM
 
 grep -q 'declaration-first discovery' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/product-workflows.json" || {
   printf '%s\n' "product-workflow verifier should record local discovery evidence" >&2
+  exit 1
+}
+
+grep -q 'save declaration' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/local-state-mutations.json" || {
+  printf '%s\n' "local-state mutation verifier should record declaration mutation evidence" >&2
   exit 1
 }
 

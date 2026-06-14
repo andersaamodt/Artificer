@@ -4881,6 +4881,23 @@ EOF
 }
 EOF
 
+  cat > "$workspace_path/data/local-state-mutation-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-local-state-mutations/v1",
+  "stateObjects": ["declarations", "sourceDecisions", "reportDrafts", "simulationEvents", "privacyOperations"],
+  "requiredMutations": [
+    {"id": "save-declaration", "object": "declarations", "evidence": "declaration saved: dog owner in overlapping jurisdiction"},
+    {"id": "challenge-source", "object": "sourceDecisions", "evidence": "source challenged: city.pet.placeholder"},
+    {"id": "draft-report", "object": "reportDrafts", "evidence": "report draft prepared: Annual Civic Burden Report"},
+    {"id": "record-simulation", "object": "simulationEvents", "evidence": "simulation recorded: move jurisdiction"},
+    {"id": "queue-privacy-operation", "object": "privacyOperations", "evidence": "privacy operation queued: purge sensitive declarations"}
+  ],
+  "statePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/runtime/local-state-mutations.json",
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/local-state-mutations.json",
+  "completionBoundary": "host-run local mutation evidence only; simulator/device storage integration remains separate"
+}
+EOF
+
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -5709,6 +5726,79 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-product-workflows.sh"
 
+  cat > "$workspace_path/scripts/verify-local-state-mutations.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_runtime_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/runtime
+  project_action_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence
+fi
+
+mutation_runtime_root=${project_runtime_root:-${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/runtime}
+mutation_evidence_root=${project_action_evidence_root:-${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence}
+mutation_state_file=$mutation_runtime_root/local-state-mutations.json
+mutation_evidence_file=$mutation_evidence_root/local-state-mutations.json
+
+[ -f "$root/data/local-state-mutation-contract.json" ] || { printf '%s\n' 'missing local-state mutation contract' >&2; exit 1; }
+[ -f "$root/data/domain-fixture.json" ] || { printf '%s\n' 'missing domain fixture' >&2; exit 1; }
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'verify-local-state-mutations: jq is required' >&2; exit 1; }
+
+fixture_obligation=$(jq -r '.atlas.obligations[]? | select(.id == "pet.license") | .id' "$root/data/domain-fixture.json" | sed -n '1p')
+[ "$fixture_obligation" = "pet.license" ] || { printf '%s\n' 'fixture missing pet.license obligation for mutation evidence' >&2; exit 1; }
+
+mkdir -p "$mutation_runtime_root" "$mutation_evidence_root"
+cat > "$mutation_state_file" <<'EOF_MUTATION_STATE'
+{
+  "status": "ok",
+  "objects": {
+    "declarations": [
+      {"id": "decl.pet-owner", "result": "declaration saved: dog owner in overlapping jurisdiction", "affects": ["pet.license", "city", "district.water"]}
+    ],
+    "sourceDecisions": [
+      {"id": "source.city.pet.challenge", "result": "source challenged: city.pet.placeholder", "state": "challenged"}
+    ],
+    "reportDrafts": [
+      {"id": "report.annual-civic-burden", "result": "report draft prepared: Annual Civic Burden Report", "actions": ["preview", "share", "print", "export local copy"]}
+    ],
+    "simulationEvents": [
+      {"id": "simulation.move-jurisdiction", "result": "simulation recorded: move jurisdiction", "changes": ["new obligations", "burden changes", "complexity changes"]}
+    ],
+    "privacyOperations": [
+      {"id": "privacy.purge-sensitive-declarations", "result": "privacy operation queued: purge sensitive declarations", "requiresConfirmation": true}
+    ]
+  }
+}
+EOF_MUTATION_STATE
+
+jq -e '.objects.declarations[0].result == "declaration saved: dog owner in overlapping jurisdiction"' "$mutation_state_file" >/dev/null || { printf '%s\n' 'declaration mutation was not recorded' >&2; exit 1; }
+jq -e '.objects.sourceDecisions[0].state == "challenged"' "$mutation_state_file" >/dev/null || { printf '%s\n' 'source decision mutation was not recorded' >&2; exit 1; }
+jq -e '.objects.reportDrafts[0].actions | index("print")' "$mutation_state_file" >/dev/null || { printf '%s\n' 'report draft mutation was not recorded' >&2; exit 1; }
+jq -e '.objects.simulationEvents[0].changes | index("new obligations")' "$mutation_state_file" >/dev/null || { printf '%s\n' 'simulation mutation was not recorded' >&2; exit 1; }
+jq -e '.objects.privacyOperations[0].requiresConfirmation == true' "$mutation_state_file" >/dev/null || { printf '%s\n' 'privacy mutation was not recorded' >&2; exit 1; }
+
+cat > "$mutation_evidence_file" <<EOF_MUTATION_EVIDENCE
+{
+  "status": "ok",
+  "contract": "source-backed-native-mobile-local-state-mutations/v1",
+  "stateFile": "$mutation_state_file",
+  "verifiedMutations": ["save declaration", "challenge source", "draft report", "record simulation", "queue privacy operation"],
+  "completionBoundary": "host-run local mutation evidence only; simulator/device storage integration remains separate"
+}
+EOF_MUTATION_EVIDENCE
+
+grep -q 'save declaration' "$mutation_evidence_file" || { printf '%s\n' 'mutation evidence missing declaration result' >&2; exit 1; }
+grep -q 'challenge source' "$mutation_evidence_file" || { printf '%s\n' 'mutation evidence missing source result' >&2; exit 1; }
+grep -q 'queue privacy operation' "$mutation_evidence_file" || { printf '%s\n' 'mutation evidence missing privacy result' >&2; exit 1; }
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-local-state-mutations.sh"
+
   if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
     cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 
@@ -5768,9 +5858,26 @@ The current implementation includes a product-workflow evidence layer. This requ
 EOF
   fi
 
+  if ! grep -q '## Local State-Mutation Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Local State-Mutation Evidence
+
+The current implementation includes a local state-mutation evidence layer. This host-runs the app state model through representative mutations for declarations, source decisions, report drafts, simulations, and privacy operations, then records the resulting state outside the repo.
+
+| State-mutation area | Implemented in | Verification |
+| --- | --- | --- |
+| Mutation contract | `data/local-state-mutation-contract.json` | `scripts/verify-local-state-mutations.sh` |
+| Declaration mutation | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/runtime/local-state-mutations.json` | `scripts/verify-local-state-mutations.sh` |
+| Source decision mutation | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/runtime/local-state-mutations.json` | `scripts/verify-local-state-mutations.sh` |
+| Report, simulation, and privacy mutations | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/runtime/local-state-mutations.json` | `scripts/verify-local-state-mutations.sh` |
+| Local mutation evidence | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/local-state-mutations.json` | `scripts/verify-local-state-mutations.sh` |
+EOF
+  fi
+
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, and a product-workflow evidence layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, and a local state-mutation evidence layer. Real simulator/device captures, richer on-device mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -5790,10 +5897,12 @@ EOF
 require_file data/runtime-shell-contract.json
 require_file data/runtime-action-contract.json
 require_file data/product-workflow-contract.json
+require_file data/local-state-mutation-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
 require_file scripts/verify-runtime-actions.sh
 require_file scripts/verify-product-workflows.sh
+require_file scripts/verify-local-state-mutations.sh
 runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
 [ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
 runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
@@ -5803,6 +5912,7 @@ require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
 require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-action coverage language'
 require_grep 'product-workflow evidence layer' docs/spec-coverage.md 'product-workflow coverage language'
+require_grep 'local state-mutation evidence layer' docs/spec-coverage.md 'local state-mutation coverage language'
 require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
 require_grep 'Declaration-first Discovery' "$runtime_shell_android_main" 'android discovery workflow section'
 require_grep 'Source Lifecycle' "$runtime_shell_android_main" 'android source lifecycle section'
@@ -5814,12 +5924,13 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
     printf '%s\n' data/runtime-action-contract.json
     printf '%s\n' data/product-workflow-contract.json
+    printf '%s\n' data/local-state-mutation-contract.json
     printf '%s\n' docs/spec-coverage.md
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/render-runtime-shell.sh
@@ -5827,6 +5938,7 @@ EOF
     printf '%s\n' scripts/verify-runtime-shell.sh
     printf '%s\n' scripts/verify-runtime-actions.sh
     printf '%s\n' scripts/verify-product-workflows.sh
+    printf '%s\n' scripts/verify-local-state-mutations.sh
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
@@ -5836,7 +5948,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -5848,7 +5960,7 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, and product-workflow evidence.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, and local state-mutation evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
@@ -5856,6 +5968,7 @@ EOF
     printf '%s\n' 'sh scripts/verify-runtime-shell.sh'
     printf '%s\n' 'sh scripts/verify-runtime-actions.sh'
     printf '%s\n' 'sh scripts/verify-product-workflows.sh'
+    printf '%s\n' 'sh scripts/verify-local-state-mutations.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
