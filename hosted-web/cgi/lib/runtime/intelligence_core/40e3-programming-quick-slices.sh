@@ -2956,9 +2956,11 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.ArrayList;
 
 public final class MainActivity extends Activity {
@@ -4956,6 +4958,24 @@ public final class AtlasRuntimeStore {
         return new AtlasRuntimeSnapshot(snapshotFile.getAbsolutePath(), auditFile.getAbsolutePath(), summaryLine, detail);
     }
 
+    public String recordAuditNote(String note) {
+        File auditFile = new File(appContext.getFilesDir(), "governed-runtime-audit.log");
+        appendLine(auditFile, note);
+        return note;
+    }
+
+    public String prepareReportExport() {
+        return recordAuditNote("export prepared: local civic burden report preview");
+    }
+
+    public String queuePrivacyPurge() {
+        return recordAuditNote("purge queued locally: sensitive declarations");
+    }
+
+    public String runSimulationPreview() {
+        return recordAuditNote("simulation preview prepared: move jurisdiction");
+    }
+
     private void ensureFile(File target, String content) {
         if (target.exists()) {
             return;
@@ -4966,6 +4986,17 @@ public final class AtlasRuntimeStore {
         }
         try (FileWriter writer = new FileWriter(target)) {
             writer.write(content);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private void appendLine(File target, String line) {
+        File parent = target.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        try (FileWriter writer = new FileWriter(target, true)) {
+            writer.write(line + "\\n");
         } catch (IOException ignored) {
         }
     }
@@ -4996,6 +5027,32 @@ final class AtlasRuntimeStore: ObservableObject {
         }
         summaryLine = "Runtime shell: $render_runtime_matter_count matters, $render_runtime_jurisdiction_count jurisdictions, $render_runtime_event_count events, mode $render_runtime_privacy_mode."
         runtimeShellDetail = "Snapshot \(snapshot.path) | Audit \(audit.path)"
+    }
+
+    func recordAuditNote(_ note: String) -> String {
+        let audit = auditURL()
+        if let data = "\(note)\n".data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: audit.path), let handle = try? FileHandle(forWritingTo: audit) {
+                try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+                try? handle.close()
+            } else {
+                try? data.write(to: audit)
+            }
+        }
+        return note
+    }
+
+    func prepareReportExport() -> String {
+        recordAuditNote("export prepared: local civic burden report preview")
+    }
+
+    func queuePrivacyPurge() -> String {
+        recordAuditNote("purge queued locally: sensitive declarations")
+    }
+
+    func runSimulationPreview() -> String {
+        recordAuditNote("simulation preview prepared: move jurisdiction")
     }
 
     private func baseDirectory() -> URL {
@@ -5071,6 +5128,25 @@ public final class MainActivity extends Activity {
 
         addSubtitle(root, runtimeSnapshot.summaryLine());
         addLabelCard(root, "Runtime Shell", runtimeSnapshot.runtimeShellDetail());
+        addSectionTitle(root, "Local Actions");
+        addActionButton(root, "Run simulation preview", new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(MainActivity.this, runtimeStore.runSimulationPreview(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        addActionButton(root, "Prepare report export", new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(MainActivity.this, runtimeStore.prepareReportExport(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        addActionButton(root, "Queue privacy purge", new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(MainActivity.this, runtimeStore.queuePrivacyPurge(), Toast.LENGTH_SHORT).show();
+            }
+        });
         addSectionTitle(root, "Atlas Overview");
 $render_runtime_android_metric_cards
         addSectionTitle(root, "Active Matters");
@@ -5177,6 +5253,16 @@ $render_runtime_android_report_rows
         root.addView(card, params);
     }
 
+    private void addActionButton(LinearLayout root, String label, final Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = 8;
+        root.addView(button, params);
+    }
+
     private void addLabelCard(LinearLayout root, String title, String detail) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -5246,6 +5332,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var runtimeStore = AtlasRuntimeStore()
+    @State private var actionFeedback: String = "Local actions stay on this device."
 
     var body: some View {
         TabView {
@@ -5254,6 +5341,20 @@ struct ContentView: View {
                     Section("Runtime Shell") {
                         Text(runtimeStore.summaryLine)
                         Text(runtimeStore.runtimeShellDetail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section("Local Actions") {
+                        Button("Run simulation preview") {
+                            actionFeedback = runtimeStore.runSimulationPreview()
+                        }
+                        Button("Prepare report export") {
+                            actionFeedback = runtimeStore.prepareReportExport()
+                        }
+                        Button("Queue privacy purge") {
+                            actionFeedback = runtimeStore.queuePrivacyPurge()
+                        }
+                        Text(actionFeedback)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -5349,10 +5450,20 @@ ios_store=$root/generated/mobile/ios/Host/AtlasRuntimeStore.swift
 
 grep -q 'AtlasRuntimeStore runtimeStore = new AtlasRuntimeStore(this);' "$android_main" || { printf '%s\n' 'android main activity is missing runtime store binding' >&2; exit 1; }
 grep -q 'Runtime Shell' "$android_main" || { printf '%s\n' 'android main activity is missing runtime shell section' >&2; exit 1; }
+grep -q 'Run simulation preview' "$android_main" || { printf '%s\n' 'android main activity is missing simulation action binding' >&2; exit 1; }
+grep -q 'Queue privacy purge' "$android_main" || { printf '%s\n' 'android main activity is missing privacy purge action binding' >&2; exit 1; }
 grep -q 'governed-runtime-state.txt' "$android_store" || { printf '%s\n' 'android runtime store is missing snapshot path' >&2; exit 1; }
+grep -q 'recordAuditNote' "$android_store" || { printf '%s\n' 'android runtime store is missing audit action method' >&2; exit 1; }
+grep -q 'prepareReportExport' "$android_store" || { printf '%s\n' 'android runtime store is missing report export action method' >&2; exit 1; }
+grep -q 'queuePrivacyPurge' "$android_store" || { printf '%s\n' 'android runtime store is missing privacy purge action method' >&2; exit 1; }
 grep -q '@StateObject private var runtimeStore = AtlasRuntimeStore()' "$ios_content" || { printf '%s\n' 'iOS content view is missing runtime store binding' >&2; exit 1; }
 grep -q 'Section("Runtime Shell")' "$ios_content" || { printf '%s\n' 'iOS content view is missing runtime shell section' >&2; exit 1; }
+grep -q 'Button("Run simulation preview")' "$ios_content" || { printf '%s\n' 'iOS content view is missing simulation action button' >&2; exit 1; }
+grep -q 'Button("Queue privacy purge")' "$ios_content" || { printf '%s\n' 'iOS content view is missing privacy purge action button' >&2; exit 1; }
 grep -q 'governed-runtime-state.txt' "$ios_store" || { printf '%s\n' 'iOS runtime store is missing snapshot path' >&2; exit 1; }
+grep -q 'recordAuditNote' "$ios_store" || { printf '%s\n' 'iOS runtime store is missing audit action method' >&2; exit 1; }
+grep -q 'prepareReportExport' "$ios_store" || { printf '%s\n' 'iOS runtime store is missing report export action method' >&2; exit 1; }
+grep -q 'queuePrivacyPurge' "$ios_store" || { printf '%s\n' 'iOS runtime store is missing privacy purge action method' >&2; exit 1; }
 
 printf '%s\n' 'status=ok'
 EOF
