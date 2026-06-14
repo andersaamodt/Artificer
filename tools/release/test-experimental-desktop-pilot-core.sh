@@ -45,6 +45,7 @@ required = {
     "run_interpretability",
     "harness_evolution",
     "artifact_regenerator",
+    "model_faculty_lab",
 }
 missing = sorted(required - set(features))
 assert not missing, missing
@@ -188,4 +189,110 @@ assert records[-1].get("kind") == "knowledge-object", records
 assert len(records[-1].get("claims") or []) >= 2, records
 PY
 
-printf '%s\n' "ok experimental desktop pilot core: flags, policies, safety gates, verification, workspace, memory, knowledge, and records"
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" formal-check check --scope run --invariant "expected token appears" --subject contract --claim "missing value" --expected "expected value" > "$tmp_root/formal-disabled.json"; then
+  printf '%s\n' "formal check unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"formal check is disabled' "$tmp_root/formal-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled formal check did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature formal_check --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" formal-check check --scope run --invariant "expected token appears" --subject contract --claim "the expected value is present" --expected "expected value" > "$tmp_root/formal.json"
+python3 - "$tmp_root/formal.json" "$state_root/core/formal-check.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("status") == "passed", payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "formal-check", records
+PY
+
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" run-interpretability report --run-id test --outcome failed --failure-mode planning --evidence "missing plan" > "$tmp_root/interp-disabled.json"; then
+  printf '%s\n' "run interpretability unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"run interpretability is disabled' "$tmp_root/interp-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled run interpretability did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature run_interpretability --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" run-interpretability report --run-id test-run --outcome failed --failure-mode planning --evidence "planner skipped falsifier" > "$tmp_root/interp.json"
+python3 - "$tmp_root/interp.json" "$state_root/core/run-interpretability.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("failure_mode") == "planning", payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "run-interpretability-report", records
+PY
+
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" harness-evolution propose --candidate candidate --rationale "gated" --metric score > "$tmp_root/harness-disabled.json"; then
+  printf '%s\n' "harness evolution unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"harness evolution is disabled' "$tmp_root/harness-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled harness evolution did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature harness_evolution --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" harness-evolution propose --candidate "desktop pilot regression seed" --rationale "covers unsafe control writes" --metric "blocked-actions" > "$tmp_root/harness.json"
+python3 - "$tmp_root/harness.json" "$state_root/core/harness-evolution.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("state") == "proposed", payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "harness-candidate", records
+PY
+
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" model-faculty register --faculty artifact --provider explicit-test --purpose "gated" --risk experimental > "$tmp_root/faculty-disabled.json"; then
+  printf '%s\n' "model faculty registration unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"model faculty lab is disabled' "$tmp_root/faculty-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled model faculty lab did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature model_faculty_lab --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" model-faculty register --faculty artifact --provider explicit-test --purpose "whole artifact rewrite proposals" --risk experimental > "$tmp_root/faculty.json"
+python3 - "$tmp_root/faculty.json" "$state_root/core/model-faculties.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "model-faculty", records
+assert records[-1].get("provider") == "explicit-test", records
+PY
+
+if ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" artifact-regenerator propose --artifact draft.md --intent "rewrite" --faculty artifact --provider explicit-test > "$tmp_root/artifact-disabled.json"; then
+  printf '%s\n' "artifact regenerator unexpectedly succeeded while disabled" >&2
+  exit 1
+fi
+grep '"artifact regenerator is disabled' "$tmp_root/artifact-disabled.json" >/dev/null || {
+  printf '%s\n' "disabled artifact regenerator did not report safety gate" >&2
+  exit 1
+}
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" experimental set --feature artifact_regenerator --enabled 1 >/dev/null
+ARTIFICER_STATE_ROOT="$state_root" ARTIFICER_CONFIG_ROOT="$config_root" "$core" artifact-regenerator propose --artifact draft.md --intent "whole artifact revision" --faculty artifact --provider explicit-test > "$tmp_root/artifact.json"
+python3 - "$tmp_root/artifact.json" "$state_root/core/artifact-regenerator.jsonl" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+assert payload.get("state") == "proposed", payload
+records = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+assert records[-1].get("kind") == "artifact-regeneration-proposal", records
+assert records[-1].get("provider") == "explicit-test", records
+PY
+
+printf '%s\n' "ok experimental desktop pilot core: flags, policies, safety gates, verification, workspace, memory, knowledge, formal checks, interpretability, harness, model faculties, artifacts, and records"

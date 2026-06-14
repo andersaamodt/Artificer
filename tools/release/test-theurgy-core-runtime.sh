@@ -107,7 +107,7 @@ assert second.get("conversations")[0].get("queue_running") == 1, second
 assert second.get("conversations")[0].get("queue_last_status") == "running", second
 PY
 
-ARTIFICER_DATA_ROOT="$tmp_state" ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" projects-state-light > "$tmp_state/projects-state-light.json"
+ARTIFICER_DATA_ROOT="$tmp_state" ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" projects-state-light > "$tmp_state/projects-state-light.json"
 python3 - "$tmp_state/projects-state-light.json" <<'PY'
 import json
 import sys
@@ -117,11 +117,11 @@ assert payload.get("success") is True, payload
 assert len(payload.get("workspaces") or []) == 2, payload
 PY
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" core-capabilities | grep '"persistent_memory"' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" core-capabilities | grep '"persistent_memory"' >/dev/null || {
   printf '%s\n' "native backend did not expose compiled core capabilities" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" core-capabilities > "$tmp_state/core-capabilities.json"
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" core-capabilities > "$tmp_state/core-capabilities.json"
 python3 - "$tmp_state/core-capabilities.json" <<'PY'
 import json
 import sys
@@ -161,13 +161,13 @@ assert capabilities["semantic_code_context"].get("promotion_target"), capabiliti
 assert capabilities["dictation"].get("governed") is False, capabilities["dictation"]
 PY
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-propose "Ask before storing sensitive facts." global test > "$tmp_state/memory-propose.json"
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-review | grep 'Ask before storing sensitive facts' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-propose "Ask before storing sensitive facts." global test > "$tmp_state/memory-propose.json"
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-review | grep 'Ask before storing sensitive facts' >/dev/null || {
   printf '%s\n' "persistent memory review did not return proposed memory" >&2
   exit 1
 }
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-commit "Prefer concise polished output." global test > "$tmp_state/memory-commit.json"
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-commit "Prefer concise polished output." global test > "$tmp_state/memory-commit.json"
 memory_id=$(python3 - "$tmp_state/memory-commit.json" <<'PY'
 import json
 import sys
@@ -178,23 +178,23 @@ PY
   printf '%s\n' "persistent memory commit did not return an id" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-search concise | grep 'Prefer concise polished output' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-search concise | grep 'Prefer concise polished output' >/dev/null || {
   printf '%s\n' "persistent memory search did not return committed memory" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-list | grep "$memory_id" >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-list | grep "$memory_id" >/dev/null || {
   printf '%s\n' "persistent memory list did not include committed memory" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-forget "$memory_id" >/dev/null
-if ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-search concise | grep 'Prefer concise polished output' >/dev/null; then
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-forget "$memory_id" >/dev/null
+if ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-search concise | grep 'Prefer concise polished output' >/dev/null; then
   printf '%s\n' "persistent memory search returned forgotten memory" >&2
   exit 1
 fi
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" memory-commit "For story transforms, preserve each typed object handoff explicitly." global test >/dev/null
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" memory-commit "For story transforms, preserve each typed object handoff explicitly." global test >/dev/null
 
-ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_IMAGE_GENERATION_FAKE=1 run_with_timeout 180 "$repo_root/scripts/artificer-native-backend.sh" image-generate "mock up a compact chat UI" 640x480 > "$tmp_state/image-generate.json"
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_IMAGE_GENERATION_FAKE=1 run_with_timeout 180 sh "$repo_root/scripts/artificer-native-backend.sh" image-generate "mock up a compact chat UI" 640x480 > "$tmp_state/image-generate.json"
 grep '"artifact_kind":"image"' "$tmp_state/image-generate.json" >/dev/null || {
   printf '%s\n' "image generation adapter did not create an artifact" >&2
   exit 1
@@ -205,32 +205,32 @@ import sys
 print(json.load(open(sys.argv[1])).get("id", ""))
 PY
 )
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" image-inspect "$image_id" | grep "$image_id" >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" image-inspect "$image_id" | grep "$image_id" >/dev/null || {
   printf '%s\n' "image inspect did not return generated artifact" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" image-provider-set "/usr/bin/true" >/dev/null
-ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" image-provider-set "/usr/bin/true" >/dev/null
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null || {
   printf '%s\n' "image provider configuration was not reflected in status" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" image-provider-clear >/dev/null
-if ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null; then
+ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" image-provider-clear >/dev/null
+if ARTIFICER_STATE_ROOT="$tmp_state" ARTIFICER_CONFIG_ROOT="$tmp_state/config" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" image-generation-status | grep '"/usr/bin/true"' >/dev/null; then
   printf '%s\n' "image provider configuration was not cleared" >&2
   exit 1
 fi
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" background-agent-upsert reviewer "Review proposals in the background." true >/dev/null
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" background-agents-list | grep '"id":"reviewer"' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" background-agent-upsert reviewer "Review proposals in the background." true >/dev/null
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" background-agents-list | grep '"id":"reviewer"' >/dev/null || {
   printf '%s\n' "background agents list did not include resident" >&2
   exit 1
 }
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" background-agents-tick | grep '"processed":1' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" background-agents-tick | grep '"processed":1' >/dev/null || {
   printf '%s\n' "background agent tick failed" >&2
   exit 1
 }
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" core-run-context-write ws conv item-1 "Tell me a five-part story where each part transforms an object into the next object." > "$tmp_state/run-context.json"
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" core-run-context-write ws conv item-1 "Tell me a five-part story where each part transforms an object into the next object." > "$tmp_state/run-context.json"
 run_context_path=$(python3 - "$tmp_state/run-context.json" <<'PY'
 import json
 import sys
@@ -278,7 +278,7 @@ grep '"path":' "$tmp_state/run-context.json" >/dev/null || {
   exit 1
 }
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" "$repo_root/scripts/artificer-native-backend.sh" macos-control-status | grep '"click"' >/dev/null || {
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" macos-control-status | grep '"click"' >/dev/null || {
   printf '%s\n' "macOS control status did not report the theurgy adapter" >&2
   exit 1
 }

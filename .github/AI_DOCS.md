@@ -66,6 +66,10 @@
 - Reasoning policy presets belong in `artificer-core reasoning-policy`, not in scattered prompt text. Keep policy output explicit: compute budget, reasoning effort, verifier count, workspace use, verification use, and desktop-pilot caution.
 - Memory evolution must stay shadow-first: `artificer-core memory-evolution` may propose projected memories, but active memory changes still go through the existing memory proposal/commit policy.
 - Knowledge graph ingest belongs under Self-improve evidence. `artificer-core knowledge-ingest` stores claim-oriented knowledge objects and must stay gated by its Self-improve/Experimental switch while it is experimental.
+- Formal checks belong in `artificer-core formal-check` as narrow invariant/spec records. Do not represent broad proof or model confidence as formal verification.
+- Run interpretability belongs in `artificer-core run-interpretability` as outcome, failure-mode, and evidence reports. Keep attribution categories operational and inspectable.
+- Harness evolution belongs in `artificer-core harness-evolution` as rollbackable candidates moving through proposed, trial, shadow, active, adopted, and archived states.
+- Specialist model faculties belong in `artificer-core model-faculty` and whole-artifact revision proposals belong in `artificer-core artifact-regenerator`. Providers, purposes, risks, and artifact targets must be explicit.
 - Experimental faculties must be declared through the compiled-core experimental registry and surfaced in native Preferences. Keep execution disabled when the switch is off even if schemas and audit files exist.
 - Dictation is the only retained voice feature. Do not reintroduce spoken command automation, voice-command preference panes, wake phrases, or voice-action dispatch under old voice automation names.
 - Capability state should be append-only where audit matters, but user-facing actions must project active state. Do not expose raw event logs as the primary memory, agent, or artifact state.

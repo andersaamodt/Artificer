@@ -132,7 +132,9 @@ Compiled-core capability settings live under
 faculty switches. Compiled-core audit state lives under
 `${XDG_STATE_HOME:-$HOME/.local/state}/artificer/core`, including desktop
 pilot, verification, cognitive workspace, memory evolution, knowledge ingest,
-memory, artifacts, and resident-agent records.
+formal checks, interpretability reports, harness evolution, specialist model
+faculties, artifact-regeneration proposals, memory, artifacts, and
+resident-agent records.
 
 Implemented natively:
 

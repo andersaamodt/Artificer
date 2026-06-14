@@ -52,6 +52,27 @@ Actions:
   knowledge-ingest SOURCE TITLE CONTENT
   knowledge-ingest-list
   knowledge-ingest-audit
+  formal-check-state
+  formal-check SCOPE INVARIANT SUBJECT CLAIM EXPECTED
+  formal-check-list
+  formal-check-audit
+  run-interpretability-state
+  run-interpretability-report RUN_ID OUTCOME FAILURE_MODE EVIDENCE
+  run-interpretability-list
+  run-interpretability-audit
+  harness-evolution-state
+  harness-evolution-propose CANDIDATE RATIONALE [METRIC]
+  harness-evolution-promote ID STATE EVIDENCE
+  harness-evolution-list
+  harness-evolution-audit
+  model-faculty-state
+  model-faculty-register FACULTY PROVIDER PURPOSE [RISK]
+  model-faculty-list
+  model-faculty-audit
+  artifact-regenerator-state
+  artifact-regenerator-propose ARTIFACT INTENT FACULTY PROVIDER
+  artifact-regenerator-list
+  artifact-regenerator-audit
   desktop-snapshot
   memory-state
   memory-search QUERY
@@ -1799,6 +1820,92 @@ case "$action" in
   knowledge-ingest-audit)
     run_artificer_core knowledge-ingest audit
     ;;
+  formal-check-state)
+    run_artificer_core formal-check state
+    ;;
+  formal-check)
+    scope=${1:-run}
+    invariant=${2-}
+    subject=${3-}
+    claim=${4-}
+    expected=${5-}
+    run_artificer_core formal-check check --scope "$scope" --invariant "$invariant" --subject "$subject" --claim "$claim" --expected "$expected"
+    ;;
+  formal-check-list)
+    run_artificer_core formal-check list
+    ;;
+  formal-check-audit)
+    run_artificer_core formal-check audit
+    ;;
+  run-interpretability-state)
+    run_artificer_core run-interpretability state
+    ;;
+  run-interpretability-report)
+    run_id=${1-}
+    outcome=${2-}
+    failure_mode=${3:-unknown}
+    evidence=${4-}
+    run_artificer_core run-interpretability report --run-id "$run_id" --outcome "$outcome" --failure-mode "$failure_mode" --evidence "$evidence"
+    ;;
+  run-interpretability-list)
+    run_artificer_core run-interpretability list
+    ;;
+  run-interpretability-audit)
+    run_artificer_core run-interpretability audit
+    ;;
+  harness-evolution-state)
+    run_artificer_core harness-evolution state
+    ;;
+  harness-evolution-propose)
+    candidate=${1-}
+    rationale=${2-}
+    metric=${3:-unscored}
+    run_artificer_core harness-evolution propose --candidate "$candidate" --rationale "$rationale" --metric "$metric"
+    ;;
+  harness-evolution-promote)
+    id=${1-}
+    state=${2-}
+    evidence=${3-}
+    run_artificer_core harness-evolution promote --id "$id" --state "$state" --evidence "$evidence"
+    ;;
+  harness-evolution-list)
+    run_artificer_core harness-evolution list
+    ;;
+  harness-evolution-audit)
+    run_artificer_core harness-evolution audit
+    ;;
+  model-faculty-state)
+    run_artificer_core model-faculty state
+    ;;
+  model-faculty-register)
+    faculty=${1-}
+    provider=${2-}
+    purpose=${3-}
+    risk=${4:-experimental}
+    run_artificer_core model-faculty register --faculty "$faculty" --provider "$provider" --purpose "$purpose" --risk "$risk"
+    ;;
+  model-faculty-list)
+    run_artificer_core model-faculty list
+    ;;
+  model-faculty-audit)
+    run_artificer_core model-faculty audit
+    ;;
+  artifact-regenerator-state)
+    run_artificer_core artifact-regenerator state
+    ;;
+  artifact-regenerator-propose)
+    artifact=${1-}
+    intent=${2-}
+    faculty=${3-}
+    provider=${4-}
+    run_artificer_core artifact-regenerator propose --artifact "$artifact" --intent "$intent" --faculty "$faculty" --provider "$provider"
+    ;;
+  artifact-regenerator-list)
+    run_artificer_core artifact-regenerator list
+    ;;
+  artifact-regenerator-audit)
+    run_artificer_core artifact-regenerator audit
+    ;;
   desktop-snapshot)
     run_artificer_core desktop-snapshot
     ;;
@@ -2065,14 +2172,16 @@ case "$action" in
     api_get_state
     ;;
   projects-state-light)
-    if ! emit_projects_state_light_fast; then
-      api_get_state light 1
+    if emit_projects_state_light_fast; then
+      exit 0
     fi
+    api_get_state light 1
     ;;
   projects-state-light-uncached)
-    if ! emit_projects_state_light_fast; then
-      api_get_state light 0
+    if emit_projects_state_light_fast; then
+      exit 0
     fi
+    api_get_state light 0
     ;;
   project-add)
     path_value=${1-}

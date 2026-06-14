@@ -170,7 +170,28 @@ for action in \
   knowledge-ingest-state \
   knowledge-ingest \
   knowledge-ingest-list \
-  knowledge-ingest-audit
+  knowledge-ingest-audit \
+  formal-check-state \
+  formal-check \
+  formal-check-list \
+  formal-check-audit \
+  run-interpretability-state \
+  run-interpretability-report \
+  run-interpretability-list \
+  run-interpretability-audit \
+  harness-evolution-state \
+  harness-evolution-propose \
+  harness-evolution-promote \
+  harness-evolution-list \
+  harness-evolution-audit \
+  model-faculty-state \
+  model-faculty-register \
+  model-faculty-list \
+  model-faculty-audit \
+  artifact-regenerator-state \
+  artifact-regenerator-propose \
+  artifact-regenerator-list \
+  artifact-regenerator-audit
 do
   grep -q "$action" "$backend" || {
     printf '%s\n' "Native backend should expose $action" >&2
@@ -205,7 +226,7 @@ for file in "$template" "$generated"; do
   }
 done
 
-model_catalog_json=$("$backend" model-catalog)
+model_catalog_json=$(sh "$backend" model-catalog)
 printf '%s' "$model_catalog_json" | python3 -c 'import json,sys; payload=json.load(sys.stdin); assert payload["success"] is True; assert isinstance(payload.get("available"), list)' || {
   printf '%s\n' "Native backend should expose the hosted model catalog" >&2
   exit 1
@@ -224,7 +245,7 @@ rules_backend() {
     XDG_CONFIG_HOME="$rules_tmp/config" \
     ARTIFICER_STATE_ROOT="$rules_tmp/state/artificer" \
     ARTIFICER_CORE_ROOT="$root" \
-    "$backend" "$@"
+    sh "$backend" "$@"
 }
 
 rules_backend project-add "$rules_tmp/project" "Native Rules Contract" ask-all > "$rules_tmp/project.json"
@@ -337,15 +358,20 @@ grep -q '"$home/git/artificer-nonnative"' "$backend" || {
   exit 1
 }
 
-prior_codex_work_check=$("$backend" self-improve-settings | python3 -c 'import json,sys; payload=json.load(sys.stdin); print("1" if payload.get("run_options", {}).get("codex_work_check_enabled") is True else "0")')
-codex_toggle_json=$("$backend" self-improve-codex-work-check-set 1)
-printf '%s' "$codex_toggle_json" | python3 -c 'import json,sys; payload=json.load(sys.stdin); assert payload["run_options"]["codex_work_check_enabled"] is True' || {
-  printf '%s\n' "Codex work-check toggle should persist and return enabled state" >&2
+prior_codex_work_check_mode=$(sh "$backend" codex-work-check-settings | python3 -c 'import json,sys; payload=json.load(sys.stdin); print(payload.get("mode") or "off")')
+codex_toggle_json=$(sh "$backend" codex-work-check-mode-set manual)
+printf '%s' "$codex_toggle_json" | python3 -c 'import json,sys; payload=json.load(sys.stdin); assert payload["mode"] == "manual"' || {
+  printf '%s\n' "Codex work-check mode setter should return manual mode" >&2
   exit 1
 }
-"$backend" self-improve-codex-work-check-set "$prior_codex_work_check" >/dev/null
+codex_settings_json=$(sh "$backend" codex-work-check-settings)
+printf '%s' "$codex_settings_json" | python3 -c 'import json,sys; payload=json.load(sys.stdin); assert payload["mode"] == "manual"; assert payload["manual"] is True' || {
+  printf '%s\n' "Codex work-check mode should persist and return manual state" >&2
+  exit 1
+}
+sh "$backend" codex-work-check-mode-set "$prior_codex_work_check_mode" >/dev/null
 
-if "$backend" desktop-prefs-set 'bad
+if sh "$backend" desktop-prefs-set 'bad
 key' 1 >/tmp/artificer-native-settings-parity.out 2>/tmp/artificer-native-settings-parity.err; then
   printf '%s\n' "desktop preference keys with line breaks must be rejected" >&2
   exit 1

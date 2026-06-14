@@ -77,6 +77,11 @@ fn run(args: Vec<String>) -> Result<()> {
         "reasoning-policy" => reasoning_policy(&args[2..]),
         "memory-evolution" => memory_evolution(&args[2..]),
         "knowledge-ingest" => knowledge_ingest(&args[2..]),
+        "formal-check" => formal_check(&args[2..]),
+        "run-interpretability" => run_interpretability(&args[2..]),
+        "harness-evolution" => harness_evolution(&args[2..]),
+        "model-faculty" => model_faculty(&args[2..]),
+        "artifact-regenerator" => artifact_regenerator(&args[2..]),
         "memory" => memory(&args[2..]),
         "image" => image(&args[2..]),
         "macos-control" => macos_control(&args[2..]),
@@ -87,7 +92,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, formal-check, run-interpretability, harness-evolution, model-faculty, artifact-regenerator, memory, image, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -418,6 +423,20 @@ fn capability_registry() -> Vec<Capability> {
             description: "Experimental slot for non-chat or specialist artifact revision models.",
         },
         Capability {
+            id: "model_faculty_lab",
+            name: "Model Faculty Lab",
+            status: experimental_feature_status("model_faculty_lab"),
+            scope: "explicit-specialist-models",
+            governed: true,
+            kind: "semantic",
+            implementation: "compiled-core",
+            promotion_candidate: true,
+            promotion_priority: 5,
+            promotion_target: "register transparent specialist faculties only after provider, purpose, risk, and fallback contracts are explicit",
+            health: experimental_feature_health("model_faculty_lab"),
+            description: "Experimental registry for explicit specialist model faculties without hidden selected-model overrides.",
+        },
+        Capability {
             id: "capability_benchmark",
             name: "Capability benchmark evidence",
             status: readiness_status(self_improve_ready),
@@ -746,6 +765,11 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- reasoning_policy: choose explicit fast, balanced, deep, verify, debate, formalize, or computer-pilot execution policies.\n");
     output.push_str("- memory_evolution: when enabled, propose shadow memory projections before any active memory change.\n");
     output.push_str("- knowledge_graph_ingest: when enabled, turn papers, docs, and source packs into claim/evidence/method knowledge objects for self-improvement.\n");
+    output.push_str("- formal_check: when enabled, record narrow invariant/spec checks for high-risk contracts before risky completion.\n");
+    output.push_str("- run_interpretability: when enabled, write attribution reports for run success, failure, and risky choices.\n");
+    output.push_str("- harness_evolution: when enabled, manage controller/test harness candidates through explicit rollbackable states.\n");
+    output.push_str("- model_faculty_lab: when enabled, register explicit specialist model faculties; never hide selected-model overrides.\n");
+    output.push_str("- artifact_regenerator: when enabled, route whole-artifact revision proposals to explicitly configured specialist faculties.\n");
     output.push_str("- governed_work_kernel: use the external local governed kernel as the rigorous transform engine; do not vendor or rename its implementation into Artificer.\n");
     output.push_str("- governed_transforms: preserve typed inputs, explicit transformations, and verifiable outputs through reasoning.\n");
     output.push_str("- programming_workflow: use structured plan/implement/verify loops, mediated commands, patches, and concrete verification for software tasks.\n");
@@ -776,6 +800,11 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- scripts/artificer-native-backend.sh reasoning-policy-resolve <policy>\n");
     output.push_str("- scripts/artificer-native-backend.sh verification-predict <scope> <claim> <expected> [falsifier]\n");
     output.push_str("- scripts/artificer-native-backend.sh cognitive-workspace-publish <kind> <summary> [evidence]\n");
+    output.push_str("- scripts/artificer-native-backend.sh formal-check <scope> <invariant> <subject> <claim> <expected>\n");
+    output.push_str("- scripts/artificer-native-backend.sh run-interpretability-report <run-id> <outcome> <failure-mode> <evidence>\n");
+    output.push_str("- scripts/artificer-native-backend.sh harness-evolution-propose <candidate> <rationale> <metric>\n");
+    output.push_str("- scripts/artificer-native-backend.sh model-faculty-register <faculty> <provider> <purpose> <risk>\n");
+    output.push_str("- scripts/artificer-native-backend.sh artifact-regenerator-propose <artifact> <intent> <faculty> <provider>\n");
     output.push('\n');
     output.push_str("Relevant memory:\n");
     let memories = relevant_memories(prompt, 8);
@@ -908,6 +937,12 @@ const EXPERIMENTAL_FEATURES: &[(&str, &str, &str, &str)] = &[
         "artifact_regenerator",
         "Artifact Regenerator",
         "Specialist model slot for whole-artifact revision and regeneration.",
+        "experimental",
+    ),
+    (
+        "model_faculty_lab",
+        "Model Faculty Lab",
+        "Explicit experimental registry for specialist model faculties.",
         "experimental",
     ),
 ];
@@ -1606,6 +1641,368 @@ fn reject_decimalish(value: &str, label: &str) -> Result<()> {
     {
         return Err(CoreError::new(format!("invalid {label}")).into());
     }
+    Ok(())
+}
+
+fn formal_check(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => formal_check_state(),
+        "check" => {
+            if !experimental_feature_enabled("formal_check") {
+                return Err(
+                    CoreError::new("formal check is disabled in Experimental preferences").into(),
+                );
+            }
+            let scope = arg_value(args, "--scope").unwrap_or_else(|| "run".to_string());
+            let invariant = require_arg(args, "--invariant")?;
+            let subject = require_arg(args, "--subject")?;
+            let claim = require_arg(args, "--claim")?;
+            let expected = require_arg(args, "--expected")?;
+            formal_check_record(&scope, &invariant, &subject, &claim, &expected)
+        }
+        "list" => print_file_as_json_lines(&formal_check_file(), "checks"),
+        "audit" => print_file_as_json_lines(&formal_check_file(), "events"),
+        other => Err(CoreError::new(format!("unsupported formal-check command: {other}")).into()),
+    }
+}
+
+fn formal_check_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"mode\":\"narrow-invariant-checks\",\"commands\":[\"check\",\"list\",\"audit\"]}}",
+        json_bool(experimental_feature_enabled("formal_check")),
+        json_string_path(&formal_check_file())
+    );
+    Ok(())
+}
+
+fn formal_check_record(
+    scope: &str,
+    invariant: &str,
+    subject: &str,
+    claim: &str,
+    expected: &str,
+) -> Result<()> {
+    reject_control_value(scope, "formal check scope")?;
+    reject_control_value(invariant, "formal check invariant")?;
+    reject_control_value(subject, "formal check subject")?;
+    reject_control_value(claim, "formal check claim")?;
+    reject_control_value(expected, "formal check expected")?;
+    let status = if claim.contains(expected) {
+        "passed"
+    } else {
+        "needs-review"
+    };
+    let id = new_id("formal");
+    append_jsonl(
+        &formal_check_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"formal-check\",\"scope\":{},\"invariant\":{},\"subject\":{},\"claim\":{},\"expected\":{},\"status\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(scope),
+            json_string(invariant),
+            json_string(subject),
+            json_string(claim),
+            json_string(expected),
+            json_string(status),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"status\":{}}}",
+        json_string(&id),
+        json_string(status)
+    );
+    Ok(())
+}
+
+fn run_interpretability(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => run_interpretability_state(),
+        "report" => {
+            if !experimental_feature_enabled("run_interpretability") {
+                return Err(CoreError::new(
+                    "run interpretability is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let run_id = require_arg(args, "--run-id")?;
+            let outcome = require_arg(args, "--outcome")?;
+            let failure_mode = arg_value(args, "--failure-mode").unwrap_or_else(|| {
+                if outcome == "passed" || outcome == "success" {
+                    "success".to_string()
+                } else {
+                    "unknown".to_string()
+                }
+            });
+            let evidence = require_arg(args, "--evidence")?;
+            run_interpretability_report(&run_id, &outcome, &failure_mode, &evidence)
+        }
+        "list" => print_file_as_json_lines(&run_interpretability_file(), "reports"),
+        "audit" => print_file_as_json_lines(&run_interpretability_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported run-interpretability command: {other}")).into())
+        }
+    }
+}
+
+fn run_interpretability_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"failure_modes\":[\"success\",\"perception\",\"planning\",\"execution\",\"stale-state\",\"model-reasoning\",\"unknown\"],\"report_model\":\"outcome-failure-mode-evidence\"}}",
+        json_bool(experimental_feature_enabled("run_interpretability")),
+        json_string_path(&run_interpretability_file())
+    );
+    Ok(())
+}
+
+fn run_interpretability_report(
+    run_id: &str,
+    outcome: &str,
+    failure_mode: &str,
+    evidence: &str,
+) -> Result<()> {
+    reject_control_value(run_id, "run interpretability run id")?;
+    reject_control_value(outcome, "run interpretability outcome")?;
+    validate_failure_mode(failure_mode)?;
+    reject_control_value(evidence, "run interpretability evidence")?;
+    let id = new_id("interp");
+    append_jsonl(
+        &run_interpretability_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"run-interpretability-report\",\"run_id\":{},\"outcome\":{},\"failure_mode\":{},\"evidence\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(run_id),
+            json_string(outcome),
+            json_string(failure_mode),
+            json_string(evidence),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"failure_mode\":{}}}",
+        json_string(&id),
+        json_string(failure_mode)
+    );
+    Ok(())
+}
+
+fn validate_failure_mode(mode: &str) -> Result<()> {
+    match mode {
+        "success" | "perception" | "planning" | "execution" | "stale-state" | "model-reasoning"
+        | "unknown" => Ok(()),
+        _ => Err(CoreError::new(format!("unsupported run failure mode: {mode}")).into()),
+    }
+}
+
+fn harness_evolution(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => harness_evolution_state(),
+        "propose" => {
+            if !experimental_feature_enabled("harness_evolution") {
+                return Err(CoreError::new(
+                    "harness evolution is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let candidate = require_arg(args, "--candidate")?;
+            let rationale = require_arg(args, "--rationale")?;
+            let metric = arg_value(args, "--metric").unwrap_or_else(|| "unscored".to_string());
+            harness_evolution_propose(&candidate, &rationale, &metric)
+        }
+        "promote" => {
+            if !experimental_feature_enabled("harness_evolution") {
+                return Err(CoreError::new(
+                    "harness evolution is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let id = require_arg(args, "--id")?;
+            let state = require_arg(args, "--state")?;
+            let evidence = require_arg(args, "--evidence")?;
+            harness_evolution_promote(&id, &state, &evidence)
+        }
+        "list" => print_file_as_json_lines(&harness_evolution_file(), "candidates"),
+        "audit" => print_file_as_json_lines(&harness_evolution_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported harness-evolution command: {other}")).into())
+        }
+    }
+}
+
+fn harness_evolution_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"states\":[\"proposed\",\"trial\",\"shadow\",\"active\",\"adopted\",\"archived\"],\"promotion_model\":\"rollbackable-candidates\"}}",
+        json_bool(experimental_feature_enabled("harness_evolution")),
+        json_string_path(&harness_evolution_file())
+    );
+    Ok(())
+}
+
+fn harness_evolution_propose(candidate: &str, rationale: &str, metric: &str) -> Result<()> {
+    reject_control_value(candidate, "harness candidate")?;
+    reject_control_value(rationale, "harness rationale")?;
+    reject_control_value(metric, "harness metric")?;
+    let id = new_id("harness");
+    append_jsonl(
+        &harness_evolution_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"harness-candidate\",\"candidate\":{},\"rationale\":{},\"metric\":{},\"state\":\"proposed\",\"created_at\":{}}}",
+            json_string(&id),
+            json_string(candidate),
+            json_string(rationale),
+            json_string(metric),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"state\":\"proposed\"}}",
+        json_string(&id)
+    );
+    Ok(())
+}
+
+fn harness_evolution_promote(id: &str, state: &str, evidence: &str) -> Result<()> {
+    reject_control_value(id, "harness candidate id")?;
+    validate_harness_state(state)?;
+    reject_control_value(evidence, "harness promotion evidence")?;
+    append_jsonl(
+        &harness_evolution_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"harness-promotion\",\"candidate_id\":{},\"state\":{},\"evidence\":{},\"created_at\":{}}}",
+            json_string(&new_id("harness-promote")),
+            json_string(id),
+            json_string(state),
+            json_string(evidence),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"state\":{}}}",
+        json_string(id),
+        json_string(state)
+    );
+    Ok(())
+}
+
+fn validate_harness_state(state: &str) -> Result<()> {
+    match state {
+        "proposed" | "trial" | "shadow" | "active" | "adopted" | "archived" => Ok(()),
+        _ => Err(CoreError::new(format!("unsupported harness state: {state}")).into()),
+    }
+}
+
+fn model_faculty(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => model_faculty_state(),
+        "register" => {
+            if !experimental_feature_enabled("model_faculty_lab") {
+                return Err(CoreError::new(
+                    "model faculty lab is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let faculty = require_arg(args, "--faculty")?;
+            let provider = require_arg(args, "--provider")?;
+            let purpose = require_arg(args, "--purpose")?;
+            let risk = arg_value(args, "--risk").unwrap_or_else(|| "experimental".to_string());
+            model_faculty_register(&faculty, &provider, &purpose, &risk)
+        }
+        "list" => print_file_as_json_lines(&model_faculty_file(), "faculties"),
+        "audit" => print_file_as_json_lines(&model_faculty_file(), "events"),
+        other => Err(CoreError::new(format!("unsupported model-faculty command: {other}")).into()),
+    }
+}
+
+fn model_faculty_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"policy\":\"explicit-provider-and-purpose-required\",\"hidden_model_overrides\":false}}",
+        json_bool(experimental_feature_enabled("model_faculty_lab")),
+        json_string_path(&model_faculty_file())
+    );
+    Ok(())
+}
+
+fn model_faculty_register(faculty: &str, provider: &str, purpose: &str, risk: &str) -> Result<()> {
+    reject_control_value(faculty, "model faculty")?;
+    reject_control_value(provider, "model provider")?;
+    reject_control_value(purpose, "model faculty purpose")?;
+    reject_control_value(risk, "model faculty risk")?;
+    let id = new_id("faculty");
+    append_jsonl(
+        &model_faculty_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"model-faculty\",\"faculty\":{},\"provider\":{},\"purpose\":{},\"risk\":{},\"created_at\":{}}}",
+            json_string(&id),
+            json_string(faculty),
+            json_string(provider),
+            json_string(purpose),
+            json_string(risk),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!("{{\"success\":true,\"id\":{}}}", json_string(&id));
+    Ok(())
+}
+
+fn artifact_regenerator(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("state") {
+        "state" => artifact_regenerator_state(),
+        "propose" => {
+            if !experimental_feature_enabled("artifact_regenerator") {
+                return Err(CoreError::new(
+                    "artifact regenerator is disabled in Experimental preferences",
+                )
+                .into());
+            }
+            let artifact = require_arg(args, "--artifact")?;
+            let intent = require_arg(args, "--intent")?;
+            let faculty = require_arg(args, "--faculty")?;
+            let provider = require_arg(args, "--provider")?;
+            artifact_regenerator_propose(&artifact, &intent, &faculty, &provider)
+        }
+        "list" => print_file_as_json_lines(&artifact_regenerator_file(), "proposals"),
+        "audit" => print_file_as_json_lines(&artifact_regenerator_file(), "events"),
+        other => {
+            Err(CoreError::new(format!("unsupported artifact-regenerator command: {other}")).into())
+        }
+    }
+}
+
+fn artifact_regenerator_state() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"enabled\":{},\"path\":{},\"policy\":\"proposal-only-explicit-specialist-faculty\",\"commands\":[\"propose\",\"list\",\"audit\"]}}",
+        json_bool(experimental_feature_enabled("artifact_regenerator")),
+        json_string_path(&artifact_regenerator_file())
+    );
+    Ok(())
+}
+
+fn artifact_regenerator_propose(
+    artifact: &str,
+    intent: &str,
+    faculty: &str,
+    provider: &str,
+) -> Result<()> {
+    reject_control_value(artifact, "artifact target")?;
+    reject_control_value(intent, "artifact revision intent")?;
+    reject_control_value(faculty, "artifact specialist faculty")?;
+    reject_control_value(provider, "artifact specialist provider")?;
+    let id = new_id("artifact-rewrite");
+    append_jsonl(
+        &artifact_regenerator_file(),
+        &format!(
+            "{{\"id\":{},\"kind\":\"artifact-regeneration-proposal\",\"artifact\":{},\"intent\":{},\"faculty\":{},\"provider\":{},\"state\":\"proposed\",\"created_at\":{}}}",
+            json_string(&id),
+            json_string(artifact),
+            json_string(intent),
+            json_string(faculty),
+            json_string(provider),
+            json_string(&timestamp_string())
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"id\":{},\"state\":\"proposed\"}}",
+        json_string(&id)
+    );
     Ok(())
 }
 
@@ -2880,6 +3277,26 @@ fn memory_evolution_file() -> PathBuf {
 
 fn knowledge_ingest_file() -> PathBuf {
     state_root().join("knowledge-ingest.jsonl")
+}
+
+fn formal_check_file() -> PathBuf {
+    state_root().join("formal-check.jsonl")
+}
+
+fn run_interpretability_file() -> PathBuf {
+    state_root().join("run-interpretability.jsonl")
+}
+
+fn harness_evolution_file() -> PathBuf {
+    state_root().join("harness-evolution.jsonl")
+}
+
+fn model_faculty_file() -> PathBuf {
+    state_root().join("model-faculties.jsonl")
+}
+
+fn artifact_regenerator_file() -> PathBuf {
+    state_root().join("artifact-regenerator.jsonl")
 }
 
 fn capability_events_file() -> PathBuf {
