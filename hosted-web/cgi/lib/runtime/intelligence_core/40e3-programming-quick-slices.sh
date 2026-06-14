@@ -916,22 +916,26 @@ seed_programming_spec_contract_verify_output() {
   native_mobile_app_depth=0
   native_mobile_expanded=0
   native_mobile_platform=0
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
+  native_mobile_specific_ui_prompt=0
+  if programming_prompt_requests_native_mobile_ui_sections "$prompt_text"; then
+    native_mobile_specific_ui_prompt=1
+  fi
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
     native_mobile_runtime_shell=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
     native_mobile_local_build_smoke=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_build_evidence_ready "$workspace_path"; then
     native_mobile_build_evidence=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_source_catalog_ready "$workspace_path"; then
     native_mobile_source_catalog=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_runtime_state_ready "$workspace_path"; then
     native_mobile_runtime_state=1
   fi
-  if [ -n "$workspace_path" ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_app_depth_ready "$workspace_path"; then
     native_mobile_app_depth=1
   fi
   if [ -n "$workspace_path" ] && { programming_prompt_requests_native_mobile_product_data_slice "$prompt_text" || programming_prompt_requests_native_mobile_full_app_depth "$prompt_text"; } && programming_source_contract_native_mobile_product_data_ready "$workspace_path"; then
@@ -4878,14 +4882,19 @@ render_runtime_android_procedure_rows=$(jq -r '.atlas.procedures[]? | "         
 render_runtime_android_simulation_rows=$(jq -r '.atlas.simulations[]? | "            \"" + (((.title // .id // "simulation") + " | adds: " + ((.adds // []) | join(", "))) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_android_source_rows=$(jq -r '.atlas.sourceInspection[]? | "            \"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_android_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
+render_runtime_android_purge_rows=$(jq -r '.atlas.privacyControls[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_android_report_rows=$(jq -r '.atlas.reports[]? | "            \"" + (. | gsub("\\\\";"\\\\\\") | gsub("\"";"\\\"")) + "\","' "$render_runtime_fixture_path")
 render_runtime_ios_metric_rows=$(jq -r '.atlas.metrics[]? | "                    LabeledContent(\"" + (.label | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\", value: \"" + ((.value | tostring) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_matter_rows=$(jq -r '.atlas.obligations[]? | "                    Text(\"" + ((.id + " | " + .status + " | risk " + (.risk // "unknown") + " | burden " + (.burden // "unknown")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_jurisdiction_rows=$(jq -r '.atlas.jurisdictions[]? | "                    Text(\"" + (((.layer // "layer") + ": " + (.name // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_entity_rows=$(jq -r '.atlas.entities[]? | "                    Text(\"" + (((.type // "entity") + ": " + (.label // .id // "Unnamed")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_workflow_rows=$(jq -r '.atlas.events[]?, .atlas.procedures[]?, .atlas.simulations[]? | "                    Text(\"" + (((.type // .id // .title // "workflow") + " | " + (((.triggers // .steps // .adds // []) | join(", ")))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_event_rows=$(jq -r '.atlas.events[]? | "                    Text(\"" + (((.type // "event") + " | " + ((.triggers // []) | join(", "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_procedure_rows=$(jq -r '.atlas.procedures[]? | "                    Text(\"" + (((.id // "procedure") + " | " + ((.steps // []) | join(", "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_simulation_rows=$(jq -r '.atlas.simulations[]? | "                    Text(\"" + (((.title // .id // "simulation") + " | " + ((.adds // []) | join(", "))) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_source_rows=$(jq -r '.atlas.sourceInspection[]? | "                    Text(\"" + (((.authorityType // "source") + " / " + (.scope // "scope") + " / confidence " + ((.confidence | tostring) // "?")) | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_privacy_rows=$(jq -r '.atlas.privacyModes[]?, .atlas.privacyControls[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
+render_runtime_ios_purge_rows=$(jq -r '.atlas.privacyControls[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 render_runtime_ios_report_rows=$(jq -r '.atlas.reports[]? | "                    Text(\"" + (. | gsub("\\\\";"\\\\\\\\") | gsub("\"";"\\\"")) + "\")"' "$render_runtime_fixture_path")
 
 cat > "$render_runtime_android_java_dir/AtlasRuntimeSnapshot.java" <<JAVA
@@ -5004,6 +5013,7 @@ final class AtlasRuntimeStore: ObservableObject {
 SWIFT
 
   render_runtime_main_activity=$render_runtime_android_java_dir/MainActivity.java
+  rm -f "$render_runtime_main_activity"
   if [ -f "$render_runtime_main_activity" ]; then
     render_runtime_tmp_main=$(mktemp)
     awk '
@@ -5069,7 +5079,11 @@ $render_runtime_android_matter_cards
         addBulletCard(root, new String[] {
 $render_runtime_android_jurisdiction_rows
         });
-        addSectionTitle(root, "Life Objects");
+        addSectionTitle(root, "Discovery Workflows");
+        addBulletCard(root, new String[] {
+$render_runtime_android_entity_rows
+        });
+        addSectionTitle(root, "Entities");
         addBulletCard(root, new String[] {
 $render_runtime_android_entity_rows
         });
@@ -5093,9 +5107,13 @@ $render_runtime_android_simulation_rows
         addBulletCard(root, new String[] {
 $render_runtime_android_source_rows
         });
-        addSectionTitle(root, "Privacy");
+        addSectionTitle(root, "Privacy Modes");
         addBulletCard(root, new String[] {
 $render_runtime_android_privacy_rows
+        });
+        addSectionTitle(root, "Purge Controls");
+        addBulletCard(root, new String[] {
+$render_runtime_android_purge_rows
         });
         addSectionTitle(root, "Reports");
         addBulletCard(root, new String[] {
@@ -5188,6 +5206,7 @@ JAVA
   fi
 
   render_runtime_content_view=$render_runtime_ios_host_dir/ContentView.swift
+  rm -f "$render_runtime_content_view"
   if [ -f "$render_runtime_content_view" ]; then
     render_runtime_tmp_swift=$(mktemp)
     awk '
@@ -5229,40 +5248,73 @@ struct ContentView: View {
     @StateObject private var runtimeStore = AtlasRuntimeStore()
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Runtime Shell") {
-                    Text(runtimeStore.summaryLine)
-                    Text(runtimeStore.runtimeShellDetail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section("Atlas Overview") {
+        TabView {
+            NavigationStack {
+                List {
+                    Section("Runtime Shell") {
+                        Text(runtimeStore.summaryLine)
+                        Text(runtimeStore.runtimeShellDetail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section("Atlas Overview") {
 $render_runtime_ios_metric_rows
-                }
-                Section("Active Matters") {
+                    }
+                    Section("Active Matters") {
 $render_runtime_ios_matter_rows
-                }
-                Section("Jurisdictions") {
+                    }
+                    Section("Jurisdictions") {
 $render_runtime_ios_jurisdiction_rows
+                    }
                 }
-                Section("Life Objects") {
-$render_runtime_ios_entity_rows
-                }
-                Section("Workflows") {
-$render_runtime_ios_workflow_rows
-                }
-                Section("Source Records") {
-$render_runtime_ios_source_rows
-                }
-                Section("Privacy") {
-$render_runtime_ios_privacy_rows
-                }
-                Section("Reports") {
-$render_runtime_ios_report_rows
-                }
+                .navigationTitle("Atlas")
             }
-            .navigationTitle("Atlas")
+            .tabItem { Label("Atlas", systemImage: "map") }
+
+            NavigationStack {
+                List {
+                    Section("Discovery Workflows") {
+$render_runtime_ios_entity_rows
+                    }
+                    Section("Source Records") {
+$render_runtime_ios_source_rows
+                    }
+                }
+                .navigationTitle("Discovery")
+            }
+            .tabItem { Label("Discovery", systemImage: "square.grid.2x2") }
+
+            NavigationStack {
+                List {
+                    Section("Events") {
+$render_runtime_ios_event_rows
+                    }
+                    Section("Procedures") {
+$render_runtime_ios_procedure_rows
+                    }
+                    Section("Simulation") {
+$render_runtime_ios_simulation_rows
+                    }
+                    Section("Reports") {
+$render_runtime_ios_report_rows
+                    }
+                }
+                .navigationTitle("Workflows")
+            }
+            .tabItem { Label("Workflows", systemImage: "timeline.selection") }
+
+            NavigationStack {
+                List {
+                    Section("Privacy Modes") {
+$render_runtime_ios_privacy_rows
+                    }
+                    Section("Purge Controls") {
+$render_runtime_ios_purge_rows
+                    }
+                }
+                .navigationTitle("Privacy")
+            }
+            .tabItem { Label("Privacy", systemImage: "lock.shield") }
         }
     }
 }
