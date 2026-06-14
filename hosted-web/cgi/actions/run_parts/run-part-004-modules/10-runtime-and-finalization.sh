@@ -1343,7 +1343,8 @@ EOF
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
-         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
+         programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
+         ! { printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; }; then
         if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile runtime shell."
         elif programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
