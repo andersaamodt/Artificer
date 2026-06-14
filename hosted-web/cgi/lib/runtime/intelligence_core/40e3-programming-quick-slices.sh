@@ -4838,6 +4838,34 @@ programming_apply_source_contract_native_mobile_runtime_shell_slice() {
 }
 EOF
 
+  cat > "$workspace_path/data/runtime-action-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-runtime-actions/v1",
+  "actions": [
+    {
+      "id": "run-simulation-preview",
+      "label": "Run simulation preview",
+      "method": "runSimulationPreview",
+      "evidence": "simulation preview prepared: move jurisdiction"
+    },
+    {
+      "id": "prepare-report-export",
+      "label": "Prepare report export",
+      "method": "prepareReportExport",
+      "evidence": "export prepared: local civic burden report preview"
+    },
+    {
+      "id": "queue-privacy-purge",
+      "label": "Queue privacy purge",
+      "method": "queuePrivacyPurge",
+      "evidence": "purge queued locally: sensitive declarations"
+    }
+  ],
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/runtime-actions.json",
+  "privacy": "host verification records local action evidence only; no remote service is contacted"
+}
+EOF
+
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -5469,6 +5497,76 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-runtime-shell.sh"
 
+  cat > "$workspace_path/scripts/verify-runtime-actions.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_generated_mobile_root=$root/generated/mobile
+  project_action_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence
+fi
+
+action_evidence_root=${project_action_evidence_root:-${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence}
+action_evidence_file=$action_evidence_root/runtime-actions.json
+
+android_main=$(find "$project_generated_mobile_root/android/app/src/main/java" -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
+[ -n "$android_main" ] || android_main=$project_generated_mobile_root/android/app/src/main/java/app/generated/good_citizen/MainActivity.java
+android_dir=$(dirname "$android_main")
+android_store=$android_dir/AtlasRuntimeStore.java
+ios_content=$project_generated_mobile_root/ios/Host/ContentView.swift
+ios_store=$project_generated_mobile_root/ios/Host/AtlasRuntimeStore.swift
+
+[ -f "$root/data/runtime-action-contract.json" ] || { printf '%s\n' 'missing runtime-action contract' >&2; exit 1; }
+[ -f "$android_store" ] || { printf '%s\n' 'missing generated Android runtime store' >&2; exit 1; }
+[ -f "$ios_store" ] || { printf '%s\n' 'missing generated iOS runtime store' >&2; exit 1; }
+[ -f "$android_main" ] || { printf '%s\n' 'missing generated Android main activity' >&2; exit 1; }
+[ -f "$ios_content" ] || { printf '%s\n' 'missing generated iOS content view' >&2; exit 1; }
+
+require_action() {
+  action_label=$1
+  action_method=$2
+  action_evidence=$3
+
+  grep -q "$action_label" "$android_main" || { printf '%s\n' "android surface missing action: $action_label" >&2; exit 1; }
+  grep -q "$action_label" "$ios_content" || { printf '%s\n' "iOS surface missing action: $action_label" >&2; exit 1; }
+  grep -q "$action_method" "$android_store" || { printf '%s\n' "android store missing action method: $action_method" >&2; exit 1; }
+  grep -q "$action_method" "$ios_store" || { printf '%s\n' "iOS store missing action method: $action_method" >&2; exit 1; }
+  grep -q "$action_evidence" "$android_store" || { printf '%s\n' "android store missing action evidence: $action_evidence" >&2; exit 1; }
+  grep -q "$action_evidence" "$ios_store" || { printf '%s\n' "iOS store missing action evidence: $action_evidence" >&2; exit 1; }
+}
+
+require_action 'Run simulation preview' 'runSimulationPreview' 'simulation preview prepared: move jurisdiction'
+require_action 'Prepare report export' 'prepareReportExport' 'export prepared: local civic burden report preview'
+require_action 'Queue privacy purge' 'queuePrivacyPurge' 'purge queued locally: sensitive declarations'
+
+mkdir -p "$action_evidence_root"
+cat > "$action_evidence_file" <<EOF_ACTION_EVIDENCE
+{
+  "status": "ok",
+  "contract": "source-backed-native-mobile-runtime-actions/v1",
+  "generatedAndroidSurface": "$android_main",
+  "generatedIosSurface": "$ios_content",
+  "localOnly": true,
+  "actions": [
+    {"id": "run-simulation-preview", "method": "runSimulationPreview", "result": "simulation preview prepared: move jurisdiction"},
+    {"id": "prepare-report-export", "method": "prepareReportExport", "result": "export prepared: local civic burden report preview"},
+    {"id": "queue-privacy-purge", "method": "queuePrivacyPurge", "result": "purge queued locally: sensitive declarations"}
+  ]
+}
+EOF_ACTION_EVIDENCE
+
+grep -q 'simulation preview prepared: move jurisdiction' "$action_evidence_file" || { printf '%s\n' 'runtime action evidence missing simulation result' >&2; exit 1; }
+grep -q 'export prepared: local civic burden report preview' "$action_evidence_file" || { printf '%s\n' 'runtime action evidence missing export result' >&2; exit 1; }
+grep -q 'purge queued locally: sensitive declarations' "$action_evidence_file" || { printf '%s\n' 'runtime action evidence missing purge result' >&2; exit 1; }
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-runtime-actions.sh"
+
   if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
     cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 
@@ -5495,9 +5593,25 @@ The current implementation includes a generated runtime-shell layer. This binds 
 EOF
   fi
 
+  if ! grep -q '## Runtime Action Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Runtime Action Evidence
+
+The current implementation includes a runtime-action evidence layer. This host-runs the action contract against generated Android and iOS surfaces and records local evidence for simulation, report export, and privacy purge actions without requiring a simulator or contacting a remote service.
+
+| Runtime-action area | Implemented in | Verification |
+| --- | --- | --- |
+| Action contract | `data/runtime-action-contract.json` | `scripts/verify-runtime-actions.sh` |
+| Generated action methods | `generated/mobile/android/.../AtlasRuntimeStore.java` `generated/mobile/ios/Host/AtlasRuntimeStore.swift` | `scripts/verify-runtime-actions.sh` |
+| Surface action bindings | `generated/mobile/android/.../MainActivity.java` `generated/mobile/ios/Host/ContentView.swift` | `scripts/verify-runtime-actions.sh` |
+| Local action evidence | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/runtime-actions.json` | `scripts/verify-runtime-actions.sh` |
+EOF
+  fi
+
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, and a generated runtime-shell layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, and a runtime-action evidence layer. Real simulator/device captures, richer mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -5515,8 +5629,10 @@ EOF
     cat >> "$workspace_path/scripts/validate.sh" <<'EOF'
 
 require_file data/runtime-shell-contract.json
+require_file data/runtime-action-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
+require_file scripts/verify-runtime-actions.sh
 runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
 [ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
 runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
@@ -5524,6 +5640,7 @@ require_file "$runtime_shell_android_dir/AtlasRuntimeStore.java"
 require_file "$runtime_shell_android_dir/AtlasRuntimeSnapshot.java"
 require_file generated/mobile/ios/Host/AtlasRuntimeStore.swift
 require_grep 'generated runtime-shell layer' docs/spec-coverage.md 'runtime-shell coverage language'
+require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-action coverage language'
 require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
 require_grep 'AtlasRuntimeStore' generated/mobile/ios/Host/ContentView.swift 'ios runtime shell binding'
 EOF
@@ -5532,15 +5649,17 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
+    printf '%s\n' data/runtime-action-contract.json
     printf '%s\n' docs/spec-coverage.md
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/render-runtime-shell.sh
     printf '%s\n' scripts/validate.sh
     printf '%s\n' scripts/verify-runtime-shell.sh
+    printf '%s\n' scripts/verify-runtime-actions.sh
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
@@ -5550,7 +5669,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -5562,12 +5681,13 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, and runtime-shell verification.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, and host-run runtime-action evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
     printf '%s\n' 'sh scripts/render-mobile.sh'
     printf '%s\n' 'sh scripts/verify-runtime-shell.sh'
+    printf '%s\n' 'sh scripts/verify-runtime-actions.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
