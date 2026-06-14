@@ -1422,6 +1422,15 @@ goal_continuation_prompt_for_conversation() {
   conv_dir=$1
   goal_text=$(conversation_goal_text "$conv_dir")
   rounds=$(conversation_goal_rounds "$conv_dir")
+  last_goal_assistant=$(conversation_last_message_for_role "$conv_dir" "assistant")
+  no_op_verification_guidance=""
+  if printf '%s\n' "$last_goal_assistant" | grep -Eq 'Files Changed:[[:space:]]+No workspace file changes were confirmed|verification-only round|rather than repeating verification-only checks'; then
+    no_op_verification_guidance=$(cat <<'EOF'
+
+The previous goal round was verification-only and made no workspace file changes. Do not run another verification-only round. Either make a concrete implementation/evidence change and verify it, or write and commit a precise blocker report in the project explaining the strongest remaining unmet requirement, the exact evidence already present, and the external condition or missing implementation needed next.
+EOF
+)
+  fi
   cat <<EOF
 Pursue this active Artificer goal:
 $goal_text
@@ -1431,6 +1440,7 @@ This is continuation round $((rounds + 1)). Review the current conversation and 
 Preserve existing project work. Before creating or replacing broad scaffolding, inspect current files and git history enough to understand what already exists. Do not restart, simplify, delete evidence layers, or overwrite a more complete implementation with a smaller scaffold unless the goal explicitly asks for that and the reason is verified. If a previous round regressed the project, repair or revert that regression before adding new scope.
 
 Do not repeat a previous completed round. Read the latest assistant result, especially any "Next Improvement" or residual-risk lines, and either complete that next step or explain with evidence why a different blocker is now stronger.
+$no_op_verification_guidance
 
 If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If it is not complete, make concrete progress, summarize only what matters, and do not include "Goal complete."
 EOF
