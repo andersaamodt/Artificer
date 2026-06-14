@@ -1695,6 +1695,7 @@ EOF
       checkpoint_text=$(extract_section "CHECKPOINT" "$iteration_output")
       decision_section=$(extract_section "DECISION_REQUEST" "$iteration_output")
       final_section=$(extract_section "FINAL" "$iteration_output")
+      raw_final_section=$final_section
       if [ "$recovered_controller_output" -eq 1 ]; then
         done_claim="no"
         final_section="NONE"
@@ -1983,6 +1984,23 @@ EOF
                final_has_high_risk_fail_closed_contract "$source_contract_verify_seed_final" "$run_command_success_total"; then
               source_contract_verify_seed_final_ok=1
               source_contract_verify_preserved_final=$source_contract_verify_seed_final
+            fi
+            if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
+              if [ -s "$contract_file" ] && \
+                 grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+                 programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt"; then
+                source_contract_raw_final_candidate=$(trim "$raw_final_section")
+                if [ -n "$source_contract_raw_final_candidate" ] && \
+                   [ "$source_contract_raw_final_candidate" != "NONE" ] && \
+                   final_has_runtime_command_evidence_contract "$source_contract_raw_final_candidate" "$runtime_claim_map_required" && \
+                   final_has_claim_evidence_completeness_contract "$source_contract_raw_final_candidate" && \
+                   final_has_high_risk_fail_closed_contract "$source_contract_raw_final_candidate" "$run_command_success_total"; then
+                  final_section=$source_contract_raw_final_candidate
+                  final_trimmed=$source_contract_raw_final_candidate
+                  source_contract_verify_seed_final_ok=1
+                  source_contract_verify_preserved_final=$source_contract_raw_final_candidate
+                fi
+              fi
             fi
             if [ "$runtime_command_evidence_required" -eq 1 ] && [ "$source_contract_verify_seed_final_ok" -ne 1 ]; then
               final_trimmed=$(trim "$final_section")
