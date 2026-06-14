@@ -12,6 +12,7 @@
 - Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.
 - Persistent session goals are the visible long-running work model. Do not reintroduce a separate visible "Until complete" checkbox; goal continuations may use the internal `until-complete` budget behind the scenes.
 - Active goals must self-prompt before ordinary queued messages, then release the queue only when paused, deleted, or complete.
+- Goal finalization must preserve lifecycle markers: use `Goal complete.` only for proved completion, and `Goal paused.` when the next required proof or action depends on an external state change that Artificer cannot perform from the current environment.
 - Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
 - Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.

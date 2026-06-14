@@ -480,6 +480,7 @@
       rounds: rounds,
       updated: String(source.updated || "0"),
       completed: String(source.completed || "0"),
+      pauseReason: trim(String(source.pause_reason || source.pauseReason || "")),
       active: !!text && status === "active"
     };
   }

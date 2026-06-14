@@ -42,6 +42,8 @@
         last_goal_assistant=$(conversation_last_message_for_role "$conv_dir" "assistant")
         if assistant_output_marks_goal_complete "$last_goal_assistant"; then
           conversation_goal_mark_complete "$conv_dir"
+        elif assistant_output_marks_goal_paused "$last_goal_assistant"; then
+          conversation_goal_mark_paused "$conv_dir" "Assistant paused the goal at a verified external blocker."
         else
           conversation_goal_increment_rounds "$conv_dir"
         fi

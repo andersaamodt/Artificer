@@ -41,7 +41,7 @@
       pause)
         current_goal=$(conversation_goal_text "$conv_dir")
         if [ -n "$(trim "$current_goal")" ]; then
-          conversation_goal_write "$conv_dir" "$current_goal" "paused"
+          conversation_goal_mark_paused "$conv_dir" "Paused by user."
         fi
         ;;
       resume)

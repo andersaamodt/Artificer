@@ -1355,16 +1355,18 @@ conversation_goal_json_for() {
   rounds=$(conversation_goal_rounds "$conv_dir")
   updated=$(read_file_line "$(goal_field_file_for "$goal_dir" "updated")" "0")
   completed=$(read_file_line "$(goal_field_file_for "$goal_dir" "completed")" "0")
+  pause_reason=$(cat "$(goal_field_file_for "$goal_dir" "pause_reason")" 2>/dev/null || true)
   [ -n "$status" ] || status="none"
   case "$rounds" in ""|*[!0-9]*) rounds=0 ;; esac
   case "$updated" in ""|*[!0-9]*) updated=0 ;; esac
   case "$completed" in ""|*[!0-9]*) completed=0 ;; esac
-  printf '{"text":"%s","status":"%s","rounds":%s,"updated":%s,"completed":%s,"active":%s}' \
+  printf '{"text":"%s","status":"%s","rounds":%s,"updated":%s,"completed":%s,"pause_reason":"%s","active":%s}' \
     "$(json_escape "$goal_text")" \
     "$(json_escape "$status")" \
     "$rounds" \
     "$updated" \
     "$completed" \
+    "$(json_escape "$pause_reason")" \
     "$(if [ "$status" = "active" ] && [ -n "$(trim "$goal_text")" ]; then printf true; else printf false; fi)"
 }
 
@@ -1379,6 +1381,9 @@ conversation_goal_write() {
   [ -n "$status" ] || status="active"
   printf '%s\n' "$goal_text" > "$(goal_field_file_for "$goal_dir" "text")"
   printf '%s\n' "$status" > "$(goal_field_file_for "$goal_dir" "status")"
+  if [ "$status" != "paused" ]; then
+    rm -f "$(goal_field_file_for "$goal_dir" "pause_reason")"
+  fi
   if [ -n "$rounds" ]; then
     printf '%s\n' "$rounds" > "$(goal_field_file_for "$goal_dir" "rounds")"
   elif [ ! -f "$(goal_field_file_for "$goal_dir" "rounds")" ]; then
@@ -1408,14 +1413,32 @@ conversation_goal_mark_complete() {
   ensure_goal_layout "$conv_dir"
   goal_dir=$(conversation_goal_dir_for "$conv_dir")
   printf '%s\n' "complete" > "$(goal_field_file_for "$goal_dir" "status")"
+  rm -f "$(goal_field_file_for "$goal_dir" "pause_reason")"
   now=$(date +%s)
   printf '%s\n' "$now" > "$(goal_field_file_for "$goal_dir" "updated")"
   printf '%s\n' "$now" > "$(goal_field_file_for "$goal_dir" "completed")"
 }
 
+conversation_goal_mark_paused() {
+  conv_dir=$1
+  pause_reason=${2:-}
+  ensure_goal_layout "$conv_dir"
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  printf '%s\n' "paused" > "$(goal_field_file_for "$goal_dir" "status")"
+  if [ -n "$(trim "$pause_reason")" ]; then
+    printf '%s\n' "$pause_reason" > "$(goal_field_file_for "$goal_dir" "pause_reason")"
+  fi
+  date +%s > "$(goal_field_file_for "$goal_dir" "updated")"
+}
+
 assistant_output_marks_goal_complete() {
   assistant_text=$1
   printf '%s\n' "$assistant_text" | grep -Eiq '(^|[^[:alpha:]])goal[[:space:]-]+complete([.!:]|$)'
+}
+
+assistant_output_marks_goal_paused() {
+  assistant_text=$1
+  printf '%s\n' "$assistant_text" | grep -Eiq '(^|[^[:alpha:]])goal[[:space:]-]+paused([.!:]|$)'
 }
 
 goal_continuation_prompt_for_conversation() {
@@ -1442,7 +1465,7 @@ Preserve existing project work. Before creating or replacing broad scaffolding, 
 Do not repeat a previous completed round. Read the latest assistant result, especially any "Next Improvement" or residual-risk lines, and either complete that next step or explain with evidence why a different blocker is now stronger.
 $no_op_verification_guidance
 
-If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If it is not complete, make concrete progress, summarize only what matters, and do not include "Goal complete."
+If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If the goal is not complete but the next required proof or action depends on an external state change you cannot perform from this environment, record the exact blocker evidence, say what must change next, and include the exact sentence "Goal paused." at the end of your response. Otherwise make concrete progress, summarize only what matters, and do not include either terminal sentence.
 EOF
 }
 
@@ -2502,6 +2525,8 @@ queue_finalize_for_run_item() {
       last_goal_assistant=$(conversation_last_message_for_role "$conv_dir" "assistant")
       if assistant_output_marks_goal_complete "$last_goal_assistant"; then
         conversation_goal_mark_complete "$conv_dir"
+      elif assistant_output_marks_goal_paused "$last_goal_assistant"; then
+        conversation_goal_mark_paused "$conv_dir" "Assistant paused the goal at a verified external blocker."
       else
         conversation_goal_increment_rounds "$conv_dir"
       fi

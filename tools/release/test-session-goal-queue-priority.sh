@@ -118,15 +118,58 @@ finish_goal_json=$(invoke_post "action=queue_finish&workspace_id=$workspace_id&c
 [ "$(json_query "$finish_goal_json" 'data.get("success")')" = "true" ] || fail "queue_finish goal failed"
 [ "$(json_query "$finish_goal_json" '((data.get("goal") or {}).get("active"))')" = "true" ] || fail "unfinished goal should remain active after a round"
 
+take_pause_goal_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&conversation_id=$conversation_id")
+[ "$(json_query "$take_pause_goal_json" 'data.get("success")')" = "true" ] || fail "queue_take pause goal failed"
+[ "$(json_query "$take_pause_goal_json" 'data.get("has_item")')" = "true" ] || fail "active goal should create a pause-test run item"
+[ "$(json_query "$take_pause_goal_json" '((data.get("item") or {}).get("internal_kind") or "")')" = "goal" ] || fail "pause-test item should be a goal"
+pause_goal_item_id=$(json_query "$take_pause_goal_json" '((data.get("item") or {}).get("id") or "")')
+[ -n "$pause_goal_item_id" ] || fail "pause goal queue item id missing"
+
+conv_dir=$(find "$tmp_root" -type d -path "*/workspaces/$workspace_id/conversations/$conversation_id" | sed -n '1p')
+[ -n "$conv_dir" ] || fail "conversation dir not found"
+mkdir -p "$conv_dir/messages"
+printf '%s\n' "The next proof requires external simulator access that is unavailable here.
+Goal paused." > "$conv_dir/messages/9999-assistant.txt"
+
+pause_goal_json=$(invoke_post "action=queue_finish&workspace_id=$workspace_id&conversation_id=$conversation_id&item_id=$pause_goal_item_id&status=done")
+[ "$(json_query "$pause_goal_json" 'data.get("success")')" = "true" ] || fail "queue_finish paused goal failed"
+[ "$(json_query "$pause_goal_json" '((data.get("goal") or {}).get("status") or "")')" = "paused" ] || fail "goal should pause on Goal paused marker"
+[ "$(json_query "$pause_goal_json" '((data.get("goal") or {}).get("active"))')" = "false" ] || fail "paused goal should not remain active"
+
+take_paused_queue_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&conversation_id=$conversation_id")
+[ "$(json_query "$take_paused_queue_json" 'data.get("success")')" = "true" ] || fail "queue_take after paused goal failed"
+[ "$(json_query "$take_paused_queue_json" 'data.get("has_item")')" = "true" ] || fail "queued item should run after goal pause"
+[ "$(json_query "$take_paused_queue_json" '((data.get("item") or {}).get("internal_kind") or "")')" != "goal" ] || fail "paused goal should not keep preempting the queue"
+printf '%s\n' "$(json_query "$take_paused_queue_json" '((data.get("item") or {}).get("prompt") or "")')" | grep -Fq "ordinary queued follow-up" || fail "queued prompt should be preserved after goal pause"
+paused_queue_item_id=$(json_query "$take_paused_queue_json" '((data.get("item") or {}).get("id") or "")')
+[ -n "$paused_queue_item_id" ] || fail "paused queue item id missing"
+finish_paused_queue_json=$(invoke_post "action=queue_finish&workspace_id=$workspace_id&conversation_id=$conversation_id&item_id=$paused_queue_item_id&status=done")
+[ "$(json_query "$finish_paused_queue_json" 'data.get("success")')" = "true" ] || fail "queue_finish paused queued item failed"
+
+resume_json=$(invoke_post "action=session_goal&workspace_id=$workspace_id&conversation_id=$conversation_id&op=resume")
+[ "$(json_query "$resume_json" 'data.get("success")')" = "true" ] || fail "session_goal resume failed"
+[ "$(json_query "$resume_json" '((data.get("goal") or {}).get("active"))')" = "true" ] || fail "resumed goal should be active"
+[ -z "$(json_query "$resume_json" '((data.get("goal") or {}).get("pause_reason") or "")')" ] || fail "resumed goal should clear pause reason"
+
 complete_json=$(invoke_post "action=session_goal&workspace_id=$workspace_id&conversation_id=$conversation_id&op=complete")
 [ "$(json_query "$complete_json" 'data.get("success")')" = "true" ] || fail "session_goal complete failed"
 [ "$(json_query "$complete_json" '((data.get("goal") or {}).get("status") or "")')" = "complete" ] || fail "goal should be complete"
+
+message_after_complete_json=$(run_client session message \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$conversation_id" \
+  --prompt "Do this ordinary queued follow-up after the completed goal." \
+  --run-mode chat \
+  --compute-budget quick \
+  --command-exec-mode none \
+  --permission-mode read-only)
+[ "$(json_query "$message_after_complete_json" 'data.get("success")')" = "true" ] || fail "post-complete session message failed"
 
 take_queued_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&conversation_id=$conversation_id")
 [ "$(json_query "$take_queued_json" 'data.get("success")')" = "true" ] || fail "queue_take queued failed"
 [ "$(json_query "$take_queued_json" 'data.get("has_item")')" = "true" ] || fail "queued item should run after goal completion"
 [ "$(json_query "$take_queued_json" '((data.get("item") or {}).get("internal_kind") or "")')" != "goal" ] || fail "completed goal should not keep preempting the queue"
 [ "$(json_query "$take_queued_json" 'data.get("queue_last_status")')" = "running" ] || fail "queued take should set visible queue status to running"
-printf '%s\n' "$(json_query "$take_queued_json" '((data.get("item") or {}).get("prompt") or "")')" | grep -Fq "ordinary queued follow-up" || fail "queued prompt should be preserved after goal"
+printf '%s\n' "$(json_query "$take_queued_json" '((data.get("item") or {}).get("prompt") or "")')" | grep -Fq "ordinary queued follow-up after the completed goal" || fail "queued prompt should be preserved after goal"
 
-printf '%s\n' "ok session goal queue priority: active goals self-prompt before queued messages and release the queue when complete"
+printf '%s\n' "ok session goal queue priority: active goals self-prompt before queued messages and release the queue when paused or complete"

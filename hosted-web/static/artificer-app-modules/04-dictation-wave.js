@@ -1025,10 +1025,11 @@
     var pauseAction = goal.status === "paused" ? "goal-resume" : "goal-pause";
     var pauseLabel = goal.status === "paused" ? "Resume goal" : "Pause goal";
     var pauseGlyph = goal.status === "paused" ? "&#9654;" : "&#9208;";
+    var goalTitle = goal.pauseReason ? goal.text + "\n\n" + goal.pauseReason : goal.text;
     var html = "";
     html += "<div class='goal-row' data-goal-status='" + escAttr(goal.status) + "'>";
     html += "<span class='goal-state'>" + escHtml(statusLabel) + "</span>";
-    html += "<span class='goal-text' title='" + escAttr(goal.text) + "'>" + escHtml(goal.text) + "</span>";
+    html += "<span class='goal-text' title='" + escAttr(goalTitle) + "'>" + escHtml(goal.text) + "</span>";
     if (roundsLabel) {
       html += "<span class='goal-rounds' title='Continuation rounds'>" + escHtml(roundsLabel) + "</span>";
     }

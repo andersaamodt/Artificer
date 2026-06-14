@@ -25,4 +25,9 @@ grep -q 'No workspace file changes were needed' "$fallback_file" || {
   exit 1
 }
 
+grep -q 'Goal paused\.' "$fallback_file" || {
+  printf '%s\n' "active-goal blocker fallback should pause the goal at an external evidence frontier" >&2
+  exit 1
+}
+
 printf '%s\n' "ok active-goal blocker fallback: normalized reports avoid timestamp-only churn and preserve accurate finals"
