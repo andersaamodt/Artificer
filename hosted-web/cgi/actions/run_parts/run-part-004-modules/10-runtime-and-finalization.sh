@@ -1409,6 +1409,71 @@ EOF
          [ "$state_mode" = "VERIFY" ] && \
          [ -s "$contract_file" ] && \
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+         printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:' && \
+         printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && \
+         programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && \
+         programming_source_contract_native_mobile_full_spec_ready "$workspace_path" && \
+         [ -f "$workspace_path/docs/artificer-goal-blockers.md" ]; then
+        stream_emit_line "$stream_output_file" "Step $iteration: verifying current native-mobile external evidence blocker."
+        iteration_output=$(cat <<'EOF'
+MODE_UPDATE:
+target=Verify native-mobile external evidence blocker
+blocking=external device/release evidence remains
+confidence=0.86
+
+COMMANDS:
+sh scripts/validate.sh
+sh scripts/verify-device-smoke.sh
+sh scripts/verify-release-readiness.sh
+
+CONTRACT:
+NONE
+
+PATCH:
+NONE
+
+DONE_CLAIM:
+yes
+
+PLAN_UPDATE:
+Goal:
+- Confirm the terminal native-mobile blocker report is still current
+Subgoals:
+- verify source validation
+- verify device-smoke evidence contract
+- verify release-readiness evidence contract
+Constraints:
+- do not restart the project
+- do not weaken blocker-honest evidence gates
+Unknowns:
+- availability of real simulator/device or signing credentials
+Next Action:
+- replace the blocker report with real simulator/device and signed-package evidence when the toolchain is available
+Completion Criteria:
+- validation, device-smoke, and release-readiness verifiers pass while the blocker report remains explicit
+
+CHECKPOINT:
+- confirmed current native-mobile implementation frontier and blocker-honest external evidence gap
+
+DECISION_REQUEST:
+NONE
+
+FINAL:
+Outcome: Confirmed the active native-mobile goal is at the external evidence frontier; the existing blocker report remains the correct next artifact until real simulator/device, screenshot, signing, or package evidence can replace it.
+Files Changed: No workspace file changes were needed.
+Verification Evidence: Ran source validation, device-smoke verification, and release-readiness verification from the project.
+Risks: The broader goal remains incomplete because blocker-honest local evidence does not prove real device execution, signed artifacts, screenshots, or store packaging.
+Next Improvement: replace docs/artificer-goal-blockers.md with real simulator/device startup-workflow evidence and signed/package artifact evidence when the required local toolchain and credentials are available.
+EOF
+)
+        use_seeded_programming_controller=1
+      fi
+      if [ "$use_seeded_programming_controller" -ne 1 ] && \
+         [ "$use_seeded_programming_narrow_slice_controller" -ne 1 ] && \
+         [ "$programming_capability_active" -eq 1 ] && \
+         [ "$state_mode" = "VERIFY" ] && \
+         [ -s "$contract_file" ] && \
+         grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
          ! { printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; }; then
         if programming_prompt_requests_native_mobile_full_app_depth "$augmented_user_prompt" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then

@@ -85,6 +85,16 @@ grep -q 'active goal continuation' "$loop_file" || {
   exit 1
 }
 
+grep -q 'verifying current native-mobile external evidence blocker' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must use a deterministic blocker-verification seed instead of a slow controller loop" >&2
+  exit 1
+}
+
+grep -q 'Verify native-mobile external evidence blocker' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goal seed must name the external evidence blocker frontier" >&2
+  exit 1
+}
+
 grep -q 'avoid awaiting_decision pause' "$loop_file" || {
   printf '%s\n' "active goal continuations must not pause on generic missing-input decisions" >&2
   exit 1
