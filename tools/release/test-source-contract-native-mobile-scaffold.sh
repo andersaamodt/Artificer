@@ -1004,6 +1004,7 @@ for required_runtime_shell_path in \
   data/product-workflow-contract.json \
   data/local-state-mutation-contract.json \
   data/device-smoke-contract.json \
+  data/release-readiness-contract.json \
   docs/spec-coverage.md \
   scripts/render-mobile.sh \
   scripts/render-runtime-shell.sh \
@@ -1014,6 +1015,8 @@ for required_runtime_shell_path in \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
   scripts/verify-device-smoke.sh \
+  scripts/collect-release-readiness.sh \
+  scripts/verify-release-readiness.sh \
   "$expected_android_java_dir/AtlasRuntimeSnapshot.java" \
   "$expected_android_java_dir/AtlasRuntimeStore.java" \
   "$expected_android_java_dir/MainActivity.java" \
@@ -1026,12 +1029,12 @@ do
   }
 done
 
-(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || {
   printf '%s\n' "runtime-shell generated project did not validate" >&2
   exit 1
 }
 
-(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null) || {
+(cd "$workspace" && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/render-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null) || {
   printf '%s\n' "runtime-shell renderer should be idempotent across reruns" >&2
   exit 1
 }
@@ -1060,7 +1063,9 @@ for generated_script in \
   scripts/verify-product-workflows.sh \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
-  scripts/verify-device-smoke.sh
+  scripts/verify-device-smoke.sh \
+  scripts/collect-release-readiness.sh \
+  scripts/verify-release-readiness.sh
 do
   grep -q '^PATH=/usr/bin:/bin:/usr/sbin:/sbin' "$workspace/$generated_script" || {
     printf '%s\n' "generated script missing safe PATH bootstrap: $generated_script" >&2
@@ -1082,6 +1087,8 @@ for restricted_script in \
   scripts/verify-local-state-mutations.sh \
   scripts/collect-device-smoke.sh \
   scripts/verify-device-smoke.sh \
+  scripts/collect-release-readiness.sh \
+  scripts/verify-release-readiness.sh \
   scripts/validate.sh
 do
   (
@@ -1145,6 +1152,11 @@ grep -q 'device-smoke evidence layer' "$workspace/docs/spec-coverage.md" || {
   exit 1
 }
 
+grep -q 'release-readiness evidence layer' "$workspace/docs/spec-coverage.md" || {
+  printf '%s\n' "product-data repair should preserve release-readiness evidence coverage summary" >&2
+  exit 1
+}
+
 programming_source_contract_native_mobile_full_spec_ready "$workspace" || {
   printf '%s\n' "product-data repair after runtime shell should not break full-spec readiness" >&2
   exit 1
@@ -1185,6 +1197,11 @@ grep -q 'save declaration' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$w
 
 grep -q 'unavailable is not a pass' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/device/device-smoke.json" || {
   printf '%s\n' "device-smoke verifier should record bounded device evidence" >&2
+  exit 1
+}
+
+grep -q 'not store readiness' "${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$workspace")/evidence/release/release-readiness.json" || {
+  printf '%s\n' "release-readiness verifier should record bounded release evidence" >&2
   exit 1
 }
 

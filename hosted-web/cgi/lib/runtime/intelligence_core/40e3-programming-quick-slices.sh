@@ -4908,6 +4908,15 @@ EOF
 }
 EOF
 
+  cat > "$workspace_path/data/release-readiness-contract.json" <<'EOF'
+{
+  "contractKind": "source-backed-native-mobile-release-readiness/v1",
+  "requiredEvidence": ["package identity", "privacy disclosures", "signing prerequisites", "packaging checklist", "artifact inventory"],
+  "claimRule": "release readiness evidence may report blockers; it must not claim store readiness without signed artifacts, device evidence, and reviewed disclosures",
+  "evidencePath": "${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/release/release-readiness.json"
+}
+EOF
+
   cat > "$workspace_path/scripts/render-runtime-shell.sh" <<'EOF'
 #!/bin/sh
 set -eu
@@ -5968,6 +5977,189 @@ printf '%s\n' 'status=ok'
 EOF
   chmod +x "$workspace_path/scripts/verify-device-smoke.sh"
 
+  cat > "$workspace_path/scripts/collect-release-readiness.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/build
+  project_device_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/device
+  project_release_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/release
+fi
+
+release_evidence_dir=$project_release_evidence_root
+release_evidence_file=$release_evidence_dir/release-readiness.json
+build_evidence_file=$project_evidence_root/local-build-smoke.json
+device_evidence_file=$project_device_evidence_root/device-smoke.json
+mkdir -p "$release_evidence_dir"
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'collect-release-readiness: jq is required' >&2; exit 1; }
+
+timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date)
+app_id=$(jq -r '.app.id' "$root/app-blueprint/mobile.ir.yaml")
+app_name=$(jq -r '.app.name' "$root/app-blueprint/mobile.ir.yaml")
+android_package=app.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/_/g')
+ios_bundle_id=com.generated.$(printf '%s' "$app_id" | tr '-' '_' | sed 's/[^A-Za-z0-9_]/-/g')
+
+privacy_local=false
+privacy_no_account=false
+privacy_no_telemetry=false
+privacy_purge=false
+grep -Eqi 'stays on (this |the )?device|offline-first' "$root/README.md" && privacy_local=true
+grep -qi 'not require an account\|does not require an account\|no account' "$root/SPEC.md" && privacy_no_account=true
+grep -qi 'not collect telemetry by default\|no telemetry' "$root/SPEC.md" && privacy_no_telemetry=true
+grep -qi 'purge sensitive declarations\|erase history\|erase atlas' "$root/SPEC.md" && privacy_purge=true
+
+android_signing_status=blocked
+android_signing_reason='ANDROID_KEYSTORE_PATH not configured'
+if [ -n "${ANDROID_KEYSTORE_PATH-}" ]; then
+  if [ -f "$ANDROID_KEYSTORE_PATH" ]; then
+    android_signing_status=configured
+    android_signing_reason=''
+  else
+    android_signing_reason='ANDROID_KEYSTORE_PATH does not point to a file'
+  fi
+fi
+
+ios_signing_status=blocked
+ios_signing_reason='APPLE_DEVELOPMENT_TEAM not configured'
+if [ -n "${APPLE_DEVELOPMENT_TEAM-}" ]; then
+  ios_signing_status=configured
+  ios_signing_reason=''
+elif command -v security >/dev/null 2>&1 && security find-identity -v -p codesigning >/dev/null 2>&1; then
+  if security find-identity -v -p codesigning 2>/dev/null | grep -q 'valid identities found'; then
+    ios_signing_reason='codesigning identities may exist, but APPLE_DEVELOPMENT_TEAM is not configured'
+  fi
+fi
+
+android_artifact=''
+android_build_status=unknown
+if [ -f "$build_evidence_file" ]; then
+  android_artifact=$(jq -r '.android.artifactPath // ""' "$build_evidence_file")
+  android_build_status=$(jq -r '.android.status // "unknown"' "$build_evidence_file")
+fi
+
+android_device_status=unknown
+ios_device_status=unknown
+if [ -f "$device_evidence_file" ]; then
+  android_device_status=$(jq -r '.android.status // "unknown"' "$device_evidence_file")
+  ios_device_status=$(jq -r '.ios.status // "unknown"' "$device_evidence_file")
+fi
+
+if [ "$privacy_local" = true ] && [ "$privacy_no_account" = true ] && [ "$privacy_no_telemetry" = true ] && [ "$privacy_purge" = true ]; then
+  privacy_status=ok
+else
+  privacy_status=blocked
+fi
+
+release_status=blocked
+if [ "$android_signing_status" = configured ] && [ "$ios_signing_status" = configured ] && [ "$privacy_status" = ok ] && [ "$android_device_status" = ok ] && [ "$ios_device_status" = ok ]; then
+  release_status=ready
+fi
+
+jq -n \
+  --arg collectedAt "$timestamp" \
+  --arg status "$release_status" \
+  --arg appId "$app_id" \
+  --arg appName "$app_name" \
+  --arg androidPackage "$android_package" \
+  --arg iosBundleId "$ios_bundle_id" \
+  --arg androidSigningStatus "$android_signing_status" \
+  --arg androidSigningReason "$android_signing_reason" \
+  --arg iosSigningStatus "$ios_signing_status" \
+  --arg iosSigningReason "$ios_signing_reason" \
+  --arg privacyStatus "$privacy_status" \
+  --arg androidBuildStatus "$android_build_status" \
+  --arg androidArtifact "$android_artifact" \
+  --arg androidDeviceStatus "$android_device_status" \
+  --arg iosDeviceStatus "$ios_device_status" \
+  --argjson privacyLocal "$privacy_local" \
+  --argjson privacyNoAccount "$privacy_no_account" \
+  --argjson privacyNoTelemetry "$privacy_no_telemetry" \
+  --argjson privacyPurge "$privacy_purge" \
+  '{
+    collectedAt: $collectedAt,
+    status: $status,
+    packageIdentity: {
+      appId: $appId,
+      appName: $appName,
+      androidPackage: $androidPackage,
+      iosBundleId: $iosBundleId
+    },
+    privacyDisclosures: {
+      status: $privacyStatus,
+      localByDefault: $privacyLocal,
+      noAccountForCoreUse: $privacyNoAccount,
+      noTelemetryByDefault: $privacyNoTelemetry,
+      purgeControls: $privacyPurge
+    },
+    signing: {
+      android: {status: $androidSigningStatus, reason: (if $androidSigningReason == "" then null else $androidSigningReason end)},
+      ios: {status: $iosSigningStatus, reason: (if $iosSigningReason == "" then null else $iosSigningReason end)}
+    },
+    artifacts: {
+      androidBuildStatus: $androidBuildStatus,
+      androidArtifact: (if $androidArtifact == "" then null else $androidArtifact end),
+      androidDeviceStatus: $androidDeviceStatus,
+      iosDeviceStatus: $iosDeviceStatus
+    },
+    packagingChecklist: [
+      "package identity recorded",
+      "privacy disclosures checked",
+      "signing prerequisites checked",
+      "build artifact inventory checked",
+      "device smoke status checked"
+    ],
+    completionBoundary: "release-readiness evidence can report blockers; it is not store readiness without signed artifacts and real device/simulator proof"
+  }' > "$release_evidence_file"
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/collect-release-readiness.sh"
+
+  cat > "$workspace_path/scripts/verify-release-readiness.sh" <<'EOF'
+#!/bin/sh
+set -eu
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P)
+if [ -f "$(dirname "$0")/project-paths.sh" ]; then
+  . "$(dirname "$0")/project-paths.sh"
+else
+  project_release_evidence_root=${XDG_STATE_HOME:-$HOME/.local/state}/$(basename "$root")/evidence/release
+fi
+
+evidence=$project_release_evidence_root/release-readiness.json
+
+command -v jq >/dev/null 2>&1 || { printf '%s\n' 'verify-release-readiness: jq is required' >&2; exit 1; }
+[ -f "$root/data/release-readiness-contract.json" ] || { printf '%s\n' 'missing release-readiness contract' >&2; exit 1; }
+[ -f "$evidence" ] || { printf '%s\n' 'missing release-readiness evidence' >&2; exit 1; }
+
+jq -e '
+  .collectedAt != null and
+  (.status == "ready" or .status == "blocked") and
+  .packageIdentity.androidPackage != null and
+  .packageIdentity.iosBundleId != null and
+  .privacyDisclosures.status != null and
+  .signing.android.status != null and
+  .signing.ios.status != null and
+  (.packagingChecklist | index("privacy disclosures checked")) and
+  (.completionBoundary | test("not store readiness"))
+' "$evidence" >/dev/null || { printf '%s\n' 'invalid release-readiness evidence structure' >&2; exit 1; }
+
+jq -e 'if .status == "ready" then (.signing.android.status == "configured" and .signing.ios.status == "configured" and .artifacts.androidDeviceStatus == "ok" and .artifacts.iosDeviceStatus == "ok") else true end' "$evidence" >/dev/null || {
+  printf '%s\n' 'release-readiness ready status lacks required proof' >&2
+  exit 1
+}
+
+printf '%s\n' 'status=ok'
+EOF
+  chmod +x "$workspace_path/scripts/verify-release-readiness.sh"
+
   if ! grep -q 'render-runtime-shell.sh' "$workspace_path/scripts/render-mobile.sh"; then
     cat >> "$workspace_path/scripts/render-mobile.sh" <<'EOF'
 
@@ -6060,9 +6252,25 @@ The current implementation includes a device-smoke evidence layer. This probes l
 EOF
   fi
 
+  if ! grep -q '## Release-Readiness Evidence' "$workspace_path/docs/spec-coverage.md"; then
+    cat >> "$workspace_path/docs/spec-coverage.md" <<'EOF'
+
+## Release-Readiness Evidence
+
+The current implementation includes a release-readiness evidence layer. This records package identity, privacy disclosures, signing prerequisites, packaging checklist, and artifact inventory while preserving explicit blockers instead of claiming store readiness.
+
+| Release-readiness area | Implemented in | Verification |
+| --- | --- | --- |
+| Release readiness contract | `data/release-readiness-contract.json` | `scripts/verify-release-readiness.sh` |
+| Package identity | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/release/release-readiness.json` | `scripts/collect-release-readiness.sh` |
+| Privacy disclosures | `README.md` `SPEC.md` `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/release/release-readiness.json` | `scripts/collect-release-readiness.sh` |
+| Signing prerequisites and artifact inventory | `${XDG_STATE_HOME:-$HOME/.local/state}/<project-id>/evidence/release/release-readiness.json` | `scripts/collect-release-readiness.sh` `scripts/verify-release-readiness.sh` |
+EOF
+  fi
+
   programming_native_mobile_spec_coverage_summary_set \
     "$workspace_path/docs/spec-coverage.md" \
-    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a local state-mutation evidence layer, and a device-smoke evidence layer. Real simulator/device captures, richer on-device mutation evidence, signing completion, and release packaging still remain separately verified future evidence."
+    "The current implementation has an app-depth source-backed implementation layer, a runtime-state source-backed implementation layer, a source-catalog source-backed implementation layer, a build-evidence source-backed implementation layer, a local build smoke evidence layer, a generated runtime-shell layer, a runtime-action evidence layer, a product-workflow evidence layer, a local state-mutation evidence layer, a device-smoke evidence layer, and a release-readiness evidence layer. Real simulator/device captures, signed release artifacts, and store packaging still remain separately verified future evidence."
 
   if grep -q '^require_file data/runtime-shell-contract[.]json$' "$workspace_path/scripts/validate.sh"; then
     runtime_validate_tmp=$(mktemp)
@@ -6084,6 +6292,7 @@ require_file data/runtime-action-contract.json
 require_file data/product-workflow-contract.json
 require_file data/local-state-mutation-contract.json
 require_file data/device-smoke-contract.json
+require_file data/release-readiness-contract.json
 require_file scripts/render-runtime-shell.sh
 require_file scripts/verify-runtime-shell.sh
 require_file scripts/verify-runtime-actions.sh
@@ -6091,6 +6300,8 @@ require_file scripts/verify-product-workflows.sh
 require_file scripts/verify-local-state-mutations.sh
 require_file scripts/collect-device-smoke.sh
 require_file scripts/verify-device-smoke.sh
+require_file scripts/collect-release-readiness.sh
+require_file scripts/verify-release-readiness.sh
 runtime_shell_android_main=$(find generated/mobile/android/app/src/main/java -type f -name MainActivity.java 2>/dev/null | sort | sed -n '1p')
 [ -n "$runtime_shell_android_main" ] || runtime_shell_android_main=generated/mobile/android/app/src/main/java/$android_pkg_dir/MainActivity.java
 runtime_shell_android_dir=$(dirname "$runtime_shell_android_main")
@@ -6102,6 +6313,7 @@ require_grep 'runtime-action evidence layer' docs/spec-coverage.md 'runtime-acti
 require_grep 'product-workflow evidence layer' docs/spec-coverage.md 'product-workflow coverage language'
 require_grep 'local state-mutation evidence layer' docs/spec-coverage.md 'local state-mutation coverage language'
 require_grep 'device-smoke evidence layer' docs/spec-coverage.md 'device-smoke coverage language'
+require_grep 'release-readiness evidence layer' docs/spec-coverage.md 'release-readiness coverage language'
 require_grep 'Runtime Shell' "$runtime_shell_android_main" 'android runtime shell section'
 require_grep 'Declaration-first Discovery' "$runtime_shell_android_main" 'android discovery workflow section'
 require_grep 'Source Lifecycle' "$runtime_shell_android_main" 'android source lifecycle section'
@@ -6113,7 +6325,7 @@ EOF
   programming_native_mobile_validate_status_at_end "$workspace_path/scripts/validate.sh" || return 1
   chmod +x "$workspace_path/scripts/validate.sh"
 
-  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
+  (cd "$workspace_path" && sh scripts/render-mobile.sh >/dev/null && sh scripts/verify-runtime-shell.sh >/dev/null && sh scripts/verify-runtime-actions.sh >/dev/null && sh scripts/verify-product-workflows.sh >/dev/null && sh scripts/verify-local-state-mutations.sh >/dev/null && sh scripts/collect-device-smoke.sh >/dev/null && sh scripts/verify-device-smoke.sh >/dev/null && sh scripts/collect-release-readiness.sh >/dev/null && sh scripts/verify-release-readiness.sh >/dev/null && sh scripts/validate.sh >/dev/null) || return 1
 
   {
     printf '%s\n' data/runtime-shell-contract.json
@@ -6121,6 +6333,7 @@ EOF
     printf '%s\n' data/product-workflow-contract.json
     printf '%s\n' data/local-state-mutation-contract.json
     printf '%s\n' data/device-smoke-contract.json
+    printf '%s\n' data/release-readiness-contract.json
     printf '%s\n' docs/spec-coverage.md
     printf '%s\n' scripts/render-mobile.sh
     printf '%s\n' scripts/render-runtime-shell.sh
@@ -6131,6 +6344,8 @@ EOF
     printf '%s\n' scripts/verify-local-state-mutations.sh
     printf '%s\n' scripts/collect-device-smoke.sh
     printf '%s\n' scripts/verify-device-smoke.sh
+    printf '%s\n' scripts/collect-release-readiness.sh
+    printf '%s\n' scripts/verify-release-readiness.sh
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeSnapshot.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/AtlasRuntimeStore.java\n' "$runtime_shell_android_pkg_dir"
     printf 'generated/mobile/android/app/src/main/java/%s/MainActivity.java\n' "$runtime_shell_android_pkg_dir"
@@ -6140,7 +6355,7 @@ EOF
 
   commit_status="not a git repository"
   if (cd "$workspace_path" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
-    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json data/device-smoke-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh scripts/collect-device-smoke.sh scripts/verify-device-smoke.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
+    (cd "$workspace_path" && git add -- data/runtime-shell-contract.json data/runtime-action-contract.json data/product-workflow-contract.json data/local-state-mutation-contract.json data/device-smoke-contract.json data/release-readiness-contract.json docs/spec-coverage.md scripts/render-mobile.sh scripts/render-runtime-shell.sh scripts/validate.sh scripts/verify-runtime-shell.sh scripts/verify-runtime-actions.sh scripts/verify-product-workflows.sh scripts/verify-local-state-mutations.sh scripts/collect-device-smoke.sh scripts/verify-device-smoke.sh scripts/collect-release-readiness.sh scripts/verify-release-readiness.sh "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeSnapshot.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/AtlasRuntimeStore.java" "generated/mobile/android/app/src/main/java/$runtime_shell_android_pkg_dir/MainActivity.java" generated/mobile/ios/Host/AtlasRuntimeStore.swift generated/mobile/ios/Host/ContentView.swift)
     if (cd "$workspace_path" && git diff --cached --quiet --); then
       commit_status="no staged runtime-shell changes"
     elif (cd "$workspace_path" && git commit -m "Generate governed native mobile runtime shell" >/dev/null 2>&1); then
@@ -6152,7 +6367,7 @@ EOF
 
   {
     printf 'Applied governed native-mobile runtime shell generation.\n'
-    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, local state-mutation evidence, and blocker-honest device-smoke evidence.\n'
+    printf 'Added generated Android and iOS runtime stores, runtime shell UI bindings, runtime-shell verification, host-run runtime-action evidence, product-workflow evidence, local state-mutation evidence, blocker-honest device-smoke evidence, and release-readiness evidence.\n'
     printf '\nChanged paths:\n'
     sed 's/^/- /' "$changed_paths_out"
     printf '\nValidation:\n'
@@ -6163,6 +6378,8 @@ EOF
     printf '%s\n' 'sh scripts/verify-local-state-mutations.sh'
     printf '%s\n' 'sh scripts/collect-device-smoke.sh'
     printf '%s\n' 'sh scripts/verify-device-smoke.sh'
+    printf '%s\n' 'sh scripts/collect-release-readiness.sh'
+    printf '%s\n' 'sh scripts/verify-release-readiness.sh'
     printf '%s\n' 'sh scripts/validate.sh'
     printf '\nGit:\n%s\n' "$commit_status"
   } > "$report_out"
