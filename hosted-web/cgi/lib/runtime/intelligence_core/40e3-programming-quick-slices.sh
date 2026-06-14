@@ -1943,9 +1943,9 @@ EOF
   "atlas": {
     "jurisdictions": [
       {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
-      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
-      {"id": "city", "layer": "city", "name": "Example City", "parent": "state"},
-      {"id": "district", "layer": "district", "name": "Water District", "overlaps": ["city"]}
+      {"id": "state", "layer": "state", "name": "Oregon", "parent": "nation"},
+      {"id": "city", "layer": "city", "name": "Portland", "parent": "state"},
+      {"id": "district", "layer": "district", "name": "Portland Water Bureau Service Area", "overlaps": ["city"]}
     ],
     "entities": [
       {"id": "person.user", "type": "person", "label": "Citizen"},
@@ -1967,7 +1967,7 @@ EOF
         "confidence": 0.72,
         "burden": "medium",
         "risk": "medium",
-        "source": "state vehicle code placeholder",
+        "source": "Oregon vehicle registration sample source",
         "procedure": ["notice", "fine", "registration hold"],
         "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
         "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
@@ -1980,7 +1980,7 @@ EOF
         "confidence": 0.54,
         "burden": "low",
         "risk": "low",
-        "source": "municipal animal rule placeholder",
+        "source": "Portland animal licensing sample source",
         "procedure": ["notice", "fee"],
         "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
         "mitigations": ["apply for license", "upload proof of vaccination"]
@@ -1993,7 +1993,7 @@ EOF
         "confidence": 0.5,
         "burden": "recurring",
         "risk": "low",
-        "source": "service terms placeholder",
+        "source": "service terms sample source",
         "procedure": ["renewal notice", "billing"],
         "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
         "mitigations": ["cancel before renewal", "export contract terms"]
@@ -2015,9 +2015,9 @@ EOF
     ],
     "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas"],
     "sourceInspection": [
-      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
-      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
-      {"sourceId": "subscription.terms.placeholder", "authorityType": "contract", "effectiveDate": "placeholder", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
+      {"sourceId": "oregon.vehicle.registration.sample", "authorityType": "statute", "effectiveDate": "sample catalog entry; verify current law locally", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
+      {"sourceId": "portland.pet.license.sample", "authorityType": "ordinance", "effectiveDate": "sample catalog entry; verify current ordinance locally", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
+      {"sourceId": "subscription.terms.sample", "authorityType": "contract", "effectiveDate": "user-provided terms date unknown", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
     ],
     "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
     "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"]
@@ -2028,7 +2028,7 @@ EOF
   cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
 # Spec Coverage
 
-Good Citizen is implemented as a source-backed native mobile skeleton.
+Good Citizen is implemented as a source-backed native mobile app slice.
 
 | Requirement area | Implemented in | Verification |
 | --- | --- | --- |
@@ -2061,7 +2061,7 @@ sh scripts/validate.sh
 sh scripts/render-mobile.sh
 \`\`\`
 
-The atlas stays on the device unless the user chooses otherwise. Generated placeholders avoid claiming legal advice or live legal completeness.
+The atlas stays on the device unless the user chooses otherwise. Bounded sample catalog entries avoid claiming legal advice or live legal completeness.
 EOF
 
 cat > "$workspace_path/scripts/validate.sh" <<'EOF'
@@ -2424,9 +2424,9 @@ EOF
   "atlas": {
     "jurisdictions": [
       {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
-      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
-      {"id": "city", "layer": "city", "name": "Example City", "parent": "state"},
-      {"id": "district", "layer": "district", "name": "Water District", "overlaps": ["city"]}
+      {"id": "state", "layer": "state", "name": "Oregon", "parent": "nation"},
+      {"id": "city", "layer": "city", "name": "Portland", "parent": "state"},
+      {"id": "district", "layer": "district", "name": "Portland Water Bureau Service Area", "overlaps": ["city"]}
     ],
     "entities": [
       {"id": "person.user", "type": "person", "label": "Citizen"},
@@ -2455,7 +2455,7 @@ EOF
         "confidence": 0.72,
         "burden": "medium",
         "risk": "medium",
-        "source": "state vehicle code placeholder",
+        "source": "Oregon vehicle registration sample source",
         "procedure": ["notice", "fine", "registration hold"],
         "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
         "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
@@ -2468,7 +2468,7 @@ EOF
         "confidence": 0.54,
         "burden": "low",
         "risk": "low",
-        "source": "municipal animal rule placeholder",
+        "source": "Portland animal licensing sample source",
         "procedure": ["notice", "fee"],
         "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
         "mitigations": ["apply for license", "upload proof of vaccination"]
@@ -2481,7 +2481,7 @@ EOF
         "confidence": 0.5,
         "burden": "recurring",
         "risk": "low",
-        "source": "service terms placeholder",
+        "source": "service terms sample source",
         "procedure": ["renewal notice", "billing"],
         "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
         "mitigations": ["cancel before renewal", "export contract terms"]
@@ -2498,8 +2498,8 @@ EOF
     ],
     "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas"],
     "sourceInspection": [
-      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "contradictionFlags": []},
-      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "contradictionFlags": ["requires local confirmation"]}
+      {"sourceId": "oregon.vehicle.registration.sample", "authorityType": "statute", "effectiveDate": "sample catalog entry; verify current law locally", "scope": "state", "confidence": 0.72, "contradictionFlags": []},
+      {"sourceId": "portland.pet.license.sample", "authorityType": "ordinance", "effectiveDate": "sample catalog entry; verify current ordinance locally", "scope": "city", "confidence": 0.54, "contradictionFlags": ["requires local confirmation"]}
     ],
     "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
     "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"]
@@ -2510,7 +2510,7 @@ EOF
   cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
 # Spec Coverage
 
-Good Citizen is implemented as a source-backed native mobile skeleton whose source of truth is `app-blueprint/mobile.ir.yaml`.
+Good Citizen is implemented as a source-backed native mobile app slice whose source of truth is `app-blueprint/mobile.ir.yaml`.
 
 | Requirement area | Implemented in | Verification |
 | --- | --- | --- |
@@ -3459,6 +3459,13 @@ require_grep 'sourceInspection' data/domain-fixture.json 'source inspection fixt
 require_grep 'privacyControls' data/domain-fixture.json 'privacy control fixture'
 if grep -q 'homeless.pet' data/domain-fixture.json 2>/dev/null; then
   require_grep 'homeless.pet' data/domain-fixture.json 'homeless pet fixture'
+  require_grep 'Oregon' data/domain-fixture.json 'bounded Oregon sample jurisdiction'
+  require_grep 'Multnomah County' data/domain-fixture.json 'bounded county sample jurisdiction'
+  require_grep 'Portland' data/domain-fixture.json 'bounded city sample jurisdiction'
+  if grep -Eqi 'Example State|Example County|Example City|placeholder' data/domain-fixture.json README.md; then
+    printf '%s\n' 'product-depth source data must not contain scaffold placeholder geography or placeholder source labels' >&2
+    exit 1
+  fi
   require_grep 'housingRequired' data/domain-fixture.json 'pet without housing requirement'
   require_grep 'business.vehicle' data/domain-fixture.json 'business-owned vehicle fixture'
   require_grep 'subscription.renewal' data/domain-fixture.json 'voluntary subscription obligation'
@@ -3656,11 +3663,11 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
   "atlas": {
     "jurisdictions": [
       {"id": "nation", "layer": "nation", "name": "United States", "overlap": false},
-      {"id": "state", "layer": "state", "name": "Example State", "parent": "nation"},
-      {"id": "county", "layer": "county", "name": "Example County", "parent": "state"},
-      {"id": "city", "layer": "city", "name": "Example City", "parent": "county"},
-      {"id": "district.water", "layer": "district", "name": "Water District", "overlaps": ["city"]},
-      {"id": "tribal.contested", "layer": "tribal authority", "name": "Contested Tribal Service Area", "overlaps": ["county"], "contested": true}
+      {"id": "state", "layer": "state", "name": "Oregon", "parent": "nation"},
+      {"id": "county", "layer": "county", "name": "Multnomah County", "parent": "state"},
+      {"id": "city", "layer": "city", "name": "Portland", "parent": "county"},
+      {"id": "district.water", "layer": "district", "name": "Portland Water Bureau Service Area", "overlaps": ["city"]},
+      {"id": "tribal.contested", "layer": "tribal authority", "name": "Regional tribal-interest overlay requiring local confirmation", "overlaps": ["county"], "contested": true}
     ],
     "entities": [
       {"id": "person.user", "type": "person", "label": "Citizen"},
@@ -3700,7 +3707,7 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
         "confidence": 0.72,
         "burden": "medium",
         "risk": "high",
-        "source": "state vehicle code placeholder",
+        "source": "Oregon vehicle registration sample source",
         "procedure": ["notice", "fine", "registration hold"],
         "deadlines": [{"kind": "renewal", "recurs": "annual", "windowDays": 30}],
         "mitigations": ["renew registration", "keep receipt", "request hearing if notice is wrong"]
@@ -3714,7 +3721,7 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
         "confidence": 0.54,
         "burden": "low",
         "risk": "low",
-        "source": "municipal animal rule placeholder",
+        "source": "Portland animal licensing sample source",
         "procedure": ["notice", "fee"],
         "deadlines": [{"kind": "filing", "recurs": "annual", "windowDays": 60}],
         "mitigations": ["apply for license", "upload proof of vaccination"]
@@ -3728,7 +3735,7 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
         "confidence": 0.5,
         "burden": "recurring",
         "risk": "high",
-        "source": "service terms placeholder",
+        "source": "service terms sample source",
         "procedure": ["renewal notice", "billing"],
         "deadlines": [{"kind": "recurring payment", "recurs": "monthly", "windowDays": 7}],
         "mitigations": ["cancel before renewal", "export contract terms"]
@@ -3741,7 +3748,7 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
         "confidence": 0.61,
         "burden": "medium",
         "risk": "medium",
-        "source": "business fleet reporting placeholder",
+        "source": "Oregon business vehicle recordkeeping sample source",
         "procedure": ["notice", "cure period", "hearing"],
         "deadlines": [{"kind": "record retention", "recurs": "annual", "windowDays": 365}],
         "mitigations": ["keep mileage records", "separate business use records", "challenge incorrect classification"]
@@ -3760,9 +3767,9 @@ programming_apply_source_contract_native_mobile_product_data_slice() {
     ],
     "reports": ["legibility", "deadlines", "threat exposure", "burden", "unexplored areas", "source confidence"],
     "sourceInspection": [
-      {"sourceId": "state.vehicle.placeholder", "authorityType": "statute", "effectiveDate": "placeholder", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
-      {"sourceId": "city.pet.placeholder", "authorityType": "ordinance", "effectiveDate": "placeholder", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
-      {"sourceId": "subscription.terms.placeholder", "authorityType": "contract", "effectiveDate": "placeholder", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
+      {"sourceId": "oregon.vehicle.registration.sample", "authorityType": "statute", "effectiveDate": "sample catalog entry; verify current law locally", "scope": "state", "confidence": 0.72, "challengeState": "challengeable", "contradictionFlags": []},
+      {"sourceId": "portland.pet.license.sample", "authorityType": "ordinance", "effectiveDate": "sample catalog entry; verify current ordinance locally", "scope": "city", "confidence": 0.54, "challengeState": "needs local confirmation", "contradictionFlags": ["requires local confirmation"]},
+      {"sourceId": "subscription.terms.sample", "authorityType": "contract", "effectiveDate": "user-provided terms date unknown", "scope": "private agreement", "confidence": 0.5, "challengeState": "dismissible if irrelevant", "contradictionFlags": ["voluntary realm"]}
     ],
     "privacyControls": ["erase history", "erase atlas", "purge sensitive declarations", "rebuild from scratch", "export before deletion"],
     "privacyModes": ["Observatory Mode", "Vault Mode", "Ephemeral Mode", "Amnesiac Mode"],
@@ -3775,12 +3782,13 @@ EOF
   cat > "$workspace_path/docs/spec-coverage.md" <<'EOF'
 # Spec Coverage
 
-Good Citizen is implemented as a source-backed native mobile skeleton whose source of truth is `app-blueprint/mobile.ir.yaml` and whose product-depth examples live in `data/domain-fixture.json`.
+Good Citizen is implemented as a source-backed native mobile app slice whose source of truth is `app-blueprint/mobile.ir.yaml` and whose bounded sample atlas lives in `data/domain-fixture.json`.
 
 | Requirement area | Implemented in | Verification |
 | --- | --- | --- |
 | Obligation atlas, not marketing page | `app-blueprint/mobile.ir.yaml` `atlas_dashboard` | `scripts/validate.sh` checks atlas screen and generated outputs |
 | Nested and overlapping jurisdictions | `data/domain-fixture.json` `jurisdictions` | `scripts/validate.sh` checks county, city, district, and contested tribal overlap |
+| Non-placeholder bounded sample atlas | `data/domain-fixture.json` Oregon, Multnomah County, Portland sample jurisdiction data | `scripts/validate.sh` rejects placeholder geography/source strings |
 | Extensible entities and relationships | `app-blueprint/mobile.ir.yaml`, `data/domain-fixture.json` | `scripts/validate.sh` checks entities and relationships |
 | Homeless user with pet | `data/domain-fixture.json` `homeless.pet` | `scripts/validate.sh` checks pet modeling without housing requirement |
 | Business-owned vehicle | `data/domain-fixture.json` `business.vehicle` | `scripts/validate.sh` checks business-to-vehicle relationship |
@@ -3833,6 +3841,13 @@ EOF
       /require_grep '\''privacyControls'\'' data\/domain-fixture[.]json '\''privacy control fixture'\''/ {
         print
         print "require_grep '\''homeless.pet'\'' data/domain-fixture.json '\''homeless pet fixture'\''"
+        print "require_grep '\''Oregon'\'' data/domain-fixture.json '\''bounded Oregon sample jurisdiction'\''"
+        print "require_grep '\''Multnomah County'\'' data/domain-fixture.json '\''bounded county sample jurisdiction'\''"
+        print "require_grep '\''Portland'\'' data/domain-fixture.json '\''bounded city sample jurisdiction'\''"
+        print "if grep -Eqi '\''Example State|Example County|Example City|placeholder'\'' data/domain-fixture.json README.md; then"
+        print "  printf '\''%s\\n'\'' '\''product-depth source data must not contain scaffold placeholder geography or placeholder source labels'\'' >&2"
+        print "  exit 1"
+        print "fi"
         print "require_grep '\''housingRequired'\'' data/domain-fixture.json '\''pet without housing requirement'\''"
         print "require_grep '\''business.vehicle'\'' data/domain-fixture.json '\''business-owned vehicle fixture'\''"
         print "require_grep '\''subscription.renewal'\'' data/domain-fixture.json '\''voluntary subscription obligation'\''"
@@ -3857,6 +3872,13 @@ if [ -f data/domain-fixture.json ] && grep -q 'homeless.pet' data/domain-fixture
   cat >> scripts/validate.sh <<'VALIDATE_PRODUCT_DATA'
 
 require_grep 'homeless.pet' data/domain-fixture.json 'homeless pet fixture'
+require_grep 'Oregon' data/domain-fixture.json 'bounded Oregon sample jurisdiction'
+require_grep 'Multnomah County' data/domain-fixture.json 'bounded county sample jurisdiction'
+require_grep 'Portland' data/domain-fixture.json 'bounded city sample jurisdiction'
+if grep -Eqi 'Example State|Example County|Example City|placeholder' data/domain-fixture.json README.md; then
+  printf '%s\n' 'product-depth source data must not contain scaffold placeholder geography or placeholder source labels' >&2
+  exit 1
+fi
 require_grep 'housingRequired' data/domain-fixture.json 'pet without housing requirement'
 require_grep 'business.vehicle' data/domain-fixture.json 'business-owned vehicle fixture'
 require_grep 'subscription.renewal' data/domain-fixture.json 'voluntary subscription obligation'
@@ -4926,7 +4948,7 @@ EOF
   "stateObjects": ["declarations", "sourceDecisions", "reportDrafts", "simulationEvents", "privacyOperations"],
   "requiredMutations": [
     {"id": "save-declaration", "object": "declarations", "evidence": "declaration saved: dog owner in overlapping jurisdiction"},
-    {"id": "challenge-source", "object": "sourceDecisions", "evidence": "source challenged: city.pet.placeholder"},
+    {"id": "challenge-source", "object": "sourceDecisions", "evidence": "source challenged: portland.pet.license.sample"},
     {"id": "draft-report", "object": "reportDrafts", "evidence": "report draft prepared: Annual Civic Burden Report"},
     {"id": "record-simulation", "object": "simulationEvents", "evidence": "simulation recorded: move jurisdiction"},
     {"id": "queue-privacy-operation", "object": "privacyOperations", "evidence": "privacy operation queued: purge sensitive declarations"}
@@ -5818,7 +5840,7 @@ cat > "$mutation_state_file" <<'EOF_MUTATION_STATE'
       {"id": "decl.pet-owner", "result": "declaration saved: dog owner in overlapping jurisdiction", "affects": ["pet.license", "city", "district.water"]}
     ],
     "sourceDecisions": [
-      {"id": "source.city.pet.challenge", "result": "source challenged: city.pet.placeholder", "state": "challenged"}
+      {"id": "source.city.pet.challenge", "result": "source challenged: portland.pet.license.sample", "state": "challenged"}
     ],
     "reportDrafts": [
       {"id": "report.annual-civic-burden", "result": "report draft prepared: Annual Civic Burden Report", "actions": ["preview", "share", "print", "export local copy"]}

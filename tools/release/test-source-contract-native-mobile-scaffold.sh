@@ -574,6 +574,16 @@ programming_source_contract_native_mobile_product_data_ready "$workspace" || {
   exit 1
 }
 
+grep -q 'Oregon' "$workspace/data/domain-fixture.json" || {
+  printf '%s\n' "product-data transform should use bounded non-placeholder sample jurisdiction data" >&2
+  exit 1
+}
+
+if grep -Eqi 'Example State|Example County|Example City|placeholder' "$workspace/data/domain-fixture.json" "$workspace/README.md"; then
+  printf '%s\n' "product-data transform should reject scaffold placeholder geography and placeholder source labels" >&2
+  exit 1
+fi
+
 grep -q '^data/domain-fixture.json$' "$product_data_changed_paths" || {
   printf '%s\n' "product data transform did not report fixture path" >&2
   exit 1
