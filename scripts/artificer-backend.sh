@@ -27,6 +27,25 @@ resolve_apps_root() {
   printf '%s\n' "$apps_root"
 }
 
+resolve_runtime_root() {
+  runtime_root=${WIZARDRY_RUNTIME_DIR:-}
+  if [ -n "$runtime_root" ] && [ -f "$runtime_root/spells/.imps/web/site-runtime-dir" ]; then
+    printf '%s\n' "$runtime_root"
+    return 0
+  fi
+  runtime_root=${WIZARDRY_DIR:-}
+  if [ -n "$runtime_root" ] && [ -f "$runtime_root/spells/.imps/web/site-runtime-dir" ]; then
+    printf '%s\n' "$runtime_root"
+    return 0
+  fi
+  runtime_root=$HOME/.wizardry
+  if [ -f "$runtime_root/spells/.imps/web/site-runtime-dir" ]; then
+    printf '%s\n' "$runtime_root"
+    return 0
+  fi
+  resolve_apps_root
+}
+
 ensure_wizardry_runtime() {
   wizardry_bootstrap_or_install "$BACKEND_ROOT" "$HOME" || exit 127
 }
@@ -38,6 +57,31 @@ resolve_web_cmd() {
     web_cmd="web-wizardry"
   fi
   printf '%s\n' "$web_cmd"
+}
+
+configure_site_nginx() {
+  configure_site_log=${1-}
+  configure_site_web_cmd=${2-}
+  [ -n "$configure_site_web_cmd" ] || configure_site_web_cmd=$(resolve_web_cmd)
+  configure_site_cmd=$(web_helper_path configure-nginx "$configure_site_web_cmd" 2>/dev/null || true)
+  if [ -n "$configure_site_cmd" ]; then
+    if [ -n "$configure_site_log" ]; then
+      printf 'Configuring Artificer nginx runtime with %s\n' "$configure_site_cmd" >>"$configure_site_log"
+      WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_runtime_root)" \
+        run_shell_command_compat "$configure_site_cmd" artificer >>"$configure_site_log" 2>&1
+      return $?
+    fi
+    WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_runtime_root)" \
+      run_shell_command_compat "$configure_site_cmd" artificer
+    return $?
+  fi
+  if [ -n "$configure_site_log" ]; then
+    WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_runtime_root)" \
+      run_shell_command_compat "$configure_site_web_cmd" configure artificer >>"$configure_site_log" 2>&1
+    return $?
+  fi
+  WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_runtime_root)" \
+    run_shell_command_compat "$configure_site_web_cmd" configure artificer
 }
 
 resolve_command_path() {
@@ -168,12 +212,9 @@ start_direct_site_daemon_bg() {
   [ -n "$start_direct_daemon" ] || return 1
 
   if [ ! -f "$SITE/nginx/nginx.conf" ]; then
-    start_direct_configure=$(web_helper_path configure-nginx "$start_direct_web_cmd" 2>/dev/null || true)
-    if [ -n "$start_direct_configure" ]; then
-      WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_apps_root)" \
-        run_shell_command_compat "$start_direct_configure" artificer
-    else
-      run_shell_command_compat "$start_direct_web_cmd" configure artificer
+    if ! configure_site_nginx "$start_direct_log" "$start_direct_web_cmd"; then
+      printf 'Artificer nginx runtime configuration failed\n' >>"$start_direct_log"
+      return 1
     fi
   fi
 
@@ -185,7 +226,7 @@ start_direct_site_daemon_bg() {
   {
     printf 'Starting Artificer local runtime directly with %s\n' "$start_direct_daemon"
   } >>"$start_direct_log"
-  WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_apps_root)" \
+  WEB_WIZARDRY_ROOT="$ROOT" WIZARDRY_SITES_DIR="$ROOT" WIZARDRY_DIR="$(resolve_runtime_root)" \
     nohup sh "$start_direct_daemon" artificer >>"$start_direct_log" 2>&1 &
 }
 
@@ -343,6 +384,10 @@ cmd_ensure_site() {
     needs_build=1
   fi
   [ "$needs_build" -eq 0 ] || run_shell_command_compat "$web_cmd" build artificer
+
+  if [ ! -f "$SITE/nginx/nginx.conf" ]; then
+    configure_site_nginx "" "$web_cmd"
+  fi
 
   if [ -n "$APP_DIR" ]; then
     app_root_canonical=$(cd "$APP_DIR" 2>/dev/null && pwd -P || true)

@@ -347,6 +347,9 @@
     if (el.sendMenuQueueBtn) {
       el.sendMenuQueueBtn.disabled = !canRun;
     }
+    if (el.sendMenuGoalBtn) {
+      el.sendMenuGoalBtn.disabled = !canRun;
+    }
     if (el.sendMenuStopBtn) {
       el.sendMenuStopBtn.disabled = !hasRunningTarget;
     }

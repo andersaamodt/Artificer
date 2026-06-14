@@ -992,6 +992,9 @@
         if (queueNumber(conversation.queue_pending) > 0) {
           return true;
         }
+        if (conversationHasActiveGoal(conversation)) {
+          return true;
+        }
       }
     }
     return false;
@@ -1010,6 +1013,9 @@
           return true;
         }
         if (queueNumber(conversation.queue_pending) > 0) {
+          return true;
+        }
+        if (conversationHasActiveGoal(conversation)) {
           return true;
         }
       }
@@ -1034,6 +1040,7 @@
       done: lastStatus === "done",
       lastStatus: lastStatus,
       firstId: String(entry.queue_first_id || ""),
+      goal: entry.goal,
       decisionRequest: typeof entry.decision_request === "undefined" ? undefined : entry.decision_request,
       approvalRequest: typeof entry.approval_request === "undefined" ? undefined : entry.approval_request
     });

@@ -817,6 +817,7 @@
           if (typeof conv.queue_first_id === "undefined") {
             conv.queue_first_id = "";
           }
+          conv.goal = normalizeConversationGoal(conv.goal);
           conv.decision_request = normalizeDecisionRequest(conv.decision_request);
           conv.approval_request = normalizeApprovalRequest(conv.approval_request);
         }
@@ -851,6 +852,7 @@
       queue_done: String(queue.done || "0"),
       queue_last_status: String(queue.last_status || ""),
       queue_first_id: String(queue.first_id || ""),
+      goal: normalizeConversationGoal((session && session.goal) || queue.goal),
       decision_request: null,
       approval_request: null
     };
@@ -1210,6 +1212,7 @@
         }
         conversation.decision_request = normalizeDecisionRequest(conversation.decision_request);
         conversation.approval_request = normalizeApprovalRequest(conversation.approval_request);
+        conversation.goal = normalizeConversationGoal(conversation.goal || (conversation.queue && conversation.queue.goal));
         if (Array.isArray(conversation.run_events)) {
           mergeConversationRunEvents(conversationId, conversation.run_events);
           backfillRunEventAnchorsFromMessages(
@@ -1670,6 +1673,7 @@
         if (typeof conv.queue_first_id === "undefined") {
           conv.queue_first_id = "";
         }
+        conv.goal = normalizeConversationGoal(conv.goal);
         conv.decision_request = normalizeDecisionRequest(conv.decision_request);
         conv.approval_request = normalizeApprovalRequest(conv.approval_request);
       }

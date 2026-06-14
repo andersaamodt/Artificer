@@ -545,6 +545,160 @@
     });
   }
 
+  function runningConversationTarget() {
+    var workspaceId = trim(state.runningWorkspaceId || "");
+    var conversationId = trim(state.runningConversationId || "");
+    if (workspaceId && conversationId) {
+      return { workspaceId: workspaceId, conversationId: conversationId };
+    }
+    workspaceId = trim(state.activeWorkspaceId || "");
+    conversationId = trim(state.activeConversationId || "");
+    if (!workspaceId || !conversationId) {
+      return null;
+    }
+    var activeStats = activeConversationQueueStats();
+    if (!activeStats || !activeStats.running) {
+      return null;
+    }
+    return { workspaceId: workspaceId, conversationId: conversationId };
+  }
+
+  function stopRunFromComposer() {
+    var target = runningConversationTarget();
+    if (!target) {
+      return Promise.reject(new Error("No active run to stop."));
+    }
+    return stopConversationRun(target.workspaceId, target.conversationId);
+  }
+
+  function startGoalFromComposer(event) {
+    if (event && typeof event.preventDefault === "function") {
+      event.preventDefault();
+    }
+    var goalText = trim(String((el.runPrompt && el.runPrompt.value) || ""));
+    if (!goalText) {
+      return;
+    }
+
+    if (!state.activeWorkspaceId && state.activeConversationId) {
+      var resolvedWorkspaceId = findWorkspaceIdForConversation(state.activeConversationId);
+      if (resolvedWorkspaceId) {
+        state.activeWorkspaceId = resolvedWorkspaceId;
+      }
+    }
+    if (!state.activeConversationId && !state.activeDraftWorkspaceId && state.activeWorkspaceId) {
+      state.activeDraftWorkspaceId = state.activeWorkspaceId;
+    }
+
+    var submitWorkspaceId = String(state.activeWorkspaceId || "");
+    var submitConversationId = String(state.activeConversationId || "");
+    var submitDraftWorkspaceId = String(state.activeDraftWorkspaceId || "");
+    var originalKey = activeOutgoingKey();
+    el.runPrompt.value = "";
+    setComposerDraftForKey(originalKey, "");
+    if (state.activeDraftWorkspaceId) {
+      state.draftTextByWorkspace[state.activeDraftWorkspaceId] = "";
+    }
+    clearDraftAutosaveTimer();
+    renderUi();
+
+    ensureConversationFromDraft(goalText, {
+      draftWorkspaceId: submitDraftWorkspaceId,
+      conversationId: submitConversationId
+    }).then(function (conversationId) {
+      var workspaceId = submitDraftWorkspaceId || submitWorkspaceId || String(state.activeWorkspaceId || "");
+      if (!workspaceId || !conversationId) {
+        throw new Error("Choose a project thread first.");
+      }
+      state.activeWorkspaceId = workspaceId;
+      state.activeConversationId = conversationId;
+      state.activeDraftWorkspaceId = "";
+      state.activeConversationLoadError = "";
+      state.activeConversationSelectedAt = Date.now();
+      state.activeConversation = ensureConversationShell(workspaceId, conversationId, {
+        title: titleFromPrompt(goalText),
+        model: activeModelName()
+      });
+      setConversationQueueFields(workspaceId, conversationId, {
+        goal: { text: goalText, status: "active", rounds: 0 }
+      });
+      syncSelectionUrl(false);
+      renderUi();
+      return updateSessionGoal(workspaceId, conversationId, "set", goalText).then(function () {
+        showTransientNotice("Pursuing goal");
+        kickQueueWorker();
+        return loadConversation({ timeoutMs: 6000 }).catch(function () {
+          return null;
+        });
+      });
+    }).catch(function (err) {
+      if (el.runPrompt && !trim(String(el.runPrompt.value || ""))) {
+        el.runPrompt.value = goalText;
+        setComposerDraftForKey(activeOutgoingKey(), goalText);
+      }
+      showError(err);
+      renderUi();
+    });
+  }
+
+  function handleGoalTrayClick(event) {
+    var actionButton = event.target.closest("[data-action]");
+    if (!actionButton) {
+      return;
+    }
+    var action = String(actionButton.getAttribute("data-action") || "");
+    var wsId = String(state.activeWorkspaceId || "");
+    var convId = String(state.activeConversationId || "");
+    if (!wsId || !convId) {
+      return;
+    }
+    var workspace = getWorkspaceById(wsId);
+    var conversation = getConversationById(workspace, convId);
+    var goal = normalizeConversationGoal(conversation && conversation.goal);
+    if (action === "goal-expand") {
+      if (goal.text) {
+        showTransientNotice(goal.text);
+      }
+      return;
+    }
+    if (action === "goal-edit") {
+      var nextGoal = window.prompt("Goal", goal.text || "");
+      if (nextGoal === null) {
+        return;
+      }
+      nextGoal = trim(nextGoal);
+      if (!nextGoal) {
+        return;
+      }
+      runWithControlPending(actionButton, function () {
+        return updateSessionGoal(wsId, convId, "edit", nextGoal).then(function () {
+          kickQueueWorker();
+        });
+      }, { spinner: false }).catch(showError);
+      return;
+    }
+    var op = "";
+    if (action === "goal-pause") {
+      op = "pause";
+    } else if (action === "goal-resume") {
+      op = "resume";
+    } else if (action === "goal-complete") {
+      op = "complete";
+    } else if (action === "goal-delete") {
+      op = "delete";
+    }
+    if (!op) {
+      return;
+    }
+    runWithControlPending(actionButton, function () {
+      return updateSessionGoal(wsId, convId, op, "").then(function () {
+        if (op === "resume") {
+          kickQueueWorker();
+        }
+      });
+    }, { spinner: false }).catch(showError);
+  }
+
   function stopTerminalPolling() {
     if (terminalPollTimer) {
       clearInterval(terminalPollTimer);

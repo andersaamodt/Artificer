@@ -92,18 +92,50 @@
     fi
 
     first_pending_path=$(queue_first_pending_path "$pending_dir")
+    if conversation_goal_active "$conv_dir"; then
+      item_id=$(new_id)
+      prompt_text=$(goal_continuation_prompt_for_conversation "$conv_dir")
+      goal_id=$(new_id)
+      printf '%s' "$prompt_text" > "$running_file"
+      queue_empty_file=$(mktemp)
+      : > "$queue_empty_file"
+      queue_meta_write "$running_meta_file" "auto" "" "until-complete" "" "" "0" "0" "$queue_empty_file" "$queue_empty_file" "" "" "1" "1" "high"
+      rm -f "$queue_empty_file"
+      {
+        printf 'internal_kind=goal\n'
+        printf 'goal_id=%s\n' "$goal_id"
+      } >> "$running_meta_file"
+      printf '%s\n' "$item_id" > "$running_id_file"
+      date +%s > "$running_started_file"
+
+      queue_info=$(queue_state_for_conversation "$conv_dir")
+      queue_pending=$(kv_get "pending" "$queue_info")
+      queue_first_id=$(kv_get "first_id" "$queue_info")
+      [ -n "$queue_pending" ] || queue_pending=0
+
+      item_id_json=$(json_escape "$item_id")
+      prompt_json=$(json_escape "$prompt_text")
+      queue_first_id_json=$(json_escape "$queue_first_id")
+      goal_json=$(conversation_goal_json_for "$conv_dir")
+
+      printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":[],"run_mode":"auto","assistant_mode_id":"","compute_budget":"until-complete","reasoning_effort":"high","command_exec_mode":"","permission_mode":"","reflexive_knowledge":"1","self_actuation":"1","programmer_review":"0","programmer_review_rounds":"0","explicit_skill_ids":[],"internal_kind":"goal","goal":%s},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
+        "$item_id_json" "$prompt_json" "$goal_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
+      exit 0
+    fi
+
     if [ -z "$first_pending_path" ] || [ ! -f "$first_pending_path" ]; then
       queue_info=$(queue_state_for_conversation "$conv_dir")
       queue_pending=$(kv_get "pending" "$queue_info")
       queue_done=$(kv_get "done" "$queue_info")
       queue_first_id=$(kv_get "first_id" "$queue_info")
       queue_last_status=$(kv_get "last_status" "$queue_info")
+      goal_json=$(conversation_goal_json_for "$conv_dir")
       [ -n "$queue_pending" ] || queue_pending=0
       [ -n "$queue_done" ] || queue_done=0
       queue_first_id_json=$(json_escape "$queue_first_id")
       queue_last_status_json=$(json_escape "$queue_last_status")
-      printf '{"success":true,"busy":false,"has_item":false,"queue_pending":%s,"queue_running":0,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s"}\n' \
-        "$queue_pending" "$queue_done" "$queue_first_id_json" "$queue_last_status_json"
+      printf '{"success":true,"busy":false,"has_item":false,"queue_pending":%s,"queue_running":0,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","goal":%s}\n' \
+        "$queue_pending" "$queue_done" "$queue_first_id_json" "$queue_last_status_json" "$goal_json"
       exit 0
     fi
 
@@ -145,6 +177,7 @@
     item_self_actuation=$(queue_meta_self_actuation_from_file "$running_meta_file")
     item_programmer_review=$(queue_meta_programmer_review_from_file "$running_meta_file")
     item_programmer_review_rounds=$(queue_meta_programmer_review_rounds_from_file "$running_meta_file")
+    item_internal_kind=$(queue_meta_internal_kind_from_file "$running_meta_file")
     item_run_mode_json=$(json_escape "$item_run_mode")
     item_assistant_mode_json=$(json_escape "$item_assistant_mode")
     item_compute_budget_json=$(json_escape "$item_compute_budget")
@@ -155,7 +188,9 @@
     item_self_actuation_json=$(json_escape "$item_self_actuation")
     item_programmer_review_json=$(json_escape "$item_programmer_review")
     item_programmer_review_rounds_json=$(json_escape "$item_programmer_review_rounds")
+    item_internal_kind_json=$(json_escape "$item_internal_kind")
+    goal_json=$(conversation_goal_json_for "$conv_dir")
 
-    printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":%s,"run_mode":"%s","assistant_mode_id":"%s","compute_budget":"%s","reasoning_effort":"%s","command_exec_mode":"%s","permission_mode":"%s","reflexive_knowledge":"%s","self_actuation":"%s","programmer_review":"%s","programmer_review_rounds":"%s","explicit_skill_ids":%s},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running"}\n' \
-      "$item_id_json" "$prompt_json" "$attachments_json" "$item_run_mode_json" "$item_assistant_mode_json" "$item_compute_budget_json" "$item_reasoning_effort_json" "$item_command_exec_mode_json" "$item_permission_mode_json" "$item_reflexive_knowledge_json" "$item_self_actuation_json" "$item_programmer_review_json" "$item_programmer_review_rounds_json" "$explicit_skills_json" "$queue_pending" "$queue_first_id_json"
+    printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":%s,"run_mode":"%s","assistant_mode_id":"%s","compute_budget":"%s","reasoning_effort":"%s","command_exec_mode":"%s","permission_mode":"%s","reflexive_knowledge":"%s","self_actuation":"%s","programmer_review":"%s","programmer_review_rounds":"%s","explicit_skill_ids":%s,"internal_kind":"%s"},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
+      "$item_id_json" "$prompt_json" "$attachments_json" "$item_run_mode_json" "$item_assistant_mode_json" "$item_compute_budget_json" "$item_reasoning_effort_json" "$item_command_exec_mode_json" "$item_permission_mode_json" "$item_reflexive_knowledge_json" "$item_self_actuation_json" "$item_programmer_review_json" "$item_programmer_review_rounds_json" "$explicit_skills_json" "$item_internal_kind_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
     exit 0

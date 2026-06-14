@@ -1285,6 +1285,183 @@ queue_pending_dir_for() {
   printf '%s/pending' "$queue_dir"
 }
 
+conversation_goal_dir_for() {
+  conv_dir=$1
+  printf '%s/goal' "$conv_dir"
+}
+
+ensure_goal_layout() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  mkdir -p "$goal_dir"
+}
+
+goal_field_file_for() {
+  goal_dir=$1
+  field=$2
+  printf '%s/%s' "$goal_dir" "$field"
+}
+
+normalize_goal_status() {
+  value=$(printf '%s' "${1-}" | tr '[:upper:]' '[:lower:]')
+  case "$value" in
+    active|paused|complete)
+      printf '%s' "$value"
+      ;;
+    *)
+      printf '%s' ""
+      ;;
+  esac
+}
+
+conversation_goal_text() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  cat "$(goal_field_file_for "$goal_dir" "text")" 2>/dev/null || true
+}
+
+conversation_goal_status() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  status=$(normalize_goal_status "$(read_file_line "$(goal_field_file_for "$goal_dir" "status")" "")")
+  if [ -z "$status" ] && [ -n "$(trim "$(conversation_goal_text "$conv_dir")")" ]; then
+    status="active"
+  fi
+  printf '%s' "$status"
+}
+
+conversation_goal_active() {
+  conv_dir=$1
+  goal_text=$(conversation_goal_text "$conv_dir")
+  [ -n "$(trim "$goal_text")" ] || return 1
+  [ "$(conversation_goal_status "$conv_dir")" = "active" ] || return 1
+  return 0
+}
+
+conversation_goal_rounds() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  read_int_file "$(goal_field_file_for "$goal_dir" "rounds")" 0
+}
+
+conversation_goal_json_for() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  goal_text=$(conversation_goal_text "$conv_dir")
+  status=$(conversation_goal_status "$conv_dir")
+  rounds=$(conversation_goal_rounds "$conv_dir")
+  updated=$(read_file_line "$(goal_field_file_for "$goal_dir" "updated")" "0")
+  completed=$(read_file_line "$(goal_field_file_for "$goal_dir" "completed")" "0")
+  [ -n "$status" ] || status="none"
+  case "$rounds" in ""|*[!0-9]*) rounds=0 ;; esac
+  case "$updated" in ""|*[!0-9]*) updated=0 ;; esac
+  case "$completed" in ""|*[!0-9]*) completed=0 ;; esac
+  printf '{"text":"%s","status":"%s","rounds":%s,"updated":%s,"completed":%s,"active":%s}' \
+    "$(json_escape "$goal_text")" \
+    "$(json_escape "$status")" \
+    "$rounds" \
+    "$updated" \
+    "$completed" \
+    "$(if [ "$status" = "active" ] && [ -n "$(trim "$goal_text")" ]; then printf true; else printf false; fi)"
+}
+
+conversation_goal_write() {
+  conv_dir=$1
+  goal_text=$2
+  status=$3
+  rounds=${4:-}
+  ensure_goal_layout "$conv_dir"
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  status=$(normalize_goal_status "$status")
+  [ -n "$status" ] || status="active"
+  printf '%s\n' "$goal_text" > "$(goal_field_file_for "$goal_dir" "text")"
+  printf '%s\n' "$status" > "$(goal_field_file_for "$goal_dir" "status")"
+  if [ -n "$rounds" ]; then
+    printf '%s\n' "$rounds" > "$(goal_field_file_for "$goal_dir" "rounds")"
+  elif [ ! -f "$(goal_field_file_for "$goal_dir" "rounds")" ]; then
+    printf '%s\n' "0" > "$(goal_field_file_for "$goal_dir" "rounds")"
+  fi
+  date +%s > "$(goal_field_file_for "$goal_dir" "updated")"
+}
+
+conversation_goal_clear() {
+  conv_dir=$1
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  rm -rf "$goal_dir"
+}
+
+conversation_goal_increment_rounds() {
+  conv_dir=$1
+  ensure_goal_layout "$conv_dir"
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  rounds=$(conversation_goal_rounds "$conv_dir")
+  rounds=$((rounds + 1))
+  printf '%s\n' "$rounds" > "$(goal_field_file_for "$goal_dir" "rounds")"
+  date +%s > "$(goal_field_file_for "$goal_dir" "updated")"
+}
+
+conversation_goal_mark_complete() {
+  conv_dir=$1
+  ensure_goal_layout "$conv_dir"
+  goal_dir=$(conversation_goal_dir_for "$conv_dir")
+  printf '%s\n' "complete" > "$(goal_field_file_for "$goal_dir" "status")"
+  now=$(date +%s)
+  printf '%s\n' "$now" > "$(goal_field_file_for "$goal_dir" "updated")"
+  printf '%s\n' "$now" > "$(goal_field_file_for "$goal_dir" "completed")"
+}
+
+assistant_output_marks_goal_complete() {
+  assistant_text=$1
+  printf '%s\n' "$assistant_text" | grep -Eiq '(^|[^[:alpha:]])goal[[:space:]-]+complete([.!:]|$)'
+}
+
+goal_continuation_prompt_for_conversation() {
+  conv_dir=$1
+  goal_text=$(conversation_goal_text "$conv_dir")
+  rounds=$(conversation_goal_rounds "$conv_dir")
+  cat <<EOF
+Pursue this active Artificer goal:
+$goal_text
+
+This is continuation round $((rounds + 1)). Review the current conversation and workspace state, decide whether the goal is already complete, and then do the next most useful bounded step.
+
+If the goal is complete, say so naturally and include the exact sentence "Goal complete." at the end of your response. If it is not complete, make concrete progress, summarize only what matters, and do not include "Goal complete."
+EOF
+}
+
+queue_meta_goal_id_from_file() {
+  meta_file=$1
+  [ -f "$meta_file" ] || return 0
+  while IFS= read -r meta_line || [ -n "$meta_line" ]; do
+    line_trimmed=$(trim "$meta_line")
+    [ -n "$line_trimmed" ] || continue
+    case "$line_trimmed" in
+      goal_id=*)
+        value=${line_trimmed#goal_id=}
+        if valid_id "$value"; then
+          printf '%s' "$value"
+          return 0
+        fi
+        ;;
+    esac
+  done < "$meta_file"
+}
+
+queue_meta_internal_kind_from_file() {
+  meta_file=$1
+  [ -f "$meta_file" ] || return 0
+  while IFS= read -r meta_line || [ -n "$meta_line" ]; do
+    line_trimmed=$(trim "$meta_line")
+    [ -n "$line_trimmed" ] || continue
+    case "$line_trimmed" in
+      internal_kind=*)
+        printf '%s' "${line_trimmed#internal_kind=}"
+        return 0
+        ;;
+    esac
+  done < "$meta_file"
+}
+
 read_int_file() {
   file_path=$1
   fallback=${2:-0}

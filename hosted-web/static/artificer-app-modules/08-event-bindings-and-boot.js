@@ -52,38 +52,6 @@
       });
   }
 
-  function runningConversationTarget() {
-    var workspaceId = trim(state.runningWorkspaceId || "");
-    var conversationId = trim(state.runningConversationId || "");
-    if (workspaceId && conversationId) {
-      return {
-        workspaceId: workspaceId,
-        conversationId: conversationId
-      };
-    }
-    workspaceId = trim(state.activeWorkspaceId || "");
-    conversationId = trim(state.activeConversationId || "");
-    if (!workspaceId || !conversationId) {
-      return null;
-    }
-    var activeStats = activeConversationQueueStats();
-    if (!activeStats || !activeStats.running) {
-      return null;
-    }
-    return {
-      workspaceId: workspaceId,
-      conversationId: conversationId
-    };
-  }
-
-  function stopRunFromComposer() {
-    var target = runningConversationTarget();
-    if (!target) {
-      return Promise.reject(new Error("No active run to stop."));
-    }
-    return stopConversationRun(target.workspaceId, target.conversationId);
-  }
-
   function onCommitContinue() {
     if (!state.activeWorkspaceId) {
       return Promise.reject(new Error("Select a project first."));
@@ -2286,6 +2254,9 @@
         }
       });
     }
+    if (el.sendMenuGoalBtn) {
+      on(el.sendMenuGoalBtn, "click", function (event) { event.preventDefault(); closeAllMenus(); startGoalFromComposer(event); });
+    }
     if (el.sendMenuStopBtn) {
       on(el.sendMenuStopBtn, "click", function (event) {
         event.preventDefault();
@@ -2294,6 +2265,10 @@
           return stopRunFromComposer();
         }).catch(showError);
       });
+    }
+
+    if (el.goalTray) {
+      on(el.goalTray, "click", handleGoalTrayClick);
     }
 
     on(el.decisionRequestInlineClose, "click", function () {

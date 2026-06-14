@@ -1003,6 +1003,47 @@
     el.queueTray.classList.remove("hidden");
   }
 
+  function renderGoalTray() {
+    if (!el.goalTray) {
+      return;
+    }
+    if (!state.activeWorkspaceId || !state.activeConversationId || state.activeDraftWorkspaceId) {
+      el.goalTray.classList.add("hidden");
+      el.goalTray.innerHTML = "";
+      return;
+    }
+    var workspace = getWorkspaceById(state.activeWorkspaceId);
+    var conversation = getConversationById(workspace, state.activeConversationId);
+    var goal = normalizeConversationGoal(conversation && conversation.goal);
+    if (!goal.text) {
+      el.goalTray.classList.add("hidden");
+      el.goalTray.innerHTML = "";
+      return;
+    }
+    var statusLabel = goal.status === "complete" ? "Goal complete" : (goal.status === "paused" ? "Goal paused" : "Pursuing goal");
+    var roundsLabel = goal.rounds > 0 ? String(goal.rounds) : "";
+    var pauseAction = goal.status === "paused" ? "goal-resume" : "goal-pause";
+    var pauseLabel = goal.status === "paused" ? "Resume goal" : "Pause goal";
+    var pauseGlyph = goal.status === "paused" ? "&#9654;" : "&#9208;";
+    var html = "";
+    html += "<div class='goal-row' data-goal-status='" + escAttr(goal.status) + "'>";
+    html += "<span class='goal-state'>" + escHtml(statusLabel) + "</span>";
+    html += "<span class='goal-text' title='" + escAttr(goal.text) + "'>" + escHtml(goal.text) + "</span>";
+    if (roundsLabel) {
+      html += "<span class='goal-rounds' title='Continuation rounds'>" + escHtml(roundsLabel) + "</span>";
+    }
+    html += "<button type='button' class='goal-icon-btn' data-action='goal-edit' aria-label='Edit goal' title='Edit goal'>&#9998;</button>";
+    if (goal.status !== "complete") {
+      html += "<button type='button' class='goal-icon-btn' data-action='" + pauseAction + "' aria-label='" + escAttr(pauseLabel) + "' title='" + escAttr(pauseLabel) + "'>" + pauseGlyph + "</button>";
+      html += "<button type='button' class='goal-icon-btn' data-action='goal-complete' aria-label='Mark goal complete' title='Mark goal complete'>&#10003;</button>";
+    }
+    html += "<button type='button' class='goal-icon-btn' data-action='goal-delete' aria-label='Delete goal' title='Delete goal'>&#128465;</button>";
+    html += "<button type='button' class='goal-icon-btn' data-action='goal-expand' aria-label='Show goal' title='Show goal'>&#8250;</button>";
+    html += "</div>";
+    el.goalTray.innerHTML = html;
+    el.goalTray.classList.remove("hidden");
+  }
+
   function renderBranchMenu() {
     if (!el.branchMenuList || !el.branchCreateForm) {
       return;

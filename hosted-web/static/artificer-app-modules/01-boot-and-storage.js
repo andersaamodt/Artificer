@@ -1410,6 +1410,12 @@
       state.computeBudget = "standard";
     }
   }
+  state.untilComplete = false;
+  storageSet("artificer.untilComplete", "0");
+  if (state.computeBudget === "until-complete") {
+    state.computeBudget = state.reasoningEffort === "low" ? "quick" : (state.reasoningEffort === "high" || state.reasoningEffort === "extra-high" ? "long" : "standard");
+    storageSet("artificer.computeBudget", state.computeBudget);
+  }
 
   var el = {
     shell: document.getElementById("artificer-shell"),
@@ -1476,6 +1482,7 @@
     dictateBtn: document.getElementById("dictate-btn"),
     attachmentPicker: document.getElementById("attachment-picker"),
     attachmentStrip: document.getElementById("attachment-strip"),
+    goalTray: document.getElementById("goal-tray"),
     modelPickerBtn: document.getElementById("model-picker-btn"),
     modelPickerMenu: document.getElementById("model-picker-menu"),
     modelPickerList: document.getElementById("model-picker-list"),
@@ -1501,6 +1508,7 @@
     queueCancelBtn: document.getElementById("queue-cancel-btn"),
     sendMenu: document.getElementById("send-menu"),
     sendMenuQueueBtn: document.getElementById("send-menu-queue-btn"),
+    sendMenuGoalBtn: document.getElementById("send-menu-goal-btn"),
     sendMenuStopBtn: document.getElementById("send-menu-stop-btn"),
     runBtn: document.getElementById("run-btn"),
     dictationMode: document.getElementById("dictation-mode"),

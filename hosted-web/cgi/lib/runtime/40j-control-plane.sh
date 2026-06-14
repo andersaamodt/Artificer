@@ -236,11 +236,12 @@ control_plane_queue_json_for_conversation() {
   queue_done=$(kv_get "done" "$queue_info")
   queue_first_id=$(kv_get "first_id" "$queue_info")
   queue_last_status=$(kv_get "last_status" "$queue_info")
+  goal_json=$(conversation_goal_json_for "$conv_dir")
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
-  printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s"}' \
-    "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+  printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s","goal":%s}' \
+    "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")" "$goal_json"
 }
 
 control_plane_queue_summary_json_for_conversation() {
@@ -327,6 +328,7 @@ control_plane_session_object_json() {
   draft_file=$(conversation_draft_file_for "$workspace_id" "$conversation_id")
   draft_text=$(cat "$draft_file" 2>/dev/null || true)
   queue_json=$(control_plane_queue_json_for_conversation "$conv_dir")
+  goal_json=$(conversation_goal_json_for "$conv_dir")
   decision_request_json=$(decision_request_json_for_conversation "$conv_dir")
   approval_request_json=$(approval_request_json_for_conversation "$conv_dir")
   messages_json='[]'
@@ -335,7 +337,7 @@ control_plane_session_object_json() {
   fi
   trace_json=$(control_plane_trace_json_for_conversation "$conv_dir" "$include_events")
 
-  printf '{"id":"%s","workspace_id":"%s","workspace_name":"%s","workspace_path":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","draft":"%s","queue":%s,"decision_request":%s,"approval_request":%s,"trace":%s,"messages":%s}' \
+  printf '{"id":"%s","workspace_id":"%s","workspace_name":"%s","workspace_path":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","draft":"%s","queue":%s,"goal":%s,"decision_request":%s,"approval_request":%s,"trace":%s,"messages":%s}' \
     "$(json_escape "$conversation_id")" \
     "$(json_escape "$workspace_id")" \
     "$(json_escape "$workspace_name")" \
@@ -346,6 +348,7 @@ control_plane_session_object_json() {
     "$(json_escape "$updated")" \
     "$(json_escape "$draft_text")" \
     "$queue_json" \
+    "$goal_json" \
     "$decision_request_json" \
     "$approval_request_json" \
     "$trace_json" \

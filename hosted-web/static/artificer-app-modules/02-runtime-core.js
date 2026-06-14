@@ -440,13 +440,15 @@
   function queueStatsForConversation(workspaceId, conversationId) {
     var workspace = getWorkspaceById(workspaceId);
     var conversation = getConversationById(workspace, conversationId);
+    var goal = normalizeConversationGoal(conversation && conversation.goal);
     if (!conversation) {
       return {
         pending: 0,
         running: false,
         done: false,
         lastStatus: "",
-        firstId: ""
+        firstId: "",
+        goal: goal
       };
     }
 
@@ -455,8 +457,35 @@
       running: String(conversation.queue_running || "0") === "1",
       done: String(conversation.queue_done || "0") === "1",
       lastStatus: String(conversation.queue_last_status || ""),
-      firstId: String(conversation.queue_first_id || "")
+      firstId: String(conversation.queue_first_id || ""),
+      goal: goal
     };
+  }
+
+  function normalizeConversationGoal(goal) {
+    var source = goal && typeof goal === "object" ? goal : {};
+    var text = trim(String(source.text || ""));
+    var status = String(source.status || (text ? "active" : "none")).toLowerCase();
+    if (status !== "active" && status !== "paused" && status !== "complete") {
+      status = text ? "active" : "none";
+    }
+    var rounds = Number(source.rounds || 0);
+    if (!isFinite(rounds) || rounds < 0) {
+      rounds = 0;
+    }
+    rounds = Math.floor(rounds);
+    return {
+      text: text,
+      status: status,
+      rounds: rounds,
+      updated: String(source.updated || "0"),
+      completed: String(source.completed || "0"),
+      active: !!text && status === "active"
+    };
+  }
+
+  function conversationHasActiveGoal(conversation) {
+    return normalizeConversationGoal(conversation && conversation.goal).active;
   }
 
   function setConversationQueueFields(workspaceId, conversationId, patch) {
@@ -480,6 +509,9 @@
     }
     if (typeof patch.firstId !== "undefined") {
       conversation.queue_first_id = String(patch.firstId || "");
+    }
+    if (typeof patch.goal !== "undefined") {
+      conversation.goal = normalizeConversationGoal(patch.goal);
     }
     if (typeof patch.decisionRequest !== "undefined") {
       conversation.decision_request = normalizeDecisionRequest(patch.decisionRequest);
@@ -520,6 +552,8 @@
       run_mode: normalizeRunMode(item.run_mode || "auto"),
       assistant_mode_id: normalizeAssistantModeId(item.assistant_mode_id || ""),
       compute_budget: normalizeComputeBudget(item.compute_budget || "auto"),
+      internal_kind: String(item.internal_kind || ""),
+      goal: normalizeConversationGoal(item.goal),
       command_exec_mode: normalizeCommandExecModeValue(item.command_exec_mode || ""),
       permission_mode: normalizePermissionModeValue(item.permission_mode || ""),
       reflexive_knowledge: normalizeToggle01Value(item.reflexive_knowledge),
@@ -1104,6 +1138,19 @@
           conversationId: state.activeConversationId
         };
       }
+      var activeWorkspace = getWorkspaceById(state.activeWorkspaceId);
+      var activeConversation = getConversationById(activeWorkspace, state.activeConversationId);
+      if (
+        conversationHasActiveGoal(activeConversation) &&
+        !activeStats.running &&
+        !isConversationQueueBlockedByEdit(state.activeWorkspaceId, state.activeConversationId) &&
+        !isConversationQueueBlockedByPostSaveHold(state.activeWorkspaceId, state.activeConversationId)
+      ) {
+        return {
+          workspaceId: state.activeWorkspaceId,
+          conversationId: state.activeConversationId
+        };
+      }
     }
 
     var workspaces = getSortedWorkspaces();
@@ -1111,7 +1158,8 @@
       var conversations = getSortedConversations(workspaces[i]);
       for (var j = 0; j < conversations.length; j += 1) {
         if (
-          queueNumber(conversations[j].queue_pending) > 0 &&
+          (queueNumber(conversations[j].queue_pending) > 0 || conversationHasActiveGoal(conversations[j])) &&
+          String(conversations[j].queue_running || "0") !== "1" &&
           !isConversationQueueBlockedByEdit(workspaces[i].id, conversations[j].id) &&
           !isConversationQueueBlockedByPostSaveHold(workspaces[i].id, conversations[j].id)
         ) {
@@ -1162,6 +1210,9 @@
       return true;
     }
     if (queueNumber(conversation.queue_pending) > 0) {
+      return true;
+    }
+    if (conversationHasActiveGoal(conversation)) {
       return true;
     }
     if (String(conversation.queue_running || "0") === "1") {

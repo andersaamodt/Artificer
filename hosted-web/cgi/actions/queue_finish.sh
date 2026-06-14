@@ -31,9 +31,26 @@
     queue_dir=$(conversation_queue_dir_for "$conv_dir")
     running_meta_file=$(queue_running_meta_file_for "$conv_dir")
     running_automation_id=$(queue_meta_automation_id_from_file "$running_meta_file")
+    running_internal_kind=$(queue_meta_internal_kind_from_file "$running_meta_file")
     automation_finish_dir=""
     if valid_id "$running_automation_id"; then
       automation_finish_dir=$(automation_dir_for "$running_automation_id")
+    fi
+
+    if [ "$running_internal_kind" = "goal" ]; then
+      if [ "$finish_status" = "done" ]; then
+        last_goal_assistant=$(conversation_last_message_for_role "$conv_dir" "assistant")
+        if assistant_output_marks_goal_complete "$last_goal_assistant"; then
+          conversation_goal_mark_complete "$conv_dir"
+        else
+          conversation_goal_increment_rounds "$conv_dir"
+        fi
+      elif [ "$finish_status" = "cancelled" ]; then
+        goal_text=$(conversation_goal_text "$conv_dir")
+        if [ -n "$(trim "$goal_text")" ]; then
+          conversation_goal_write "$conv_dir" "$goal_text" "paused"
+        fi
+      fi
     fi
 
     queue_clear_running_state "$conv_dir"
@@ -76,7 +93,8 @@
     queue_first_id_json=$(json_escape "$queue_first_id")
     queue_last_status_json=$(json_escape "$queue_last_status")
     item_id_json=$(json_escape "$item_id")
+    goal_json=$(conversation_goal_json_for "$conv_dir")
 
-    printf '{"success":true,"item_id":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s"}\n' \
-      "$item_id_json" "$queue_pending" "$queue_running" "$queue_done" "$queue_first_id_json" "$queue_last_status_json"
+    printf '{"success":true,"item_id":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","goal":%s}\n' \
+      "$item_id_json" "$queue_pending" "$queue_running" "$queue_done" "$queue_first_id_json" "$queue_last_status_json" "$goal_json"
     exit 0

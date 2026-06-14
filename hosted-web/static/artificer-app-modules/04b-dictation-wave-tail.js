@@ -586,6 +586,7 @@
     safeStep("renderConversationSwitchOverlay", renderConversationSwitchOverlay);
     safeStep("renderToolbarSwitchLock", renderToolbarSwitchLock);
     safeStep("renderAttachmentStrip", renderAttachmentStrip);
+    safeStep("renderGoalTray", renderGoalTray);
     safeStep("renderRunTodoMonitor", renderRunTodoMonitor);
     safeStep("renderQueueTray", renderQueueTray);
     safeStep("renderRunTerminalMonitor", renderRunTerminalMonitor);

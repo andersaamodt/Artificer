@@ -1047,6 +1047,7 @@
       done: Number(response.queue_done || 0) > 0,
       lastStatus: response.queue_last_status || "",
       firstId: response.queue_first_id || "",
+      goal: response.goal,
       decisionRequest: typeof response.decision_request === "undefined" ? undefined : response.decision_request,
       approvalRequest: typeof response.approval_request === "undefined" ? undefined : response.approval_request
     });
@@ -1265,6 +1266,22 @@
     });
   }
 
+  function updateSessionGoal(workspaceId, conversationId, op, goalText) {
+    return apiPost("session_goal", {
+      workspace_id: workspaceId,
+      conversation_id: conversationId,
+      op: op || "set",
+      goal: goalText || ""
+    }, { timeoutMs: 30000 }).then(function (response) {
+      if (!response || !response.success) {
+        throw new Error((response && response.error) || "Could not update goal");
+      }
+      applyQueueStateFromResponse(workspaceId, conversationId, response);
+      renderUi();
+      return response;
+    });
+  }
+
   function findConversationStateEntry(stateResponse, workspaceId, conversationId) {
     if (!stateResponse || !stateResponse.success || !Array.isArray(stateResponse.workspaces)) {
       return null;
@@ -1410,7 +1427,7 @@
     if (itemId && state.lastQueuedItemIdByConversation[conversationId] === itemId) {
       delete state.lastQueuedItemIdByConversation[conversationId];
     }
-    if (trim(String(item.prompt || ""))) {
+    if (item.internal_kind !== "goal" && trim(String(item.prompt || ""))) {
       ensureOptimisticUserMessage(workspaceId, conversationId, String(item.prompt || ""));
     }
 

@@ -1316,7 +1316,7 @@ state_light_cache_valid_for_revision() {
 
 state_action_mutates_light_state() {
   case "$1" in
-    add_workspace|delete_workspace|rename_workspace|archive_conversation|new_conversation|set_model|save_draft|queue_enqueue|queue_update|queue_reorder|queue_take|queue_finish|queue_cancel|queue_stop|queue_steer|approval_answer|decision_answer|run|automation_upsert|automation_delete|automation_toggle|automation_run_now|automations_tick|automation_daemon_tick|self_actuation_orchestrate|self_actuation_policy_set)
+    add_workspace|delete_workspace|rename_workspace|archive_conversation|new_conversation|set_model|save_draft|queue_enqueue|queue_update|queue_reorder|queue_take|queue_finish|queue_cancel|queue_stop|queue_steer|session_goal|approval_answer|decision_answer|run|automation_upsert|automation_delete|automation_toggle|automation_run_now|automations_tick|automation_daemon_tick|self_actuation_orchestrate|self_actuation_policy_set)
       return 0
       ;;
   esac
@@ -1482,13 +1482,14 @@ EOF_TOG
         queue_done_json=$(json_escape "$queue_done")
         queue_last_status_json=$(json_escape "$queue_last_status")
         queue_first_id_json=$(json_escape "$queue_first_id")
+        goal_json=$(conversation_goal_json_for "$conv_dir")
 
         if [ "$first_conv" -eq 0 ]; then
           printf ','
         fi
         first_conv=0
-        printf '{"id":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","queue_pending":"%s","queue_running":"%s","queue_done":"%s","queue_last_status":"%s","queue_first_id":"%s","decision_request":%s,"approval_request":%s}' \
-          "$conv_id_json" "$conv_title_json" "$conv_model_json" "$conv_created_json" "$conv_updated_json" "$queue_pending_json" "$queue_running_json" "$queue_done_json" "$queue_last_status_json" "$queue_first_id_json" "$decision_request_json" "$approval_request_json"
+        printf '{"id":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","queue_pending":"%s","queue_running":"%s","queue_done":"%s","queue_last_status":"%s","queue_first_id":"%s","goal":%s,"decision_request":%s,"approval_request":%s}' \
+          "$conv_id_json" "$conv_title_json" "$conv_model_json" "$conv_created_json" "$conv_updated_json" "$queue_pending_json" "$queue_running_json" "$queue_done_json" "$queue_last_status_json" "$queue_first_id_json" "$goal_json" "$decision_request_json" "$approval_request_json"
       done
     fi
 
