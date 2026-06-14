@@ -5253,7 +5253,14 @@ EOF
       elif [ "$decision_request_json" != "null" ]; then
         queue_status_from_run="awaiting_decision"
       elif [ "$final_state_mode" != "DONE" ]; then
-        if [ "$assay_run_profile" -eq 1 ] && assay_output_has_required_sections "$assistant_output" && ! output_is_intermediate_contract "$assistant_output" && ! final_has_instructional_placeholders "$assistant_output"; then
+        if printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:' \
+          && [ "$run_command_success_total" -gt 0 ] \
+          && [ -n "$(trim "$assistant_output")" ] \
+          && ! output_is_intermediate_contract "$assistant_output" \
+          && ! final_has_instructional_placeholders "$assistant_output"; then
+          queue_status_from_run="done"
+          stream_emit_line "$stream_output_file" "Active goal round remained incomplete but produced command-backed evidence; finalizing the round so the goal can continue."
+        elif [ "$assay_run_profile" -eq 1 ] && assay_output_has_required_sections "$assistant_output" && ! output_is_intermediate_contract "$assistant_output" && ! final_has_instructional_placeholders "$assistant_output"; then
           queue_status_from_run="done"
         else
           queue_status_from_run="error"

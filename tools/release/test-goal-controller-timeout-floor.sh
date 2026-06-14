@@ -31,4 +31,24 @@ awk '
   exit 1
 }
 
+awk '
+  /Active goal round remained incomplete but produced command-backed evidence/ {
+    saw_stream = 1
+  }
+  /run_command_success_total/ && /\-gt 0/ {
+    saw_command_gate = 1
+  }
+  /queue_status_from_run="done"/ && saw_command_gate {
+    saw_done = 1
+  }
+  END {
+    if (!saw_stream || !saw_command_gate || !saw_done) {
+      exit 1
+    }
+  }
+' "$loop_file" || {
+  printf '%s\n' "incomplete active goal rounds with command-backed evidence must finish as done so the goal can continue" >&2
+  exit 1
+}
+
 printf '%s\n' "ok active goal controller timeout floor is enforced"
