@@ -214,6 +214,24 @@ macos_bundle_signature_is_usable() {
   codesign --verify --deep --strict "$bundle_path" >/dev/null 2>&1
 }
 
+macos_codesign_identity() {
+  if [ -n "${ARTIFICER_CODESIGN_IDENTITY:-}" ]; then
+    printf '%s\n' "$ARTIFICER_CODESIGN_IDENTITY"
+    return 0
+  fi
+  if [ -n "${WIZARDRY_CODESIGN_IDENTITY:-}" ]; then
+    printf '%s\n' "$WIZARDRY_CODESIGN_IDENTITY"
+    return 0
+  fi
+  default_identity="Artificer Local Development Code Signing"
+  if command -v security >/dev/null 2>&1 \
+      && security find-certificate -c "$default_identity" >/dev/null 2>&1; then
+    printf '%s\n' "$default_identity"
+    return 0
+  fi
+  printf '%s\n' "-"
+}
+
 ensure_macos_bundle_signature() {
   bundle_path=${1-}
   [ -d "$bundle_path" ] || return 1
@@ -221,7 +239,8 @@ ensure_macos_bundle_signature() {
   if macos_bundle_signature_is_usable "$bundle_path"; then
     return 0
   fi
-  codesign --force --deep --sign - --identifier com.artificer.app "$bundle_path" >/dev/null 2>&1 || return 1
+  codesign_identity=$(macos_codesign_identity)
+  codesign --force --deep --sign "$codesign_identity" --identifier com.artificer.app "$bundle_path" >/dev/null 2>&1 || return 1
   macos_bundle_signature_is_usable "$bundle_path"
 }
 
