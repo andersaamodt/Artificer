@@ -174,7 +174,13 @@ require_text "$template" "composerComputeBudgetDisplayName" "native distinct com
 require_text "$template" "case \"quick\": return \"Quick\"" "native compute quick label distinct from instant run mode"
 require_text "$template" "ComposerModelPopover" "native model picker with effort controls"
 require_text "$template" "title: \"Effort\"" "native simplified effort section"
-require_text "$template" 'Toggle("Until complete", isOn: $model.untilComplete)' "native until-complete effort checkbox"
+require_text "$template" "GoalInlineBar" "native active goal tray"
+require_text "$template" "startGoalFromPrompt" "native pursue-goal composer action"
+require_text "$template" "runBackend(\"session-goal\"" "native session goal bridge usage"
+if grep -q 'Toggle("Until complete"' "$template"; then
+  printf '%s\n' "Native composer should use persistent goals instead of the legacy Until complete checkbox" >&2
+  exit 1
+fi
 require_text "$template" "ComposerContextRing" "native context window ring"
 require_text "$template" "ComposerContextRing(model: model)" "native model picker context ring icon"
 require_text "$template" "activeContextWindowProgress" "native context ring progress"
@@ -340,7 +346,12 @@ require_text "$generated" "composerComputeBudgetDisplayName" "rendered distinct 
 require_text "$generated" "case \"quick\": return \"Quick\"" "rendered compute quick label distinct from instant run mode"
 require_text "$generated" "ComposerModelPopover" "rendered model picker with effort controls"
 require_text "$generated" "title: \"Effort\"" "rendered simplified effort section"
-require_text "$generated" 'Toggle("Until complete", isOn: $model.untilComplete)' "rendered until-complete effort checkbox"
+require_text "$generated" "GoalInlineBar" "rendered active goal tray"
+require_text "$generated" "startGoalFromPrompt" "rendered pursue-goal composer action"
+if grep -q 'Toggle("Until complete"' "$generated"; then
+  printf '%s\n' "Rendered native composer should use persistent goals instead of the legacy Until complete checkbox" >&2
+  exit 1
+fi
 require_text "$generated" "activeContextWindowProgress" "rendered context ring progress"
 require_text "$generated" "activeContextWindowEstimatedTokens" "rendered context ring fill estimate"
 require_text "$generated" "ComposerContextRing(model: model)" "rendered model picker context ring icon"
@@ -373,6 +384,7 @@ fi
 
 require_text "$backend" "git-status WORKSPACE_ID" "native git status bridge usage"
 require_text "$backend" "queue-list WORKSPACE_ID CONVERSATION_ID" "native queue bridge usage"
+require_text "$backend" "session-goal WORKSPACE_ID CONVERSATION_ID OP" "native session goal bridge usage"
 require_text "$backend" "queue-reorder WORKSPACE_ID CONVERSATION_ID ITEM_IDS" "native queue reorder bridge usage"
 require_text "$backend" "approval-answer WORKSPACE_ID CONVERSATION_ID DECISION SCOPE MATCH_MODE" "native approval match-mode bridge usage"
 require_text "$backend" "command-rules-list WORKSPACE_ID" "native command approval rules bridge usage"

@@ -308,10 +308,18 @@ PY
     printf '%s\n' "Native model picker should expose the simplified effort section: $file" >&2
     exit 1
   }
-  grep -q 'Toggle("Until complete", isOn: $model.untilComplete)' "$file" || {
-    printf '%s\n' "Native model picker should expose Until complete separately from effort: $file" >&2
+  grep -q 'GoalInlineBar' "$file" || {
+    printf '%s\n' "Native composer should expose persistent goals instead of Until complete: $file" >&2
     exit 1
   }
+  grep -q 'startGoalFromPrompt' "$file" || {
+    printf '%s\n' "Native composer should include a pursue-goal action: $file" >&2
+    exit 1
+  }
+  if grep -q 'Toggle("Until complete"' "$file"; then
+    printf '%s\n' "Native model picker should not expose the legacy Until complete checkbox: $file" >&2
+    exit 1
+  fi
   if grep -q 'ComposerOptionMenu(systemImage: "brain.head.profile", title: "Reasoning depth"' "$file"; then
     printf '%s\n' "Native reasoning effort should no longer be a separate dropdown: $file" >&2
     exit 1

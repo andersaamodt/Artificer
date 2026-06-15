@@ -139,6 +139,7 @@ Actions:
   queue-steer WORKSPACE_ID CONVERSATION_ID ITEM_ID
   queue-cancel WORKSPACE_ID CONVERSATION_ID [ITEM_ID]
   queue-stop WORKSPACE_ID CONVERSATION_ID
+  session-goal WORKSPACE_ID CONVERSATION_ID OP [GOAL]
   approval-answer WORKSPACE_ID CONVERSATION_ID DECISION SCOPE MATCH_MODE [PATTERN] [COMMAND]
   command-rules-list WORKSPACE_ID
   command-rules-clear WORKSPACE_ID SCOPE
@@ -1243,6 +1244,22 @@ def queue_state(conv_dir):
         "approval_request": None,
     }
 
+def goal_state(conv_dir):
+    goal_dir = os.path.join(conv_dir, "goal")
+    text = read_text(os.path.join(goal_dir, "text"), "").strip()
+    status = read_text(os.path.join(goal_dir, "status"), "").strip().lower()
+    if status not in ("active", "paused", "complete"):
+        status = "active" if text else "none"
+    return {
+        "text": text,
+        "status": status,
+        "rounds": read_int(os.path.join(goal_dir, "rounds"), 0),
+        "updated": read_int(os.path.join(goal_dir, "updated"), 0),
+        "completed": read_int(os.path.join(goal_dir, "completed"), 0),
+        "pause_reason": read_text(os.path.join(goal_dir, "pause_reason"), "").strip(),
+        "active": bool(text and status == "active"),
+    }
+
 state_revision = read_text(state_revision_file, "0")
 payload = {
     "success": True,
@@ -1305,6 +1322,7 @@ for workspace_id in workspace_ids:
             "model": read_text(os.path.join(conv_dir, "model"), ""),
             "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
             "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
+            "goal": goal_state(conv_dir),
         }
         conversation.update(queue_state(conv_dir))
         conversations.append(conversation)
@@ -1366,6 +1384,22 @@ def queue_state(conv_dir):
         "last_status": last_status,
     }
 
+def goal_state(conv_dir):
+    goal_dir = os.path.join(conv_dir, "goal")
+    text = read_text(os.path.join(goal_dir, "text"), "").strip()
+    status = read_text(os.path.join(goal_dir, "status"), "").strip().lower()
+    if status not in ("active", "paused", "complete"):
+        status = "active" if text else "none"
+    return {
+        "text": text,
+        "status": status,
+        "rounds": read_int(os.path.join(goal_dir, "rounds"), 0),
+        "updated": read_int(os.path.join(goal_dir, "updated"), 0),
+        "completed": read_int(os.path.join(goal_dir, "completed"), 0),
+        "pause_reason": read_text(os.path.join(goal_dir, "pause_reason"), "").strip(),
+        "active": bool(text and status == "active"),
+    }
+
 conv_parent = os.path.join(workspace_dir, "conversations")
 try:
     conversation_ids = [
@@ -1386,6 +1420,7 @@ for conversation_id in conversation_ids:
         "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
         "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
         "queue": queue_state(conv_dir),
+        "goal": goal_state(conv_dir),
     })
 
 sessions.sort(
@@ -1493,6 +1528,7 @@ payload = {
         "updated": str(read_int(os.path.join(conversation_dir, "updated"), 0)),
         "draft": read_text(os.path.join(conversation_dir, "draft-message.txt"), ""),
         "queue": queue_state(conversation_dir),
+        "goal": goal_state(conversation_dir),
         "decision_request": None,
         "approval_request": None,
         "trace": {
@@ -2391,6 +2427,13 @@ case "$action" in
     workspace_id=${1-}
     conversation_id=${2-}
     api_post queue_stop workspace_id "$workspace_id" conversation_id "$conversation_id"
+    ;;
+  session-goal)
+    workspace_id=${1-}
+    conversation_id=${2-}
+    op_value=${3:-set}
+    goal_text=${4-}
+    api_post session_goal workspace_id "$workspace_id" conversation_id "$conversation_id" op "$op_value" goal "$goal_text"
     ;;
   approval-answer)
     workspace_id=${1-}

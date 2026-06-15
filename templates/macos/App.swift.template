@@ -2865,6 +2865,66 @@ private struct MultiAgentLogsPane: View {
   }
 }
 
+private struct GoalInlineBar: View {
+  @ObservedObject var model: ArtificerModel
+  let session: SessionDetail
+
+  private var statusText: String {
+    switch session.goal.status {
+    case "complete": return "Goal complete"
+    case "paused": return "Goal paused"
+    default: return "Pursuing goal"
+    }
+  }
+
+  private var statusImage: String {
+    switch session.goal.status {
+    case "complete": return "checkmark.circle"
+    case "paused": return "pause.circle"
+    default: return "target"
+    }
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Label(statusText, systemImage: statusImage)
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(session.goal.status == "complete" ? .green : .secondary)
+      Text(session.goal.text)
+        .font(.footnote)
+        .foregroundStyle(.primary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .help(session.goal.pauseReason.isEmpty ? session.goal.text : "\(session.goal.text)\n\n\(session.goal.pauseReason)")
+      if session.goal.rounds > 0 {
+        Text("\(session.goal.rounds)")
+          .font(.caption2.monospacedDigit())
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 2)
+          .background(Color.secondary.opacity(0.12))
+          .clipShape(Capsule())
+          .help("Continuation rounds")
+      }
+      Spacer(minLength: 8)
+      if session.goal.status != "complete" {
+        FloatingIconButton(title: session.goal.status == "paused" ? "Resume goal" : "Pause goal", systemImage: session.goal.status == "paused" ? "play.fill" : "pause.fill", size: 24) {
+          Task { await model.updateSelectedSessionGoal(session.goal.status == "paused" ? "resume" : "pause") }
+        }
+        FloatingIconButton(title: "Mark goal complete", systemImage: "checkmark", size: 24) {
+          Task { await model.updateSelectedSessionGoal("complete") }
+        }
+      }
+      FloatingIconButton(title: "Delete goal", systemImage: "trash", size: 24) {
+        Task { await model.updateSelectedSessionGoal("delete") }
+      }
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 7)
+    .background(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+  }
+}
+
 private struct QueueTraySheet: View {
   @ObservedObject var model: ArtificerModel
   @State private var drafts: [String: String] = [:]
@@ -3700,6 +3760,11 @@ private struct ComposerView: View {
           .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
 
+        if let session = model.selectedSession, !session.goal.text.isEmpty {
+          GoalInlineBar(model: model, session: session)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
+
         Divider()
           .opacity(0.62)
 
@@ -3757,6 +3822,15 @@ private struct ComposerControlRow: View {
         disabled: model.isDictationTranscribing || !model.composerHasTarget || (model.isSubmittingPrompt && !model.isDictating)
       ) {
         Task { await model.toggleDictation() }
+      }
+
+      FloatingIconButton(
+        title: "Pursue as goal",
+        systemImage: "target",
+        disabled: !model.canStartGoal,
+        size: 32
+      ) {
+        Task { await model.startGoalFromPrompt() }
       }
 
       FloatingIconButton(
@@ -4015,9 +4089,6 @@ private struct ComposerModelPopover: View {
           displayName: composerEffortDisplayName,
           description: effortPresetDescription
         )
-        Toggle("Until complete", isOn: $model.untilComplete)
-          .toggleStyle(.checkbox)
-          .help("Keep working until the completion criteria are met.")
       }
       .padding(10)
 
@@ -6742,7 +6813,6 @@ private final class ArtificerModel: ObservableObject {
   @Published var assistantModeID = ""
   @Published var reasoningEffort = "auto"
   @Published var computeBudget = "auto"
-  @Published var untilComplete = false
   @Published var commandExecMode = "ask-some"
   @Published var permissionMode = "workspace-write"
   @Published var programmerReview = true
@@ -6786,13 +6856,8 @@ private final class ArtificerModel: ObservableObject {
     return "auto"
   }
 
-  var effectiveComputeBudget: String {
-    untilComplete ? "until-complete" : computeBudget
-  }
-
   var composerEffortLabel: String {
-    let base = composerEffortDisplayName(effortPreset)
-    return untilComplete ? "\(base) + Until complete" : base
+    composerEffortDisplayName(effortPreset)
   }
 
   func applyEffortPreset(_ preset: String) {
@@ -8090,6 +8155,7 @@ private final class ArtificerModel: ObservableObject {
       created: session.created,
       updated: session.updated,
       queue: session.queue,
+      goal: session.goal,
       decisionRequest: session.decisionRequest,
       approvalRequest: session.approvalRequest,
       trace: trace,
@@ -8364,6 +8430,10 @@ private final class ArtificerModel: ObservableObject {
 
   var canSendPrompt: Bool {
     composerHasTarget && !isSubmittingPrompt && !isDictating && (!prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingAttachments.isEmpty)
+  }
+
+  var canStartGoal: Bool {
+    composerHasTarget && !isSubmittingPrompt && !isDictating && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   var activeSessionHasOngoingWork: Bool {
@@ -8850,6 +8920,7 @@ private final class ArtificerModel: ObservableObject {
     let id = conversationURL.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !id.isEmpty else { return nil }
     let queue = queueStateFromFilesystem(conversationURL)
+    let goal = goalStateFromFilesystem(conversationURL)
     return StartupConversationSnapshot(
       id: id,
       title: readTrimmedFile(conversationURL.appendingPathComponent("title")) ?? id,
@@ -8859,7 +8930,8 @@ private final class ArtificerModel: ObservableObject {
       queuePending: queue.pending,
       queueRunning: queue.running,
       queueDone: queue.done,
-      queueLastStatus: queue.lastStatus
+      queueLastStatus: queue.lastStatus,
+      goal: goal
     )
   }
 
@@ -8883,6 +8955,7 @@ private final class ArtificerModel: ObservableObject {
     }
     let messages = recentMessageFiles
       .compactMap(messageFromFilesystem)
+    let goal = goalStateFromFilesystem(conversationURL)
     return SessionDetail(
       id: sessionID,
       workspaceID: projectID,
@@ -8891,6 +8964,7 @@ private final class ArtificerModel: ObservableObject {
       created: readIntFile(conversationURL.appendingPathComponent("created")),
       updated: readIntFile(conversationURL.appendingPathComponent("updated")),
       queue: queue,
+      goal: goal,
       decisionRequest: nil,
       approvalRequest: nil,
       trace: RunTrace(),
@@ -8925,6 +8999,24 @@ private final class ArtificerModel: ObservableObject {
     let lastStatus = readTrimmedFile(queueURL.appendingPathComponent("last_status")) ?? ""
     let done = running == 0 && lastStatus == "done" ? 1 : 0
     return QueueState(pending: 0, running: running, done: done, lastStatus: lastStatus)
+  }
+
+  private func goalStateFromFilesystem(_ conversationURL: URL) -> SessionGoal {
+    let goalURL = conversationURL.appendingPathComponent("goal", isDirectory: true)
+    let text = (readFile(goalURL.appendingPathComponent("text")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    var status = (readTrimmedFile(goalURL.appendingPathComponent("status")) ?? "").lowercased()
+    if !["active", "paused", "complete"].contains(status) {
+      status = text.isEmpty ? "none" : "active"
+    }
+    return SessionGoal(
+      text: text,
+      status: status,
+      rounds: readIntFile(goalURL.appendingPathComponent("rounds")),
+      updated: readIntFile(goalURL.appendingPathComponent("updated")),
+      completed: readIntFile(goalURL.appendingPathComponent("completed")),
+      pauseReason: (readFile(goalURL.appendingPathComponent("pause_reason")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+      active: !text.isEmpty && status == "active"
+    )
   }
 
   private func listDirectoryURLs(at directoryURL: URL) -> [URL] {
@@ -9996,6 +10088,7 @@ private final class ArtificerModel: ObservableObject {
         created: detail.created,
         updated: Int(Date().timeIntervalSince1970),
         queue: detail.queue,
+        goal: detail.goal,
         decisionRequest: detail.decisionRequest,
         approvalRequest: detail.approvalRequest,
         trace: detail.trace,
@@ -10012,7 +10105,8 @@ private final class ArtificerModel: ObservableObject {
         model: trimmedModel,
         created: existing.created,
         updated: Int(Date().timeIntervalSince1970),
-        queue: existing.queue
+        queue: existing.queue,
+        goal: existing.goal
       )
       sessionsByProject[projectID] = list
       if selectedProjectID == projectID {
@@ -10049,6 +10143,83 @@ private final class ArtificerModel: ObservableObject {
     await sendPrompt(runAfterQueue: true)
   }
 
+  func startGoalFromPrompt() async {
+    guard !isSubmittingPrompt else { return }
+    synchronizePromptFromLiveComposer()
+    let goalText = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let projectID = selectedProjectID, !goalText.isEmpty else { return }
+    isSubmittingPrompt = true
+    defer { isSubmittingPrompt = false }
+
+    var sessionID = selectedSessionID
+    let draftProjectID = activeDraftProjectID
+    if sessionID == nil {
+      guard let draftProjectID else { return }
+      sessionID = await createSessionForDraft(projectID: draftProjectID, prompt: goalText)
+    }
+    guard let sessionID else { return }
+
+    prompt = ""
+    pendingAttachments.removeAll()
+    clearPromptDraft(projectID: projectID, sessionID: sessionID)
+    statusMessage = "Pursuing goal."
+    let result = await runBackend("session-goal", projectID, sessionID, "set", goalText)
+    guard let response = decode(SessionGoalResponse.self, from: result) else {
+      prompt = goalText
+      statusMessage = "Goal was not started."
+      return
+    }
+    applyGoalResponse(response, projectID: projectID, sessionID: sessionID)
+    await runNext(
+      projectID: projectID,
+      sessionID: sessionID,
+      statusWhileRunning: "Pursuing goal...",
+      statusWhenDone: "Goal round complete."
+    )
+  }
+
+  func updateSelectedSessionGoal(_ op: String) async {
+    guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
+    let result = await runBackend("session-goal", projectID, sessionID, op)
+    guard let response = decode(SessionGoalResponse.self, from: result) else { return }
+    applyGoalResponse(response, projectID: projectID, sessionID: sessionID)
+    if response.goal.active {
+      await runNext(
+        projectID: projectID,
+        sessionID: sessionID,
+        statusWhileRunning: "Pursuing goal...",
+        statusWhenDone: "Goal round complete."
+      )
+    } else {
+      await loadAllSessions(status: nil)
+      await loadQueueItems()
+    }
+  }
+
+  private func applyGoalResponse(_ response: SessionGoalResponse, projectID: String, sessionID: String) {
+    if let detail = selectedSession, detail.id == sessionID {
+      selectedSession = detail.withGoal(response.goal, queue: QueueState(
+        pending: response.queuePending,
+        running: response.queueRunning,
+        done: response.queueDone,
+        lastStatus: response.queueLastStatus
+      ))
+    }
+    if var list = sessionsByProject[projectID], let index = list.firstIndex(where: { $0.id == sessionID }) {
+      let existing = list[index]
+      list[index] = existing.withGoal(response.goal, queue: QueueState(
+        pending: response.queuePending,
+        running: response.queueRunning,
+        done: response.queueDone,
+        lastStatus: response.queueLastStatus
+      ))
+      sessionsByProject[projectID] = list
+      if selectedProjectID == projectID {
+        sessions = list
+      }
+    }
+  }
+
   private func sendPrompt(runAfterQueue: Bool) async {
     guard !isSubmittingPrompt else { return }
     synchronizePromptFromLiveComposer()
@@ -10078,7 +10249,7 @@ private final class ArtificerModel: ObservableObject {
       sessionID,
       text,
       runMode,
-      effectiveComputeBudget,
+      computeBudget,
       commandExecMode,
       permissionMode,
       programmerReview ? "1" : "0",
@@ -12171,6 +12342,7 @@ private struct StartupConversationSnapshot: Decodable {
   let queueRunning: Int
   let queueDone: Int
   let queueLastStatus: String
+  let goal: SessionGoal
 
   func sessionSummary(workspaceID: String) -> SessionSummary {
     SessionSummary(
@@ -12185,7 +12357,8 @@ private struct StartupConversationSnapshot: Decodable {
         running: queueRunning,
         done: queueDone,
         lastStatus: queueLastStatus
-      )
+      ),
+      goal: goal
     )
   }
 
@@ -12195,6 +12368,7 @@ private struct StartupConversationSnapshot: Decodable {
     case queueRunning = "queue_running"
     case queueDone = "queue_done"
     case queueLastStatus = "queue_last_status"
+    case goal
   }
 
   init(
@@ -12206,7 +12380,8 @@ private struct StartupConversationSnapshot: Decodable {
     queuePending: Int,
     queueRunning: Int,
     queueDone: Int,
-    queueLastStatus: String
+    queueLastStatus: String,
+    goal: SessionGoal = SessionGoal()
   ) {
     self.id = id
     self.title = title
@@ -12217,6 +12392,7 @@ private struct StartupConversationSnapshot: Decodable {
     self.queueRunning = queueRunning
     self.queueDone = queueDone
     self.queueLastStatus = queueLastStatus
+    self.goal = goal
   }
 
   init(from decoder: Decoder) throws {
@@ -12230,6 +12406,7 @@ private struct StartupConversationSnapshot: Decodable {
     queueRunning = container.decodeFlexibleInt(forKey: .queueRunning)
     queueDone = container.decodeFlexibleInt(forKey: .queueDone)
     queueLastStatus = (try? container.decode(String.self, forKey: .queueLastStatus)) ?? ""
+    goal = (try? container.decode(SessionGoal.self, forKey: .goal)) ?? SessionGoal()
   }
 }
 
@@ -12239,6 +12416,36 @@ private struct ProjectMutationResponse: Decodable {
 
 private struct GenericSuccessResponse: Decodable {
   let success: Bool
+}
+
+private struct SessionGoalResponse: Decodable {
+  let success: Bool
+  let goal: SessionGoal
+  let queuePending: Int
+  let queueRunning: Int
+  let queueDone: Int
+  let queueFirstID: String
+  let queueLastStatus: String
+
+  enum CodingKeys: String, CodingKey {
+    case success, goal
+    case queuePending = "queue_pending"
+    case queueRunning = "queue_running"
+    case queueDone = "queue_done"
+    case queueFirstID = "queue_first_id"
+    case queueLastStatus = "queue_last_status"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    goal = (try? container.decode(SessionGoal.self, forKey: .goal)) ?? SessionGoal()
+    queuePending = container.decodeFlexibleInt(forKey: .queuePending)
+    queueRunning = container.decodeFlexibleInt(forKey: .queueRunning)
+    queueDone = container.decodeFlexibleInt(forKey: .queueDone)
+    queueFirstID = (try? container.decode(String.self, forKey: .queueFirstID)) ?? ""
+    queueLastStatus = (try? container.decode(String.self, forKey: .queueLastStatus)) ?? ""
+  }
 }
 
 private struct DraftResponse: Decodable {
@@ -12858,6 +13065,43 @@ private struct SessionTraceResponse: Decodable {
   }
 }
 
+private struct SessionGoal: Decodable, Hashable {
+  let text: String
+  let status: String
+  let rounds: Int
+  let updated: Int
+  let completed: Int
+  let pauseReason: String
+  let active: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case text, status, rounds, updated, completed, active
+    case pauseReason = "pause_reason"
+  }
+
+  init(text: String = "", status: String = "none", rounds: Int = 0, updated: Int = 0, completed: Int = 0, pauseReason: String = "", active: Bool = false) {
+    self.text = text
+    self.status = status
+    self.rounds = rounds
+    self.updated = updated
+    self.completed = completed
+    self.pauseReason = pauseReason
+    self.active = active
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    text = ((try? container.decode(String.self, forKey: .text)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let decodedStatus = ((try? container.decode(String.self, forKey: .status)) ?? (text.isEmpty ? "none" : "active")).lowercased()
+    status = ["active", "paused", "complete"].contains(decodedStatus) ? decodedStatus : (text.isEmpty ? "none" : "active")
+    rounds = container.decodeFlexibleInt(forKey: .rounds)
+    updated = container.decodeFlexibleInt(forKey: .updated)
+    completed = container.decodeFlexibleInt(forKey: .completed)
+    pauseReason = ((try? container.decode(String.self, forKey: .pauseReason)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    active = container.decodeFlexibleBool(forKey: .active) || (!text.isEmpty && status == "active")
+  }
+}
+
 private struct SessionSummary: Identifiable, Decodable, Hashable {
   let id: String
   let workspaceID: String
@@ -12866,13 +13110,14 @@ private struct SessionSummary: Identifiable, Decodable, Hashable {
   let created: Int
   let updated: Int
   let queue: QueueState
+  let goal: SessionGoal
 
   enum CodingKeys: String, CodingKey {
-    case id, title, model, created, updated, queue
+    case id, title, model, created, updated, queue, goal
     case workspaceID = "workspace_id"
   }
 
-  init(id: String, workspaceID: String, title: String, model: String, created: Int = 0, updated: Int, queue: QueueState) {
+  init(id: String, workspaceID: String, title: String, model: String, created: Int = 0, updated: Int, queue: QueueState, goal: SessionGoal = SessionGoal()) {
     self.id = id
     self.workspaceID = workspaceID
     self.title = title
@@ -12880,6 +13125,20 @@ private struct SessionSummary: Identifiable, Decodable, Hashable {
     self.created = created
     self.updated = updated
     self.queue = queue
+    self.goal = goal
+  }
+
+  func withGoal(_ nextGoal: SessionGoal, queue nextQueue: QueueState? = nil) -> SessionSummary {
+    SessionSummary(
+      id: id,
+      workspaceID: workspaceID,
+      title: title,
+      model: model,
+      created: created,
+      updated: updated,
+      queue: nextQueue ?? queue,
+      goal: nextGoal
+    )
   }
 
   init(from decoder: Decoder) throws {
@@ -12891,6 +13150,7 @@ private struct SessionSummary: Identifiable, Decodable, Hashable {
     created = container.decodeFlexibleInt(forKey: .created)
     updated = container.decodeFlexibleInt(forKey: .updated)
     queue = (try? container.decode(QueueState.self, forKey: .queue)) ?? QueueState()
+    goal = (try? container.decode(SessionGoal.self, forKey: .goal)) ?? SessionGoal()
   }
 }
 
@@ -12902,6 +13162,7 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
   let created: Int
   let updated: Int
   let queue: QueueState
+  let goal: SessionGoal
   let decisionRequest: DecisionRequest?
   let approvalRequest: ApprovalRequest?
   let trace: RunTrace
@@ -12909,13 +13170,13 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
   let draft: String
 
   enum CodingKeys: String, CodingKey {
-    case id, title, model, created, updated, queue, messages, trace, draft
+    case id, title, model, created, updated, queue, goal, messages, trace, draft
     case workspaceID = "workspace_id"
     case decisionRequest = "decision_request"
     case approvalRequest = "approval_request"
   }
 
-  init(id: String, workspaceID: String, title: String, model: String, created: Int = 0, updated: Int, queue: QueueState, decisionRequest: DecisionRequest? = nil, approvalRequest: ApprovalRequest? = nil, trace: RunTrace = RunTrace(), messages: [Message], draft: String = "") {
+  init(id: String, workspaceID: String, title: String, model: String, created: Int = 0, updated: Int, queue: QueueState, goal: SessionGoal = SessionGoal(), decisionRequest: DecisionRequest? = nil, approvalRequest: ApprovalRequest? = nil, trace: RunTrace = RunTrace(), messages: [Message], draft: String = "") {
     self.id = id
     self.workspaceID = workspaceID
     self.title = title
@@ -12923,6 +13184,7 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
     self.created = created
     self.updated = updated
     self.queue = queue
+    self.goal = goal
     self.decisionRequest = decisionRequest
     self.approvalRequest = approvalRequest
     self.trace = trace
@@ -12939,6 +13201,7 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
       created: summary.created,
       updated: summary.updated,
       queue: summary.queue,
+      goal: summary.goal,
       decisionRequest: nil,
       approvalRequest: nil,
       trace: RunTrace(),
@@ -12948,7 +13211,25 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
   }
 
   var summary: SessionSummary {
-    SessionSummary(id: id, workspaceID: workspaceID, title: title, model: model, created: created, updated: updated, queue: queue)
+    SessionSummary(id: id, workspaceID: workspaceID, title: title, model: model, created: created, updated: updated, queue: queue, goal: goal)
+  }
+
+  func withGoal(_ nextGoal: SessionGoal, queue nextQueue: QueueState? = nil) -> SessionDetail {
+    SessionDetail(
+      id: id,
+      workspaceID: workspaceID,
+      title: title,
+      model: model,
+      created: created,
+      updated: updated,
+      queue: nextQueue ?? queue,
+      goal: nextGoal,
+      decisionRequest: decisionRequest,
+      approvalRequest: approvalRequest,
+      trace: trace,
+      messages: messages,
+      draft: draft
+    )
   }
 
   var hasAttention: Bool {
@@ -12970,6 +13251,7 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
     created = container.decodeFlexibleInt(forKey: .created)
     updated = container.decodeFlexibleInt(forKey: .updated)
     queue = (try? container.decode(QueueState.self, forKey: .queue)) ?? QueueState()
+    goal = (try? container.decode(SessionGoal.self, forKey: .goal)) ?? SessionGoal()
     decisionRequest = try? container.decodeIfPresent(DecisionRequest.self, forKey: .decisionRequest)
     approvalRequest = try? container.decodeIfPresent(ApprovalRequest.self, forKey: .approvalRequest)
     trace = (try? container.decode(RunTrace.self, forKey: .trace)) ?? RunTrace()
