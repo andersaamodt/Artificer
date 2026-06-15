@@ -103,23 +103,33 @@ grep -q 'active goal continuation' "$loop_file" || {
   exit 1
 }
 
-grep -q 'verifying current native-mobile external evidence blocker' "$loop_file" || {
-  printf '%s\n' "terminal native-mobile active goals must use a deterministic blocker-verification seed instead of a slow controller loop" >&2
+grep -q 'collecting and verifying current native-mobile external evidence blocker' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must collect and verify blocker evidence instead of using a stale verifier-only seed" >&2
   exit 1
 }
 
-grep -q 'terminal native-mobile goal frontier detected; routing directly to blocker verification' "$loop_file" || {
-  printf '%s\n' "terminal native-mobile active goals must route to the blocker verifier before assembling a slow controller call" >&2
+grep -q 'terminal native-mobile goal frontier detected; routing directly to fresh blocker evidence collection and verification' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must route to fresh blocker evidence collection before assembling a slow controller call" >&2
   exit 1
 }
 
-grep -q 'Terminal native-mobile active goal fast path active: starting from blocker verification' "$loop_file" || {
-  printf '%s\n' "terminal native-mobile active goals must start at blocker verification before the first controller iteration" >&2
+grep -q 'Terminal native-mobile active goal fast path active: starting from fresh blocker evidence collection and verification' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goals must start at fresh blocker evidence collection before the first controller iteration" >&2
   exit 1
 }
 
-grep -q 'Verify native-mobile external evidence blocker' "$loop_file" || {
+grep -q 'Collect and verify native-mobile external evidence blocker' "$loop_file" || {
   printf '%s\n' "terminal native-mobile active goal seed must name the external evidence blocker frontier" >&2
+  exit 1
+}
+
+grep -q 'sh scripts/collect-device-smoke.sh' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goal seed must collect fresh device-smoke evidence before verification" >&2
+  exit 1
+}
+
+grep -q 'sh scripts/collect-release-readiness.sh' "$loop_file" || {
+  printf '%s\n' "terminal native-mobile active goal seed must collect fresh release-readiness evidence before verification" >&2
   exit 1
 }
 
@@ -129,7 +139,7 @@ grep -q 'terminal-native-mobile-blocker-verification' "$loop_file" || {
 }
 
 awk '
-  /Verify native-mobile external evidence blocker/ {
+  /Collect and verify native-mobile external evidence blocker/ {
     in_terminal_seed = 1
   }
   in_terminal_seed && /active_goal_blocker_report_final=1/ {

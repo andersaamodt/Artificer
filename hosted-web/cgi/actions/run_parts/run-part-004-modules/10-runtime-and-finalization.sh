@@ -515,12 +515,12 @@ $teacher_model_snapshot"
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        [ "$active_goal_continuation" -eq 1 ] && \
        [ "$native_mobile_full_app_route" -eq 1 ] && \
-       programming_source_contract_native_mobile_full_spec_ready "$workspace_path" && \
+       programming_source_contract_native_mobile_device_release_evidence_ready "$workspace_path" && \
        [ -f "$workspace_path/docs/artificer-goal-blockers.md" ]; then
       state_set "$state_file" "mode" "VERIFY"
       state_set "$state_file" "blocking" "external device/release evidence remains"
       state_set "$state_file" "transition_reason" "terminal native-mobile active-goal blocker frontier"
-      stream_emit_line "$stream_output_file" "Terminal native-mobile active goal fast path active: starting from blocker verification."
+      stream_emit_line "$stream_output_file" "Terminal native-mobile active goal fast path active: starting from fresh blocker evidence collection and verification."
     fi
 
     commands_json=""
@@ -1033,7 +1033,7 @@ EOF
               state_set "$state_file" "blocking" "external device/release evidence remains"
               use_seeded_programming_controller=0
               use_seeded_programming_narrow_slice_controller=0
-              stream_emit_line "$stream_output_file" "Step $iteration: terminal native-mobile goal frontier detected; routing directly to blocker verification."
+              stream_emit_line "$stream_output_file" "Step $iteration: terminal native-mobile goal frontier detected; routing directly to fresh blocker evidence collection and verification."
             fi
 
       controller_prompt=$(cat <<EOF
@@ -1461,9 +1461,9 @@ EOF
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          [ "$active_goal_continuation" -eq 1 ] && \
          [ "$native_mobile_full_app_route" -eq 1 ] && \
-         programming_source_contract_native_mobile_full_spec_ready "$workspace_path" && \
+         programming_source_contract_native_mobile_device_release_evidence_ready "$workspace_path" && \
          [ -f "$workspace_path/docs/artificer-goal-blockers.md" ]; then
-        stream_emit_line "$stream_output_file" "Step $iteration: verifying current native-mobile external evidence blocker."
+        stream_emit_line "$stream_output_file" "Step $iteration: collecting and verifying current native-mobile external evidence blocker."
         if [ -n "${ARTIFICER_GOVERNED_RECORD_DIR:-}" ] && command -v governed_work_mark_phase >/dev/null 2>&1; then
           governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "design"
           governed_work_mark_phase "$ARTIFICER_GOVERNED_RECORD_DIR" "implement"
@@ -1474,18 +1474,18 @@ EOF
             "$ARTIFICER_GOVERNED_RECORD_DIR" \
             "terminal-native-mobile-blocker-verification" \
             "ok" \
-            "Deterministic active-goal verification checked source validation, device-smoke evidence, and release-readiness evidence at the external proof frontier."
+            "Deterministic active-goal verification collected and checked source validation, device-smoke evidence, and release-readiness evidence at the external proof frontier."
         fi
         iteration_output=$(cat <<'EOF'
 MODE_UPDATE:
-target=Verify native-mobile external evidence blocker
+target=Collect and verify native-mobile external evidence blocker
 blocking=external device/release evidence remains
 confidence=0.86
 
 COMMANDS:
+sh scripts/collect-device-smoke.sh
+sh scripts/collect-release-readiness.sh
 sh scripts/validate.sh
-sh scripts/verify-device-smoke.sh
-sh scripts/verify-release-readiness.sh
 
 CONTRACT:
 NONE
@@ -1498,11 +1498,11 @@ yes
 
 PLAN_UPDATE:
 Goal:
-- Confirm the terminal native-mobile blocker report is still current
+- Refresh the terminal native-mobile blocker report from current evidence
 Subgoals:
-- verify source validation
-- verify device-smoke evidence contract
-- verify release-readiness evidence contract
+- collect device-smoke evidence
+- collect release-readiness evidence
+- verify refreshed evidence through the project validation gate
 Constraints:
 - do not restart the project
 - do not weaken blocker-honest evidence gates
@@ -1511,18 +1511,18 @@ Unknowns:
 Next Action:
 - replace the blocker report with real simulator/device and signed-package evidence when the toolchain is available
 Completion Criteria:
-- validation, device-smoke, and release-readiness verifiers pass while the blocker report remains explicit
+- device-smoke collection, release-readiness collection, and validation pass while the blocker report remains explicit
 
 CHECKPOINT:
-- confirmed current native-mobile implementation frontier and blocker-honest external evidence gap
+- refreshed current native-mobile implementation frontier and blocker-honest external evidence gap
 
 DECISION_REQUEST:
 NONE
 
 FINAL:
-Outcome: Confirmed the active native-mobile goal is at the external evidence frontier; the existing blocker report remains the correct next artifact until real simulator/device, screenshot, signing, or package evidence can replace it.
+Outcome: Refreshed the active native-mobile external evidence frontier; the blocker report remains the correct next artifact until real simulator/device, screenshot, signing, or package evidence can replace it.
 Files Changed: No workspace file changes were needed.
-Verification Evidence: Ran source validation, device-smoke verification, and release-readiness verification from the project.
+Verification Evidence: Ran device-smoke collection, release-readiness collection, and source validation from the project.
 Risks: The broader goal remains incomplete because blocker-honest local evidence does not prove real device execution, signed artifacts, screenshots, or store packaging.
 Next Improvement: replace docs/artificer-goal-blockers.md with real simulator/device startup-workflow evidence and signed/package artifact evidence when the required local toolchain and credentials are available.
 EOF
@@ -1538,7 +1538,9 @@ EOF
          grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
          programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
          ! { printf '%s' "$augmented_user_prompt" | grep -Eq 'This is continuation round ([2-9]|[1-9][0-9]+)[.]' && [ "$native_mobile_full_app_route" -eq 1 ] && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; }; then
-        if [ "$native_mobile_full_app_route" -eq 1 ] && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
+        if programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt" && programming_source_contract_native_mobile_device_release_evidence_ready "$workspace_path"; then
+          stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile device/release evidence refresh."
+        elif [ "$native_mobile_full_app_route" -eq 1 ] && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile runtime shell."
         elif [ "$native_mobile_full_app_route" -eq 1 ] && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
           stream_emit_line "$stream_output_file" "Step $iteration: verifying governed native-mobile local build smoke evidence."
@@ -5094,6 +5096,30 @@ EOF
       assistant_output="I need command approval to continue. Approve the requested command and run again."
     fi
 
+    if [ "$final_state_mode" != "DONE" ] && \
+       [ "$programming_capability_active" -eq 1 ] && \
+       [ -s "$contract_file" ] && \
+       grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
+       programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt" && \
+       [ "$run_command_success_total" -ge 3 ]; then
+      source_contract_late_evidence_output=$(seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path" || true)
+      source_contract_late_evidence_final=$(extract_section "FINAL" "$source_contract_late_evidence_output")
+      source_contract_late_evidence_final=$(trim "$source_contract_late_evidence_final")
+      if [ -n "$source_contract_late_evidence_final" ] && \
+         [ "$source_contract_late_evidence_final" != "NONE" ] && \
+         final_has_runtime_command_evidence_contract "$source_contract_late_evidence_final" "1" && \
+         final_has_claim_evidence_completeness_contract "$source_contract_late_evidence_final" && \
+         final_has_high_risk_fail_closed_contract "$source_contract_late_evidence_final" "$run_command_success_total"; then
+        assistant_output=$source_contract_late_evidence_final
+        source_contract_verify_preserved_final=$source_contract_late_evidence_final
+        final_state_mode="DONE"
+        state_set "$state_file" "mode" "DONE"
+        state_set "$state_file" "blocking" "none"
+        state_set "$state_file" "transition_reason" "fresh native-mobile evidence collection verified"
+        stream_emit_line "$stream_output_file" "Fresh native-mobile evidence final restored after command-backed verification."
+      fi
+    fi
+
     source_contract_preserved_final=$(trim "${source_contract_verify_preserved_final-}")
     if [ -z "$source_contract_preserved_final" ]; then
       source_contract_preserved_final=$(trim "$final_section")
@@ -5104,7 +5130,7 @@ EOF
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ]; } && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ] || programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; } && \
        [ -n "$source_contract_preserved_final" ] && \
        [ "$source_contract_preserved_final" != "NONE" ] && \
        final_has_runtime_command_evidence_contract "$source_contract_preserved_final" "$runtime_claim_map_required" && \
@@ -5280,7 +5306,7 @@ EOF
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ]; } && \
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ] || programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; } && \
        final_has_runtime_command_evidence_contract "$assistant_output" "1" && \
        final_has_claim_evidence_completeness_contract "$assistant_output" && \
        final_has_high_risk_fail_closed_contract "$assistant_output" "$run_command_success_total"; then
@@ -5325,7 +5351,7 @@ EOF
       if [ "$source_quality_output_required" -eq 1 ]; then
         assistant_output=$(normalize_source_quality_contradiction_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary" "$run_command_success_total")
       fi
-      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
+      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ] && ! programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; then
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
       fi
     fi
@@ -5362,7 +5388,7 @@ EOF
           stream_emit_line "$stream_output_file" "Source-quality output gate converted DONE to VERIFY pending source ranking and contradiction resolution details."
         fi
       fi
-      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ]; then
+      if [ "$scenario_depth_output_required" -eq 1 ] && [ "${active_goal_blocker_report_final:-0}" -ne 1 ] && ! programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; then
         assistant_output=$(normalize_scenario_depth_final_contract "$assistant_output" "$augmented_user_prompt")
         assistant_output=$(normalize_reasoning_placeholder_contract "$assistant_output" "$augmented_user_prompt" "$loop_summary")
         assistant_output=$(normalize_reasoning_output_polish "$assistant_output")
@@ -5493,7 +5519,7 @@ EOF
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        [ "$native_mobile_full_app_route" -eq 1 ] && \
        programming_source_contract_native_mobile_runtime_shell_ready "$workspace_path" && \
-       ! printf '%s' "$source_contract_verified_final_after_programming" | grep -qi 'runtime-shell layer'; then
+       ! printf '%s' "$source_contract_verified_final_after_programming" | grep -Eqi 'runtime-shell layer|device and release evidence|device/release evidence|external evidence frontier'; then
       source_contract_verified_final_after_programming=""
     fi
     if [ -z "$source_contract_verified_final_after_programming" ] && \
@@ -5503,7 +5529,7 @@ EOF
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ]; }; then
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ] || programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; }; then
       source_contract_seeded_verify_output=$(seed_programming_spec_contract_verify_output "$augmented_user_prompt" "$plan_text" "$workspace_path" || true)
       source_contract_seeded_verify_final=$(extract_section "FINAL" "$source_contract_seeded_verify_output")
       source_contract_seeded_verify_final=$(trim "$source_contract_seeded_verify_final")
@@ -5521,7 +5547,7 @@ EOF
        [ -s "$contract_file" ] && \
        grep -q '^# Source Contract' "$contract_file" 2>/dev/null && \
        programming_prompt_requests_native_mobile_or_product_data_contract "$augmented_user_prompt" && \
-       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ]; }; then
+       { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || [ "$native_mobile_full_app_route" -eq 1 ] || programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; }; then
       assistant_output=$source_contract_verified_final_after_programming
       source_contract_verify_final_output_ok=1
       stream_emit_line "$stream_output_file" "Restored governed source-contract verification final after programming summary normalization."

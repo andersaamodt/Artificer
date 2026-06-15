@@ -1350,6 +1350,11 @@ grep -q 'verifying governed native-mobile runtime shell' "$loop_file" || {
   exit 1
 }
 
+grep -q 'verifying governed native-mobile device/release evidence refresh' "$loop_file" || {
+  printf '%s\n' "controller loop should name native-mobile evidence refresh instead of falling back to platform skeleton wording" >&2
+  exit 1
+}
+
 grep -q 'governed product data transform landed; continuing to verification' "$loop_file" || {
   printf '%s\n' "controller loop should verify product data transforms instead of widening to unrelated follow-up patches" >&2
   exit 1
@@ -1359,6 +1364,43 @@ platform_verify_output=$(seed_programming_spec_contract_verify_output 'Upgrade g
 - Upgrade platform skeletons' "$workspace")
 printf '%s\n' "$platform_verify_output" | grep -q 'Outcome: Verified the source-backed native mobile platform skeletons' || {
   printf '%s\n' "platform VERIFY seed should describe platform skeleton verification" >&2
+  exit 1
+}
+
+external_evidence_verify_output=$(seed_programming_spec_contract_verify_output 'Android command-line tools and Gradle have now been installed. Collect fresh device and release evidence, verify device-smoke and release-readiness, and update the blocker frontier.' 'Goal:
+- Refresh native mobile device and release evidence' "$workspace")
+printf '%s\n' "$external_evidence_verify_output" | grep -q 'Outcome: Refreshed governed native mobile device and release evidence' || {
+  printf '%s\n' "fresh device/release evidence prompts should not fall back to platform-skeleton verification" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | grep -q 'sh scripts/collect-device-smoke.sh (ok)' || {
+  printf '%s\n' "fresh device/release evidence prompts should collect device-smoke evidence" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | grep -q 'sh scripts/collect-release-readiness.sh (ok)' || {
+  printf '%s\n' "fresh device/release evidence prompts should collect release-readiness evidence" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | grep -q 'sh scripts/validate.sh (ok)' || {
+  printf '%s\n' "fresh device/release evidence prompts should verify refreshed evidence through the project validation gate" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | sed -n '/^COMMANDS:/,/^CONTRACT:/p' | grep -q 'sh scripts/collect-device-smoke.sh' || {
+  printf '%s\n' "fresh device/release evidence prompts should execute device-smoke collection, not only mention it in the final" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | sed -n '/^COMMANDS:/,/^CONTRACT:/p' | grep -q 'sh scripts/collect-release-readiness.sh' || {
+  printf '%s\n' "fresh device/release evidence prompts should execute release-readiness collection, not only mention it in the final" >&2
+  exit 1
+}
+
+printf '%s\n' "$external_evidence_verify_output" | sed -n '/^COMMANDS:/,/^CONTRACT:/p' | grep -q 'sh scripts/validate.sh' || {
+  printf '%s\n' "fresh device/release evidence prompts should execute validation after evidence collection" >&2
   exit 1
 }
 
@@ -1475,6 +1517,21 @@ grep -q 'source_contract_verify_preserved_final=' "$loop_file" || {
 
 grep -q 'Restored governed source-contract verification final after programming summary normalization' "$loop_file" || {
   printf '%s\n' "finalizer should restore verified governed finals after generic programming summary normalization" >&2
+  exit 1
+}
+
+grep -q 'programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "finalizer should preserve governed native-mobile evidence-refresh finals, not only broad full-app finals" >&2
+  exit 1
+}
+
+grep -q 'Fresh native-mobile evidence final restored after command-backed verification' "$loop_file" || {
+  printf '%s\n' "finalizer should promote evidence-refresh VERIFY runs after the collector and validation commands pass" >&2
+  exit 1
+}
+
+grep -q '! programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"' "$loop_file" || {
+  printf '%s\n' "scenario-depth gates should not demote command-backed evidence-refresh verification runs" >&2
   exit 1
 }
 

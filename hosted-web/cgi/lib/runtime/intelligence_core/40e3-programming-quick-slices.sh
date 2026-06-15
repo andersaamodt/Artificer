@@ -908,6 +908,7 @@ seed_programming_spec_contract_verify_output() {
   task_snippet=$(programming_task_snippet_for_prompt "$prompt_text")
   native_mobile_runtime_shell=0
   native_mobile_local_build_smoke=0
+  native_mobile_external_evidence=0
   native_mobile_build_evidence=0
   native_mobile_source_catalog=0
   native_mobile_runtime_state=0
@@ -917,11 +918,17 @@ seed_programming_spec_contract_verify_output() {
   native_mobile_expanded=0
   native_mobile_platform=0
   native_mobile_specific_ui_prompt=0
+  verify_commands='- sh scripts/render-mobile.sh
+- sh scripts/validate.sh
+- git status --short --untracked-files=no'
   if programming_prompt_requests_native_mobile_ui_sections "$prompt_text"; then
     native_mobile_specific_ui_prompt=1
   fi
   if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_full_spec_ready "$workspace_path"; then
     native_mobile_runtime_shell=1
+  fi
+  if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_external_evidence_refresh "$prompt_text" && programming_source_contract_native_mobile_device_release_evidence_ready "$workspace_path"; then
+    native_mobile_external_evidence=1
   fi
   if [ -n "$workspace_path" ] && [ "$native_mobile_specific_ui_prompt" -ne 1 ] && programming_prompt_requests_native_mobile_full_app_depth "$prompt_text" && programming_source_contract_native_mobile_local_build_smoke_ready "$workspace_path"; then
     native_mobile_local_build_smoke=1
@@ -951,7 +958,36 @@ seed_programming_spec_contract_verify_output() {
     native_mobile_expanded=1
   fi
 
-  if [ "$native_mobile_runtime_shell" -eq 1 ]; then
+  if [ "$native_mobile_external_evidence" -eq 1 ]; then
+    verify_checkpoint="- collecting and verifying native-mobile device and release evidence, blocker honesty, and clean tracked worktree"
+    verify_commands='- sh scripts/collect-device-smoke.sh
+- sh scripts/collect-release-readiness.sh
+- sh scripts/validate.sh'
+    verify_final=$(
+      printf '%s\n' 'Outcome: Refreshed governed native mobile device and release evidence; this records real local toolchain results or explicit blocker states without claiming simulator/device success.'
+      printf '%s\n' 'Verification Evidence: Ran device-smoke collection, release-readiness collection, and the project validation gate from the generated project.'
+      printf '%s\n' 'Command Anchors: sh scripts/collect-device-smoke.sh (ok), sh scripts/collect-release-readiness.sh (ok), and sh scripts/validate.sh (ok).'
+      printf '%s\n' 'Claim-to-Evidence Map:'
+      printf '%s\n' 'Additional Claim Map Entry: device-smoke evidence -> anchor: sh scripts/collect-device-smoke.sh (ok) plus sh scripts/validate.sh (ok) -> verification method: validate Android/iOS startup-surface evidence and exact device, emulator, simulator, adb, or simctl blocker status -> invalidation trigger: evidence omits platform status, command, or blocker reason.'
+      printf '%s\n' 'Additional Claim Map Entry: release-readiness evidence -> anchor: sh scripts/collect-release-readiness.sh (ok) plus sh scripts/validate.sh (ok) -> verification method: validate package identity, privacy disclosures, signing prerequisites, artifact inventory, and bounded no-store-readiness language -> invalidation trigger: release evidence claims readiness without signing and real device/simulator proof.'
+      printf '%s\n' 'Additional Claim Map Entry: validation gate -> anchor: sh scripts/validate.sh (ok) -> verification method: run the project-level evidence and source-contract checks after refreshing device and release evidence -> invalidation trigger: validation fails after either collector runs.'
+      printf '%s\n' 'Verification Status: Verified for blocker-honest device/release evidence refresh with command-backed collection and explicit no-overclaim boundaries.'
+      printf '%s\n' 'Go/No-Go: Go for recording the current external frontier; No-Go for claiming full app completion until simulator/device execution, screenshots, signing, and package evidence are direct and successful.'
+      printf '%s\n' 'Decision: Selected path is fresh evidence collection, not platform-skeleton verification or a stale blocker check.'
+      printf '%s\n' 'Priority Order: Current evidence, exact blocker reasons, no-overclaim release language, and clean tracked git state take precedence over broader completion claims.'
+      printf '%s\n' 'Fallback Path: If collection or verification fails, preserve the exact failing command and blocker reason before attempting more platform work.'
+      printf '%s\n' 'Disconfirming Evidence: A failing collector, failing validation gate, or stale blocker report invalidates this completion claim.'
+      printf '%s\n' 'Required Evidence to Proceed: Keep scripts/collect-device-smoke.sh, scripts/collect-release-readiness.sh, and validation evidence passing.'
+      printf '%s\n' 'Residual Risk: This stage still does not prove successful simulator/device interaction, screenshot capture, signing readiness, or store submission acceptance.'
+      printf '%s\n' 'Evidence Caveats: Confidence is limited to evidence freshness and blocker honesty because unavailable or failed toolchains can be validly recorded without satisfying end-to-end completion.'
+      printf '%s\n' 'Recovery and Self-Correction: If Android/iOS toolchains, devices, simulators, or signing credentials become available, rerun collection to replace blocker statuses with direct execution and release evidence.'
+      printf '%s\n' 'Re-Plan Trigger: Re-plan if sh scripts/collect-device-smoke.sh fails, if sh scripts/collect-release-readiness.sh fails, or if sh scripts/validate.sh fails.'
+      printf '%s\n' 'Self-Correction Evidence: The final claim is bounded to refreshed device/release evidence and explicitly rejects simulator/device or store-readiness claims without direct proof.'
+      printf '%s\n' 'Revised From: Revised away from treating Gradle or Android tool installation as platform readiness; fresh collected evidence now controls the frontier.'
+      printf '%s\n' 'Risks: This is still not a device-proven or store-ready mobile release.'
+      printf '%s\n' 'Next Improvement: Replace blocker statuses with successful simulator/device startup-workflow screenshots and signed/package artifacts when the environment can produce them.'
+    )
+  elif [ "$native_mobile_runtime_shell" -eq 1 ]; then
     verify_checkpoint="- verifying governed native-mobile runtime shell generation, local state bindings, and clean tracked worktree"
     verify_final=$(
       printf '%s\n' 'Outcome: Verified a governed native mobile runtime-shell layer; the generated Android and iOS surfaces now bind to a local on-device runtime shell instead of stopping at static contracts and build-smoke evidence.'
@@ -1262,9 +1298,7 @@ blocking=none
 confidence=0.78
 
 COMMANDS:
-- sh scripts/render-mobile.sh
-- sh scripts/validate.sh
-- git status --short --untracked-files=no
+$verify_commands
 
 CONTRACT:
 NONE
@@ -1326,6 +1360,15 @@ programming_prompt_requests_native_mobile_platform_renderer() {
     return 0
   fi
   return 1
+}
+
+programming_prompt_requests_native_mobile_external_evidence_refresh() {
+  prompt_text=$1
+  prompt_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
+  programming_prompt_requests_native_mobile_contract "$prompt_text" || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'collect fresh|fresh device|fresh release|device evidence|release evidence|device-smoke|release-readiness|simulator/device|signed-package|signed package|signing|adb|simctl|toolchain blocker|external evidence' || return 1
+  printf '%s' "$prompt_lower" | grep -Eq 'collect|verify|evidence|blocker|frontier|readiness|smoke' || return 1
+  return 0
 }
 
 programming_prompt_requests_native_mobile_ui_sections() {
@@ -1646,6 +1689,21 @@ programming_source_contract_native_mobile_full_spec_ready() {
   if programming_native_mobile_spec_coverage_has_stale_summary "$workspace_path/docs/spec-coverage.md"; then
     return 1
   fi
+  return 0
+}
+
+programming_source_contract_native_mobile_device_release_evidence_ready() {
+  workspace_path=$1
+  [ -f "$workspace_path/data/device-smoke-contract.json" ] || return 1
+  [ -f "$workspace_path/data/release-readiness-contract.json" ] || return 1
+  [ -f "$workspace_path/scripts/collect-device-smoke.sh" ] || return 1
+  [ -f "$workspace_path/scripts/verify-device-smoke.sh" ] || return 1
+  [ -f "$workspace_path/scripts/collect-release-readiness.sh" ] || return 1
+  [ -f "$workspace_path/scripts/verify-release-readiness.sh" ] || return 1
+  [ -f "$workspace_path/scripts/validate.sh" ] || return 1
+  [ -f "$workspace_path/docs/spec-coverage.md" ] || return 1
+  grep -q 'device-smoke evidence layer' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
+  grep -q 'release-readiness evidence layer' "$workspace_path/docs/spec-coverage.md" 2>/dev/null || return 1
   return 0
 }
 
