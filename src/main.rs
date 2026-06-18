@@ -793,6 +793,8 @@ fn normalize_run_status(status: &str) -> Result<&'static str> {
         "dispatching" => Ok("dispatching"),
         "running" => Ok("running"),
         "finalizing" => Ok("finalizing"),
+        "awaiting_approval" => Ok("awaiting_approval"),
+        "awaiting_decision" => Ok("awaiting_decision"),
         "succeeded" => Ok("succeeded"),
         "failed" => Ok("failed"),
         "cancelled" => Ok("cancelled"),
@@ -816,8 +818,25 @@ fn run_status_transition_allowed(from: &str, to: &str) -> bool {
         "draft" => matches!(to, "queued" | "cancelled"),
         "queued" => matches!(to, "dispatching" | "running" | "cancelled" | "failed"),
         "dispatching" => matches!(to, "running" | "failed" | "cancelled"),
-        "running" => matches!(to, "finalizing" | "succeeded" | "failed" | "cancelled"),
-        "finalizing" => matches!(to, "succeeded" | "failed" | "cancelled"),
+        "running" => matches!(
+            to,
+            "finalizing"
+                | "awaiting_approval"
+                | "awaiting_decision"
+                | "succeeded"
+                | "failed"
+                | "cancelled"
+        ),
+        "finalizing" => matches!(
+            to,
+            "awaiting_approval" | "awaiting_decision" | "succeeded" | "failed" | "cancelled"
+        ),
+        "awaiting_approval" | "awaiting_decision" => {
+            matches!(
+                to,
+                "queued" | "dispatching" | "running" | "failed" | "cancelled"
+            )
+        }
         "succeeded" | "failed" | "cancelled" => false,
         _ => false,
     }

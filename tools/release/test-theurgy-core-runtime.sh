@@ -12,6 +12,8 @@ fi
 
 tmp_state=$(mktemp -d "${TMPDIR:-/tmp}/artificer-core-test.XXXXXX")
 trap 'rm -rf "$tmp_state"' EXIT INT TERM
+export XDG_STATE_HOME="$tmp_state/xdg-state"
+export XDG_CONFIG_HOME="$tmp_state/xdg-config"
 
 command_timeout_sec=${ARTIFICER_TEST_COMMAND_TIMEOUT_SEC:-15}
 case "$command_timeout_sec" in

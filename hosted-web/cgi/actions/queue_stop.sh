@@ -22,10 +22,12 @@
     running_pid_file="$queue_dir/running.pid"
     running_stop_file="$queue_dir/running.stop"
     running_file="$queue_dir/running.txt"
+    running_id_file="$queue_dir/running.id"
 
     stopped=0
     forced=0
     running_pid=$(read_file_line "$running_pid_file" "")
+    running_item_id=$(read_file_line "$running_id_file" "")
     running_active=0
     if [ -f "$running_file" ]; then
       running_active=1
@@ -58,6 +60,7 @@
       clear_approval_request "$conv_dir"
       rm -f "$queue_dir/last_error"
       date +%s > "$queue_dir/last_done"
+      run_ledger_mark_finished_for_conversation "$conv_dir" "$running_item_id" "cancelled" "Run stopped via queue_stop."
       if [ "$stopped" -ne 1 ]; then
         stopped=1
       fi

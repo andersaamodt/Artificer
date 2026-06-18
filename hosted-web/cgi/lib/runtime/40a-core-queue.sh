@@ -2225,6 +2225,142 @@ queue_state_for_conversation_light() {
   printf 'first_id=%s\n' "$first_id"
 }
 
+run_ledger_dir_for_conversation() {
+  conv_dir=$1
+  printf '%s/run-ledger' "$conv_dir"
+}
+
+run_ledger_current_file_for_conversation() {
+  conv_dir=$1
+  printf '%s/current.json' "$(run_ledger_dir_for_conversation "$conv_dir")"
+}
+
+run_ledger_events_file_for_conversation() {
+  conv_dir=$1
+  printf '%s/events.jsonl' "$(run_ledger_dir_for_conversation "$conv_dir")"
+}
+
+run_ledger_workspace_id_for_conversation() {
+  conv_dir=$1
+  workspace_conversations_dir=$(dirname "$conv_dir")
+  workspace_dir=$(dirname "$workspace_conversations_dir")
+  basename "$workspace_dir"
+}
+
+run_ledger_conversation_id_for_conversation() {
+  conv_dir=$1
+  basename "$conv_dir"
+}
+
+run_ledger_status_from_queue_finish_status() {
+  case "$1" in
+    done)
+      printf '%s' "succeeded"
+      ;;
+    error|timeout)
+      printf '%s' "failed"
+      ;;
+    cancelled)
+      printf '%s' "cancelled"
+      ;;
+    awaiting_approval)
+      printf '%s' "awaiting_approval"
+      ;;
+    awaiting_decision)
+      printf '%s' "awaiting_decision"
+      ;;
+    running)
+      printf '%s' "running"
+      ;;
+    *)
+      printf '%s' "queued"
+      ;;
+  esac
+}
+
+run_ledger_existing_created_at_for_conversation() {
+  conv_dir=$1
+  current_file=$(run_ledger_current_file_for_conversation "$conv_dir")
+  if [ -f "$current_file" ]; then
+    sed -n 's/.*"created_at":"\([^"]*\)".*/\1/p' "$current_file" | sed -n '1p'
+  fi
+}
+
+run_ledger_write_record_for_conversation() {
+  conv_dir=$1
+  event_name=$2
+  run_id=$3
+  queue_item_id=$4
+  status_value=$5
+  live_phase_label=$6
+  failure_kind=$7
+  final_message_id=$8
+
+  [ -d "$conv_dir" ] || return 0
+  valid_id "$run_id" || return 0
+  if [ -n "$queue_item_id" ] && ! valid_id "$queue_item_id"; then
+    return 0
+  fi
+
+  workspace_id=$(run_ledger_workspace_id_for_conversation "$conv_dir")
+  conversation_id=$(run_ledger_conversation_id_for_conversation "$conv_dir")
+  valid_id "$workspace_id" || return 0
+  valid_id "$conversation_id" || return 0
+
+  ledger_dir=$(run_ledger_dir_for_conversation "$conv_dir")
+  current_file=$(run_ledger_current_file_for_conversation "$conv_dir")
+  events_file=$(run_ledger_events_file_for_conversation "$conv_dir")
+  mkdir -p "$ledger_dir"
+
+  now=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +%s)
+  created_at=$(run_ledger_existing_created_at_for_conversation "$conv_dir")
+  [ -n "$created_at" ] || created_at=$now
+  [ -n "$live_phase_label" ] || live_phase_label="Thinking"
+
+  run_id_json=$(json_escape "$run_id")
+  workspace_id_json=$(json_escape "$workspace_id")
+  conversation_id_json=$(json_escape "$conversation_id")
+  queue_item_id_json=$(json_escape "$queue_item_id")
+  status_json=$(json_escape "$status_value")
+  live_phase_label_json=$(json_escape "$live_phase_label")
+  failure_kind_json=$(json_escape "$failure_kind")
+  final_message_id_json=$(json_escape "$final_message_id")
+  created_at_json=$(json_escape "$created_at")
+  updated_at_json=$(json_escape "$now")
+  event_json=$(json_escape "$event_name")
+
+  record_json=$(printf '{"schema":"artificer.run-ledger/v1","run_id":"%s","workspace_id":"%s","conversation_id":"%s","queue_item_id":"%s","prompt_message_id":"","final_message_id":"%s","status":"%s","live_phase_label":"%s","failure_kind":"%s","controller_pid":"","created_at":"%s","updated_at":"%s"}' \
+    "$run_id_json" "$workspace_id_json" "$conversation_id_json" "$queue_item_id_json" "$final_message_id_json" "$status_json" "$live_phase_label_json" "$failure_kind_json" "$created_at_json" "$updated_at_json")
+  printf '%s\n' "$record_json" > "$current_file"
+  printf '{"event":"%s","record":%s}\n' "$event_json" "$record_json" >> "$events_file"
+}
+
+run_ledger_create_queued_for_conversation() {
+  conv_dir=$1
+  item_id=$2
+  run_ledger_write_record_for_conversation "$conv_dir" "created" "$item_id" "$item_id" "queued" "Thinking" "" ""
+}
+
+run_ledger_mark_running_for_conversation() {
+  conv_dir=$1
+  item_id=$2
+  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "running" "Thinking" "" ""
+}
+
+run_ledger_mark_finished_for_conversation() {
+  conv_dir=$1
+  item_id=$2
+  finish_status=$3
+  finish_error=$4
+  ledger_status=$(run_ledger_status_from_queue_finish_status "$finish_status")
+  failure_kind=""
+  if [ "$ledger_status" = "failed" ]; then
+    failure_kind=$(trim "$finish_error")
+    [ -n "$failure_kind" ] || failure_kind="run_failed"
+  fi
+  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "$ledger_status" "" "$failure_kind" ""
+}
+
 queue_clear_running_state() {
   conv_dir=$1
   queue_dir=$(conversation_queue_dir_for "$conv_dir")
@@ -2478,6 +2614,7 @@ queue_recover_stale_running_state_for_conversation() {
       printf '%s\n' "queued" > "$queue_dir/last_status"
       printf '%s\n' "stale run was requeued for retry" > "$queue_dir/last_error"
       date +%s > "$queue_dir/last_done"
+      run_ledger_create_queued_for_conversation "$conv_dir" "$running_id"
       printf '%s' "requeued"
       return 0
     fi
@@ -2488,6 +2625,7 @@ queue_recover_stale_running_state_for_conversation() {
   printf '%s\n' "error" > "$queue_dir/last_status"
   printf '%s\n' "$reason_clean" > "$queue_dir/last_error"
   date +%s > "$queue_dir/last_done"
+  run_ledger_mark_finished_for_conversation "$conv_dir" "$running_id" "error" "$reason_clean"
   printf '%s' "cleared"
 }
 
@@ -2547,4 +2685,5 @@ queue_finalize_for_run_item() {
     rm -f "$queue_dir/last_error"
   fi
   date +%s > "$queue_dir/last_done"
+  run_ledger_mark_finished_for_conversation "$conv_dir" "$item_id" "$finish_status" "$finish_error"
 }

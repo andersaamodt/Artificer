@@ -24,6 +24,7 @@
     running_id_file="$queue_dir/running.id"
     running_started_file="$queue_dir/running.started"
     running_meta_file=$(queue_running_meta_file_for "$conv_dir")
+    running_item_id=$(read_file_line "$running_id_file" "")
 
     if [ -f "$running_file" ]; then
       running_pid=$(read_file_line "$queue_dir/running.pid" "")
@@ -70,9 +71,11 @@
         if [ "$requeued_running" = "1" ]; then
           printf '%s\n' "queued" > "$queue_dir/last_status"
           printf '%s\n' "stale run was requeued for retry" > "$queue_dir/last_error"
+          run_ledger_create_queued_for_conversation "$conv_dir" "$running_item_id"
         else
           printf '%s\n' "error" > "$queue_dir/last_status"
           printf '%s\n' "run state became stale and was recovered" > "$queue_dir/last_error"
+          run_ledger_mark_finished_for_conversation "$conv_dir" "$running_item_id" "error" "run state became stale and was recovered"
         fi
         date +%s > "$queue_dir/last_done"
       else
@@ -110,6 +113,7 @@
       printf '%s\n' "$item_id" > "$running_id_file"
       date +%s > "$running_started_file"
       printf '%s\n' "running" > "$queue_dir/last_status"
+      run_ledger_mark_running_for_conversation "$conv_dir" "$item_id"
 
       queue_info=$(queue_state_for_conversation "$conv_dir")
       queue_pending=$(kv_get "pending" "$queue_info")
@@ -156,6 +160,7 @@
     printf '%s\n' "$item_id" > "$running_id_file"
     date +%s > "$running_started_file"
     printf '%s\n' "running" > "$queue_dir/last_status"
+    run_ledger_mark_running_for_conversation "$conv_dir" "$item_id"
 
     queue_info=$(queue_state_for_conversation "$conv_dir")
     queue_pending=$(kv_get "pending" "$queue_info")

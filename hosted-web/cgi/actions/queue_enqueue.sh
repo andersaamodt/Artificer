@@ -122,6 +122,7 @@ EOF
 )
     fi
     append_message "$conv_dir" "user" "$queued_user_message_text"
+    run_ledger_create_queued_for_conversation "$conv_dir" "$item_id"
 
     rm -f "$incoming_ids_file" "$validated_ids_file" "$incoming_skill_ids_file" "$validated_skill_ids_file"
 

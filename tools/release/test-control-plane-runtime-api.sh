@@ -111,8 +111,16 @@ conversation_id=$(json_query "$session_json" '((data.get("session") or {}).get("
 
 message_json=$(run_client session message --workspace-id "$workspace_id" --conversation-id "$conversation_id" --prompt "Inspect README.md and summarize it later." --run-mode programming --compute-budget quick)
 [ "$(json_query "$message_json" 'data.get("success")')" = "true" ] || fail "session message failed"
+item_id=$(json_query "$message_json" '(data.get("item_id") or "")')
+[ -n "$item_id" ] || fail "session message should return queued item id"
 [ "$(json_query "$message_json" 'len(((data.get("session") or {}).get("messages") or []))')" = "1" ] || fail "session message should persist user message immediately"
 [ "$(json_query "$message_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "1" ] || fail "session message should queue exactly one pending item"
+
+ledger_current_file="$data_home/artificer-site/workspaces/$workspace_id/conversations/$conversation_id/run-ledger/current.json"
+[ -f "$ledger_current_file" ] || fail "session message should create run ledger current record"
+grep '"schema":"artificer.run-ledger/v1"' "$ledger_current_file" >/dev/null || fail "run ledger current record should declare schema"
+grep '"status":"queued"' "$ledger_current_file" >/dev/null || fail "run ledger current record should start queued"
+grep "\"run_id\":\"$item_id\"" "$ledger_current_file" >/dev/null || fail "run ledger current record should use queue item id as run id"
 
 list_json=$(run_client session list --workspace-id "$workspace_id")
 [ "$(json_query "$list_json" 'len(data.get("sessions") or [])')" = "1" ] || fail "session list should include created session"
