@@ -768,8 +768,6 @@
     });
   }
 
-  signalArtificerBootReady();
-
   refreshAll()
     .catch(function (error) {
       if (!isRetriableRequestError(error)) {
