@@ -29,7 +29,11 @@ set -eu
 printf '%s\n' "$*" >> "$ARTIFICER_AGENT_DESKTOP_STUB_LOG"
 case "${1-}" in
 observe)
-  printf '{"ok":true,"command":"observe"}\n'
+  if [ "${ARTIFICER_AGENT_DESKTOP_VERIFY_VALUE-}" ]; then
+    printf '<text_field id="4" value="%s" focused editable actions="set_value" />\n' "$ARTIFICER_AGENT_DESKTOP_VERIFY_VALUE"
+  else
+    printf '{"ok":true,"command":"observe"}\n'
+  fi
   ;;
 screenshot)
   printf 'Screenshot saved to noisy-provider-output.png\n'
@@ -48,6 +52,15 @@ screenshot)
   done
   [ -n "$output" ] || exit 2
   printf 'stub image\n' > "$output"
+  ;;
+type)
+  printf 'Typed provider text\n'
+  ;;
+interact)
+  printf 'Performed provider interaction\n'
+  ;;
+click|scroll|key|focus)
+  printf 'Provider action completed\n'
   ;;
 *)
   :
@@ -116,18 +129,40 @@ grep 'type --text hello provider' "$log_file" >/dev/null || {
   printf '%s\n' "desktop type-text did not use provider type command" >&2
   exit 1
 }
-grep '^{' "$tmp_root/type-text.json" >/dev/null || {
+head -n 1 "$tmp_root/type-text.json" | grep '^{' >/dev/null || {
   printf '%s\n' "desktop type-text leaked provider stdout before JSON" >&2
   exit 1
 }
+grep '"verified":false' "$tmp_root/type-text.json" >/dev/null || {
+  printf '%s\n' "desktop type-text should report provider-exit-only as unverified" >&2
+  exit 1
+}
 
-PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control set-focused-value --text "structured value" --app TextEdit > "$tmp_root/set-focused-value.json"
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" ARTIFICER_AGENT_DESKTOP_VERIFY_VALUE="structured value" "$core" desktop-control set-focused-value --text "structured value" --app TextEdit > "$tmp_root/set-focused-value.json"
 grep 'interact --app TextEdit --query text_field --action set-value --value structured value' "$log_file" >/dev/null || {
   printf '%s\n' "desktop set-focused-value did not use provider set-value action" >&2
   exit 1
 }
-grep '^{' "$tmp_root/set-focused-value.json" >/dev/null || {
+head -n 1 "$tmp_root/set-focused-value.json" | grep '^{' >/dev/null || {
   printf '%s\n' "desktop set-focused-value leaked provider stdout before JSON" >&2
+  exit 1
+}
+grep '"success":true' "$tmp_root/set-focused-value.json" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value did not succeed after observe verification" >&2
+  exit 1
+}
+grep '"verified":true' "$tmp_root/set-focused-value.json" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value did not report verified state" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control set-focused-value --text "missing value" --app TextEdit > "$tmp_root/set-focused-value-unverified.json"
+grep '"success":false' "$tmp_root/set-focused-value-unverified.json" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value should fail closed when verification does not observe the value" >&2
+  exit 1
+}
+grep 'post-action verification did not observe the expected value' "$tmp_root/set-focused-value-unverified.json" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value verification failure should explain the failure" >&2
   exit 1
 }
 

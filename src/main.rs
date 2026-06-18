@@ -3391,8 +3391,12 @@ fn desktop_reveal_path_apply(path: &str) -> Result<bool> {
 
 fn desktop_type_text(text: &str) -> Result<()> {
     let success = desktop_type_text_apply(text)?;
-    record_desktop_control("type-text", "text=<redacted>", success)?;
-    print_control_result("type-text", success)
+    record_desktop_control(
+        "type-text",
+        "text=<redacted> verification=provider-exit-only",
+        success,
+    )?;
+    print_control_result_with_verification("type-text", success, false, "provider-exit-only", None)
 }
 
 fn desktop_type_text_apply(text: &str) -> Result<bool> {
@@ -3422,17 +3426,34 @@ fn desktop_type_text_apply(text: &str) -> Result<bool> {
 }
 
 fn desktop_set_focused_value(text: &str, app_name: Option<&str>) -> Result<()> {
-    let success = desktop_set_focused_value_apply(text, app_name)?;
-    record_desktop_control("set-focused-value", "text=<redacted>", success)?;
-    print_control_result("set-focused-value", success)
+    let result = desktop_set_focused_value_apply_with_result(text, app_name)?;
+    record_desktop_control(
+        "set-focused-value",
+        &format!("text=<redacted> verification={}", result.verification),
+        result.success,
+    )?;
+    print_control_result_with_verification(
+        "set-focused-value",
+        result.success,
+        result.verified,
+        &result.verification,
+        result.error.as_deref(),
+    )
 }
 
 fn desktop_set_focused_value_apply(text: &str, app_name: Option<&str>) -> Result<bool> {
+    Ok(desktop_set_focused_value_apply_with_result(text, app_name)?.success)
+}
+
+fn desktop_set_focused_value_apply_with_result(
+    text: &str,
+    app_name: Option<&str>,
+) -> Result<DesktopControlActionResult> {
     reject_control_value(text, "text")?;
     if let Some(command) = desktop_control_provider_command() {
         if let Some(app_name) = app_name {
             reject_control_value(app_name, "application name")?;
-            return provider_status(
+            let applied = provider_status(
                 &command,
                 [
                     OsStr::new("interact"),
@@ -3445,12 +3466,33 @@ fn desktop_set_focused_value_apply(text: &str, app_name: Option<&str>) -> Result
                     OsStr::new("--value"),
                     OsStr::new(text),
                 ],
-            );
+            )?;
+            if !applied {
+                return Ok(DesktopControlActionResult::failed(
+                    "provider-interact-set-value",
+                    "desktop control provider set-value command failed",
+                ));
+            }
+            let verified = provider_observe_app_text(&command, app_name, text)?;
+            return if verified {
+                Ok(DesktopControlActionResult::verified(
+                    "provider-observe-text-field",
+                ))
+            } else {
+                Ok(DesktopControlActionResult::failed(
+                    "provider-observe-text-field",
+                    "post-action verification did not observe the expected value",
+                ))
+            };
         }
-        return provider_status(
+        let success = provider_status(
             &command,
             [OsStr::new("type"), OsStr::new("--text"), OsStr::new(text)],
-        );
+        )?;
+        return Ok(DesktopControlActionResult::unverified(
+            success,
+            "provider-exit-only",
+        ));
     }
     let success = if env::consts::OS == "macos" {
         let script = r#"
@@ -3475,7 +3517,10 @@ end tell
     } else {
         false
     };
-    Ok(success)
+    Ok(DesktopControlActionResult::unverified(
+        success,
+        "legacy-native-exit-only",
+    ))
 }
 
 fn desktop_click(x: i32, y: i32) -> Result<()> {
@@ -3739,6 +3784,26 @@ fn provider_status_owned(program: &str, args: &[String]) -> Result<bool> {
     provider_status(program, os_args)
 }
 
+fn provider_observe_app_text(program: &str, app_name: &str, expected_text: &str) -> Result<bool> {
+    let escaped_text = xml_escape(expected_text);
+    match command_output_timeout(
+        program,
+        [
+            OsStr::new("observe"),
+            OsStr::new("--app"),
+            OsStr::new(app_name),
+            OsStr::new("--query"),
+            OsStr::new("text_field"),
+        ],
+        desktop_provider_timeout(),
+    )? {
+        TimedCommandOutput::Success(output) => {
+            Ok(output.contains(expected_text) || output.contains(&escaped_text))
+        }
+        TimedCommandOutput::Failed | TimedCommandOutput::TimedOut => Ok(false),
+    }
+}
+
 fn print_provider_command_result(action: &str, program: &str, args: &[String]) -> Result<()> {
     let os_args = args.iter().map(OsStr::new).collect::<Vec<_>>();
     match command_output_timeout(program, os_args, desktop_provider_timeout())? {
@@ -3950,6 +4015,70 @@ fn print_control_result(action: &str, success: bool) -> Result<()> {
         if success { "true" } else { "false" },
         json_string(action)
     );
+    Ok(())
+}
+
+struct DesktopControlActionResult {
+    success: bool,
+    verified: bool,
+    verification: String,
+    error: Option<String>,
+}
+
+impl DesktopControlActionResult {
+    fn verified(verification: &str) -> Self {
+        Self {
+            success: true,
+            verified: true,
+            verification: verification.to_string(),
+            error: None,
+        }
+    }
+
+    fn unverified(success: bool, verification: &str) -> Self {
+        Self {
+            success,
+            verified: false,
+            verification: verification.to_string(),
+            error: None,
+        }
+    }
+
+    fn failed(verification: &str, error: &str) -> Self {
+        Self {
+            success: false,
+            verified: false,
+            verification: verification.to_string(),
+            error: Some(error.to_string()),
+        }
+    }
+}
+
+fn print_control_result_with_verification(
+    action: &str,
+    success: bool,
+    verified: bool,
+    verification: &str,
+    error: Option<&str>,
+) -> Result<()> {
+    if let Some(error) = error {
+        println!(
+            "{{\"success\":{},\"action\":{},\"verified\":{},\"verification\":{},\"error\":{}}}",
+            json_bool(success),
+            json_string(action),
+            json_bool(verified),
+            json_string(verification),
+            json_string(error)
+        );
+    } else {
+        println!(
+            "{{\"success\":{},\"action\":{},\"verified\":{},\"verification\":{}}}",
+            json_bool(success),
+            json_string(action),
+            json_bool(verified),
+            json_string(verification)
+        );
+    }
     Ok(())
 }
 
