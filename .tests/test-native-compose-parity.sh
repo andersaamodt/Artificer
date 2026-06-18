@@ -390,10 +390,12 @@ grep -q -- '--reasoning-effort <low|medium|high|extra-high>' "$runtime_client" |
 }
 
 tmp_core=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-auto-reasoning.XXXXXX")
-cleanup_auto_reasoning_tmp() {
+tmp_contract=""
+cleanup_native_compose_tmp() {
   rm -rf "$tmp_core"
+  [ -n "$tmp_contract" ] && rm -rf "$tmp_contract"
 }
-trap cleanup_auto_reasoning_tmp EXIT INT TERM
+trap cleanup_native_compose_tmp EXIT INT TERM
 mkdir -p "$tmp_core/hosted-web/scripts" "$tmp_core/hosted-web/cgi"
 cat > "$tmp_core/hosted-web/scripts/artificer-runtime-client" <<'SH'
 #!/bin/sh
@@ -432,6 +434,38 @@ native_backend_reasoning_for() {
 }
 [ "$(native_backend_reasoning_for "ordinary question" auto auto "" medium)" = "medium" ] || {
   printf '%s\n' "Native explicit reasoning effort should bypass Auto selection" >&2
+  exit 1
+}
+
+tmp_contract=$(mktemp -d "${TMPDIR:-/tmp}/artificer-native-session-message.XXXXXX")
+mkdir -p "$tmp_contract/hosted-web/scripts" "$tmp_contract/hosted-web/cgi"
+cat > "$tmp_contract/hosted-web/scripts/artificer-runtime-client" <<'SH'
+#!/bin/sh
+set -eu
+command_name=${1-}
+subcommand=${2-}
+shift 2 || true
+case "$command_name:$subcommand" in
+  session:message)
+    printf '%s\n' '{"success":true,"item_id":"item-123"}'
+    ;;
+  session:get)
+    printf '%s\n' '{"success":true,"session":{"id":"conversation","workspace_id":"workspace","workspace_name":"Fixture","workspace_path":"/tmp/fixture","title":"Fixture thread","model":"qwen3.5:9b","created":"1","updated":"2","draft":"","queue":{"pending":1,"running":0,"done":0,"first_id":"item-123","last_status":"","goal":{"text":"","status":"none","rounds":0,"updated":0,"completed":0,"active":false}},"goal":{"text":"","status":"none","rounds":0,"updated":0,"completed":0,"active":false},"decision_request":null,"approval_request":null,"trace":{"active_stream_session":"","running_event_id":"","running_started_at":"","task_status":{"tasks":[],"completed":0,"total":0,"source":"backend"},"events":[],"tool_hooks":[]},"messages":[{"role":"user","content":"hello"}]}}'
+    ;;
+  *)
+    exit 1
+    ;;
+esac
+SH
+cat > "$tmp_contract/hosted-web/cgi/artificer-api" <<'SH'
+#!/bin/sh
+printf 'Content-Type: application/json\r\n\r\n{"success":true}\n'
+SH
+chmod +x "$tmp_contract/hosted-web/scripts/artificer-runtime-client" "$tmp_contract/hosted-web/cgi/artificer-api"
+
+normalized_message_json=$(ARTIFICER_CORE_ROOT="$tmp_contract" "$backend" session-message workspace conversation "hello" auto auto ask-some default 1 2 0 0 "" auto)
+printf '%s\n' "$normalized_message_json" | jq -e '.success == true and .item_id == "item-123" and .session.id == "conversation" and .session.queue.pending == 1' >/dev/null || {
+  printf '%s\n' "Native backend should normalize session-message responses into a full session payload" >&2
   exit 1
 }
 

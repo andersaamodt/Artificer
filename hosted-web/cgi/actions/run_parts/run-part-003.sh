@@ -195,7 +195,7 @@
       stream_emit_line "$stream_output_file" "Repo/runtime/web triage fast path active: running repo evidence, runtime evidence, and direct web-doc fetch in one bounded pass."
     fi
     if [ "$browser_image_run_investigation_prompt" = "1" ] && [ "$quick_mode" = "1" ]; then
-      stream_emit_line "$stream_output_file" "Browser/image/runtime investigation fast path active: combining Safari screenshot evidence, browser snapshot evidence, and one bounded runtime helper."
+      stream_emit_line "$stream_output_file" "Browser/image/runtime investigation fast path active: combining browser screenshot evidence, browser snapshot evidence, and one bounded runtime helper."
     fi
     if [ "$tool_failure_handoff_prompt" = "1" ] && [ "$quick_mode" = "1" ]; then
       stream_emit_line "$stream_output_file" "Tool-failure handoff fast path active: running the initial helper, capturing the failure, handing off to the fallback helper, and grounding the result in current docs."

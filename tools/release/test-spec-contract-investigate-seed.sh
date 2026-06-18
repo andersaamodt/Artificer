@@ -26,7 +26,7 @@ grep -q "grep -q '^# Source Contract'" "$loop_file" || {
 }
 
 seed_line=$(grep -n 'seed_programming_spec_contract_investigate_output' "$loop_file" | sed -n '1p' | cut -d: -f1)
-call_line=$(grep -n 'iteration_output=$(run_model "$model" "$controller_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
+call_line=$(grep -n 'iteration_output=$(run_model "$run_model_name" "$controller_prompt"' "$loop_file" | sed -n '1p' | cut -d: -f1)
 
 case "$seed_line:$call_line" in
   *[!0-9:]*|": "*|*":")

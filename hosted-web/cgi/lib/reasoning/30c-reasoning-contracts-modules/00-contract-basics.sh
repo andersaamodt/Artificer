@@ -13,7 +13,7 @@ output_is_intermediate_contract() {
   if [ -z "$(trim "$text_lower")" ]; then
     return 0
   fi
-  if printf '%s' "$text_lower" | grep -Eq '^outcome:[[:space:]]+produced a defensible intermediate result|^outcome:[[:space:]]+best-effort progress was produced|^outcome:[[:space:]]+run was interrupted before full completion|current result may be partial|partial or stale|loop ended before done mode|run ended in mode:'; then
+  if printf '%s' "$text_lower" | grep -Eq '^outcome:[[:space:]]+produced a defensible intermediate result|^outcome:[[:space:]]+best-effort progress was produced|^outcome:[[:space:]]+run was interrupted before full completion|^outcome:[[:space:]]+i stopped before a reliable final answer|^outcome:[[:space:]]+i stopped before a reliable finish|current result may be partial|partial or stale|loop ended before done mode|run ended in mode:'; then
     return 0
   fi
   return 1
@@ -86,10 +86,10 @@ assay_reasoning_verification_line_for_prompt() {
   prompt_text=$1
   scenario_ref=$(reasoning_scenario_reference_for_prompt "$prompt_text")
   if [ -z "$(trim "$scenario_ref")" ]; then
-    printf '%s' "Verification Evidence: Review the run trace for executed steps, commands, and controller transitions."
+    printf '%s' "Verification Evidence: The concrete work from this pass is preserved with its latest commands and state."
     return 0
   fi
-  printf 'Verification Evidence: Review the run trace and command anchors for scenario (%s).' "$scenario_ref"
+  printf 'Verification Evidence: The concrete work from this pass is preserved with its latest commands and state for scenario (%s).' "$scenario_ref"
 }
 
 assay_sanitize_reasoning_outcome() {
@@ -212,6 +212,15 @@ reasoning_followup_previous_turn_from_turns_block() {
   '
 }
 
+prompt_is_approval_resume_programming_followup() {
+  prompt_text=$1
+  if printf '%s' "$prompt_text" | grep -q 'Resume context:' \
+    && printf '%s' "$prompt_text" | grep -q 'previously approved command:'; then
+    return 0
+  fi
+  return 1
+}
+
 reasoning_followup_turn_before_previous_from_turns_block() {
   turns_block=$1
   printf '%s\n' "$turns_block" | awk '
@@ -304,6 +313,7 @@ reasoning_followup_prior_scenario_from_turns_block() {
   turns_block=$1
   latest_prompt=${2:-}
   latest_prompt=$(trim "$latest_prompt")
+  latest_prompt=$(printf '%s' "$latest_prompt" | tr '\n' ' ' | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
   printf '%s\n' "$turns_block" | awk -v latest_prompt="$latest_prompt" '
     function trim(s) {
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
@@ -361,4 +371,3 @@ reasoning_prior_scenario_block_for_prompt() {
     capture { print }
   '
 }
-

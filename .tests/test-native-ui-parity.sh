@@ -37,8 +37,10 @@ require_text "$template" "QueueTraySheet" "native queue tray"
 require_text "$template" "PreferencesTabStrip" "macOS-style preferences tab strip"
 require_text "$template" "SessionStatusPill" "native explicit sidebar status pills"
 require_text "$template" "SidebarOrganizeMenu(model: model)" "native sidebar organize menu"
+require_text "$template" "Filter threads" "native sidebar thread filter"
 require_text "$template" "ChronoSessionTreeRow" "native chronological sidebar rows"
 require_text "$template" "visibleProjectsForSidebar" "native sidebar organize filtering"
+require_text "$template" "sidebarSearchText" "native sidebar search state"
 require_text "$template" "SidebarModelButton(model: model)" "native sidebar footer model control"
 require_text "$template" "OpenPreferencesButton()" "native sidebar footer preferences control"
 require_text "$template" "Open preferences" "native preferences tooltip"
@@ -99,6 +101,16 @@ if filesystem_index == -1 or cache_index == -1:
     raise SystemExit("Native startup hydration is missing filesystem or cache fast-path checks")
 if filesystem_index > cache_index:
     raise SystemExit("Native startup hydration must prefer the filesystem snapshot before the stale cache")
+startup_root = re.search(r"private func startupStateRootURL\(\) -> URL \{(?P<body>.*?)\n  \}", source, re.S)
+if not startup_root:
+    raise SystemExit("Native startupStateRootURL body is missing")
+startup_body = startup_root.group("body")
+script_index = startup_body.find('if let script = Backend.scriptURL()')
+xdg_index = startup_body.find('if let xdgStateHome = environment["XDG_STATE_HOME"]')
+if script_index == -1 or xdg_index == -1:
+    raise SystemExit("Native startupStateRootURL is missing backend-script or XDG probing")
+if script_index > xdg_index:
+    raise SystemExit("Native startupStateRootURL must prefer backend-resolved state roots before plain XDG probing")
 match = re.search(r"ToolbarItemGroup\(placement: \.primaryAction\) \{(?P<body>.*?)\n      \}", source, re.S)
 if not match:
     raise SystemExit("Native primary toolbar group is missing")
@@ -121,6 +133,30 @@ for required in [
 ]:
     if required not in body:
         raise SystemExit("Native primary toolbar is missing hosted-style action: " + required)
+trace_fn = re.search(r"private func textLooksLikeOperationalTrace\(_ text: String\) -> Bool \{(?P<body>.*?)\n\}", source, re.S)
+if not trace_fn:
+    raise SystemExit("Native operational trace classifier is missing")
+trace_body = trace_fn.group("body")
+if "^Outcome:" in trace_body or "^Verification Evidence:" in trace_body or "^Risks:" in trace_body or "^Next Improvement:" in trace_body:
+    raise SystemExit("Native operational trace classifier should not hide ordinary assistant finals behind Thinking")
+split_fn = re.search(r"private func splitAssistantTraceMessage\(_ text: String\) -> \(trace: String, answer: String\)\? \{(?P<body>.*?)\n  \}", source, re.S)
+if not split_fn:
+    raise SystemExit("Native assistant trace splitter is missing")
+split_body = split_fn.group("body")
+if "guard !answer.isEmpty else { return nil }" not in split_body:
+    raise SystemExit("Native assistant trace splitter should only collapse messages when a visible answer remains")
+preview_fn = re.search(r"var selectedSessionStreamingPreview: String\? \{(?P<body>.*?)\n  \}", source, re.S)
+if not preview_fn:
+    raise SystemExit("Native selectedSessionStreamingPreview is missing")
+preview_body = preview_fn.group("body")
+if 'if preview == "Thinking..."' not in preview_body:
+    raise SystemExit("Native streaming preview should suppress generic Thinking placeholders")
+for fn_name in ["shouldShowTranscriptFooter", "shouldShowFooterStatusLine", "shouldShowFooterStreamPreview"]:
+    match = re.search(rf"var {fn_name}: Bool \{{(?P<body>.*?)\n  \}}", source, re.S)
+    if not match:
+        raise SystemExit(f"Native {fn_name} is missing")
+    if 'case "running"' in match.group("body"):
+        raise SystemExit(f"Native {fn_name} should not duplicate running-state copy inside the transcript")
 PY
 require_text "$template" "WorkspaceProjectMenu(model: model, project: project)" "native project row action menu"
 require_text "$template" "ProjectRenameSheet" "native project rename dialog"
@@ -153,6 +189,8 @@ require_text "$template" "DecisionRequestCard" "native hosted-style decision car
 require_text "$template" "TextField(\"Other\", text: \$otherAnswer)" "native decision other input"
 require_text "$template" "PendingTasksPanel" "native run task progress monitor"
 require_text "$template" "taskStatus = try? container.decodeIfPresent(RunTaskStatus.self" "native run task status decoding"
+require_text "$template" "preserveLiveTraceIfNeeded" "native live trace preservation during polling"
+require_text "$template" "trace.hasVisibleLiveState" "native running trace visibility preservation"
 require_text "$template" "Close queue" "native queue sheet close affordance"
 require_text "$template" "Close terminal" "native terminal sheet close affordance"
 require_text "$template" "Close diff" "native diff sheet close affordance"
@@ -226,8 +264,10 @@ require_text "$generated" "ModelQuickPanel" "rendered model shelf"
 require_text "$generated" "PreferencesTabStrip" "rendered macOS-style preferences tab strip"
 require_text "$generated" "SessionStatusPill" "rendered explicit sidebar status pills"
 require_text "$generated" "SidebarOrganizeMenu(model: model)" "rendered sidebar organize menu"
+require_text "$generated" "Filter threads" "rendered sidebar thread filter"
 require_text "$generated" "ChronoSessionTreeRow" "rendered chronological sidebar rows"
 require_text "$generated" "visibleProjectsForSidebar" "rendered sidebar organize filtering"
+require_text "$generated" "sidebarSearchText" "rendered sidebar search state"
 require_text "$generated" "SidebarModelButton(model: model)" "rendered sidebar footer model control"
 require_text "$generated" "Open preferences" "rendered preferences tooltip"
 require_text "$generated" "Select theme" "rendered theme tooltip"
@@ -285,6 +325,28 @@ if filesystem_index == -1 or cache_index == -1:
     raise SystemExit("Rendered startup hydration is missing filesystem or cache fast-path checks")
 if filesystem_index > cache_index:
     raise SystemExit("Rendered startup hydration must prefer the filesystem snapshot before the stale cache")
+startup_root = re.search(r"private func startupStateRootURL\(\) -> URL \{(?P<body>.*?)\n  \}", source, re.S)
+if not startup_root:
+    raise SystemExit("Rendered startupStateRootURL body is missing")
+startup_body = startup_root.group("body")
+script_index = startup_body.find('if let script = Backend.scriptURL()')
+xdg_index = startup_body.find('if let xdgStateHome = environment["XDG_STATE_HOME"]')
+if script_index == -1 or xdg_index == -1:
+    raise SystemExit("Rendered startupStateRootURL is missing backend-script or XDG probing")
+if script_index > xdg_index:
+    raise SystemExit("Rendered startupStateRootURL must prefer backend-resolved state roots before plain XDG probing")
+preview_fn = re.search(r"var selectedSessionStreamingPreview: String\? \{(?P<body>.*?)\n  \}", source, re.S)
+if not preview_fn:
+    raise SystemExit("Rendered selectedSessionStreamingPreview is missing")
+preview_body = preview_fn.group("body")
+if 'if preview == "Thinking..."' not in preview_body:
+    raise SystemExit("Rendered streaming preview should suppress generic Thinking placeholders")
+for fn_name in ["shouldShowTranscriptFooter", "shouldShowFooterStatusLine", "shouldShowFooterStreamPreview"]:
+    match = re.search(rf"var {fn_name}: Bool \{{(?P<body>.*?)\n  \}}", source, re.S)
+    if not match:
+        raise SystemExit(f"Rendered {fn_name} is missing")
+    if 'case "running"' in match.group("body"):
+        raise SystemExit(f"Rendered {fn_name} should not duplicate running-state copy inside the transcript")
 PY
 python3 - "$generated" <<'PY'
 import re
@@ -327,6 +389,8 @@ require_text "$generated" "CommandApprovalCard" "rendered hosted-style command a
 require_text "$generated" "Deny + remember" "rendered remembered command deny control"
 require_text "$generated" "DecisionRequestCard" "rendered hosted-style decision card"
 require_text "$generated" "PendingTasksPanel" "rendered run task progress monitor"
+require_text "$generated" "preserveLiveTraceIfNeeded" "rendered live trace preservation during polling"
+require_text "$generated" "trace.hasVisibleLiveState" "rendered running trace visibility preservation"
 require_text "$generated" "onDrop(of: [UTType.fileURL]" "rendered composer file drop handling"
 require_text "$generated" "handleDroppedWorkspaceFolders" "rendered sidebar workspace drop handling"
 require_text "$generated" "isWorkspaceDropTargeted" "rendered sidebar workspace drop highlight"

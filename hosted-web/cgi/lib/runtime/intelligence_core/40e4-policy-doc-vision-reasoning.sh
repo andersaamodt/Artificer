@@ -1681,7 +1681,7 @@ normalize_browser_image_run_investigation_response() {
     browser_value="Use one concrete browser-snapshot detail from the captured Safari state."
   fi
   if [ -z "$image_value" ]; then
-    image_value="Use one concrete visible cue from the attached Safari screenshot."
+    image_value="Use one concrete visible cue from the attached browser screenshot."
   fi
   if [ -z "$runtime_value" ]; then
     runtime_value="\`./bin/runtime-check.sh\` still reports the bounded runtime mismatch."
@@ -2170,6 +2170,9 @@ prompt_prefers_freeform_reasoning_implicit_scenario() {
 
 prompt_prefers_freeform_reasoning_reply() {
   prompt_text=$1
+  if prompt_is_approval_resume_programming_followup "$prompt_text"; then
+    return 1
+  fi
   if prompt_prefers_document_revision_task "$prompt_text"; then
     return 1
   fi

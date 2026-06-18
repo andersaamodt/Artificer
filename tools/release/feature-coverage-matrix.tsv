@@ -33,6 +33,7 @@ runtime_tool_hook_and_structured_evidence	Structured runtime evidence and intern
 control_mode_ui_normalization_parity	Effort, compute budget, command execution mode, and permissions normalization stay synchronized across backend runtime rules, frontend state normalization, and visible control menus.	test-control-mode-ui-normalization-parity.sh
 runtime_alias_normalization_contract	Runtime action surfaces canonicalize accepted aliases consistently for queue runs, automations, and command policy mode persistence.	test-runtime-alias-normalization-contract.sh
 workspace_add_modal_and_tilde	Add Project supports ~/ expansion and modal action order.	test-add-workspace-tilde-and-modal-actions.sh,test-add-workspace-tilde-runtime.sh
+workspace_cross_platform_picker	Workspace and SSH-key pickers stay contract-safe across macOS and Linux and require explicit native-picker invocation from the web UI.	test-cross-platform-picker-contract.sh
 workspace_browse_path_population	Browse and directory picker populate folder path and placeholder.	test-workspace-browse-path-population.sh
 workspace_drag_surface	Project rows drag from row surface (not drag-handle controls).	test-workspace-drag-surface-behavior.sh
 automations_layout	Automations appears as left-nav section with right-pane workflow.	test-automations-pane-layout.sh
@@ -43,6 +44,8 @@ native_backend_core_probe_cache	Native backend probes compiled-core candidates i
 native_backend_core_blocked_policy	Native backend classifies macOS execution-policy-blocked compiled-core binaries distinctly from missing binaries so the UI can surface a precise fallback state.	test-native-backend-core-blocked-policy.sh
 native_backend_core_timeout	Native backend returns a bounded, humane timeout error instead of hanging when the compiled core wedges.	test-native-backend-core-timeout.sh
 native_backend_session_fastpath	Native backend serves thread lists and lightweight thread detail directly from local state so conversation switching does not depend on control-plane round trips.	test-native-backend-session-fastpath.sh
+desktop_control_provider_contract	Desktop-control capability wiring, provider install surface, and native/backend aliases remain synchronized across CLI, runtime, docs, and release contracts.	test-desktop-control-provider-contract.sh
+browser_capture_provider_contract	Browser screenshot evidence routes through the cross-platform browser-capture provider contract and keeps Safari/Firefox selection policy aligned with the probe surface.	test-browser-capture-provider-contract.sh
 macos_native_backend_resolution	Packaged macOS backend resolves its staged runtime root and compiled core path from inside the app bundle.	test-macos-native-backend-resolution.sh
 native_macos_bundle_layout	macOS native bundle contains the native executable, compiled core, resource bundle, staged runtime, and accurate permission metadata.	test-macos-native-bundle-layout.sh
 native_macos_install_guard	macOS installs stage a replacement bundle atomically and refuse to overwrite an existing app when the new candidate fails launch-policy validation.	test-macos-install-preserves-existing-on-rejected-candidate.sh
@@ -87,6 +90,7 @@ model_api_timeout_no_cli_fallback	Model API timeout handling returns promptly an
 ui_state_durable_backend	Desktop preferences persist via backend UI state API.	test-ui-state-durable-backend.sh
 frontend_module_bundle_order	Runtime module fragments remain bounded and deterministically bundled.	test-frontend-module-fragment-order.sh
 artificer_web_loader_contract	Artificer Web boot loader fetches split modules in parallel and switches to bounded full-bundle fallback with accurate copy.	test-artificer-web-loader-contract.sh
+gui_boot_ready_flag_contract	GUI boot state keeps the ready-flag contract aligned across loader versioning, runtime boot events, and frontend readiness gating.	test-gui-boot-ready-flag-contract.sh
 form_control_width_policy	Short form controls avoid global full-width anti-patterns.	test-form-controls-no-global-fullwidth.sh
 site_cgi_runtime_sync	Site runtime ensure-site sync keeps cgi runtime tree and links consistent.	test-site-cgi-runtime-sync.sh
 cgi_action_surface_contract	Public CGI action surface remains allowlisted and bounded.	test-cgi-action-surface-contract.sh
@@ -94,6 +98,7 @@ backend_modular_loaders	Large backend runtimes load from modular shard directori
 wizardry_runtime_fallback	Runtime bootstrap falls back to home wizardry install safely.	test-wizardry-runtime-fallback.sh
 core_runtime_perl_fallback	Core runtime optional perl helpers have safe fallbacks.	test-core-runtime-perl-fallback.sh
 controller_recovery_no_phantom_patch	Malformed programming-controller recovery may preserve commands and plan state, but must not invent placeholder workspace patches from transport-error text.	test-controller-recovery-no-phantom-patch.sh
+intermediate_final_preservation	Programming and reasoning runs preserve explicit intermediate-result finals without later normalization erasing their partial/unfinished status.	test-intermediate-final-preservation.sh
 local_script_exec_normalization	Local workspace scripts normalize to explicit interpreter execution without falling out of the command allowlist.	test-local-script-exec-normalization.sh
 local_paths_script_isolation	Local paths and assay script site roots remain isolated from repo tree.	test-local-paths-script-site-isolation.sh
 programming_controller_rich_reasoning_guard	Programming until-complete runs must override rich-reasoning quick-mode demotion so real implementation work still executes.	test-programming-controller-rich-reasoning-guard.sh

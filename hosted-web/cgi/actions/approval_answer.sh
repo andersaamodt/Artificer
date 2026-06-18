@@ -76,10 +76,21 @@
     retry_prompt=$(latest_user_message_for_conversation "$conv_dir")
     retry_prompt=$(trim "$retry_prompt")
     if [ -z "$retry_prompt" ]; then
-      emit_error "no user prompt available to retry"
-      exit 0
-    fi
-    if [ -n "$command_text" ]; then
+      retry_reason=$(trim "$(read_file_line "$(approval_request_reason_file_for "$conv_dir")" "")")
+      retry_prompt=$(cat <<EOF
+Continue the current task using this approved command.
+
+Approved command:
+$command_text
+EOF
+)
+      if [ -n "$retry_reason" ]; then
+        retry_prompt="${retry_prompt}
+
+Approval reason:
+$retry_reason"
+      fi
+    elif [ -n "$command_text" ]; then
       retry_prompt=$(cat <<EOF
 $retry_prompt
 

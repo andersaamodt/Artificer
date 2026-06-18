@@ -98,11 +98,57 @@ def controller_output(prompt: str) -> str:
 
     if (
         "hello.sh" in prompt
+        and "previously approved command:" in prompt
+        and "Current mode: VERIFY" not in prompt
+        and "Top files (max depth 2):\nhello.sh" not in prompt
+    ):
+        return (
+            "MODE_UPDATE:\n"
+            "target=hello.sh\n"
+            "blocking=none\n"
+            "confidence=0.78\n\n"
+            "COMMANDS:\n"
+            "NONE\n\n"
+            "CONTRACT:\n"
+            "NONE\n\n"
+            "PATCH:\n"
+            "```diff\n"
+            "--- /dev/null\n"
+            "+++ b/hello.sh\n"
+            "@@ -0,0 +1,2 @@\n"
+            "+#!/bin/sh\n"
+            "+printf '%s\\n' 'Hello, world!'\n"
+            "```\n\n"
+            "DONE_CLAIM:\n"
+            "no\n\n"
+            "PLAN_UPDATE:\n"
+            "Goal:\n"
+            "- create the requested shell script after command approval\n"
+            "Subgoals:\n"
+            "- add a POSIX shell entrypoint\n"
+            "- print the requested text\n"
+            "Constraints:\n"
+            "- touch only the requested file\n"
+            "Unknowns:\n"
+            "- none\n"
+            "Next Action:\n"
+            "- verify the script with the approved command\n"
+            "Completion Criteria:\n"
+            "- script output is verified in this run\n\n"
+            "CHECKPOINT:\n"
+            "- patch ready for application\n\n"
+            "DECISION_REQUEST:\n"
+            "NONE\n\n"
+            "FINAL:\n"
+            "NONE\n"
+        )
+
+    if (
+        "hello.sh" in prompt
         and (
             "approval_required" in prompt
             or "Command approval required before execution." in prompt
             or "awaiting command approval" in prompt
-            or "previously approved command:" in prompt
         )
     ):
         return (
@@ -153,7 +199,6 @@ def controller_output(prompt: str) -> str:
         and (
             "./hello.sh" in prompt
             or "Top files (max depth 2):\nhello.sh" in prompt
-            or "find . -maxdepth 2 -type f" in prompt
         )
     ):
         return (

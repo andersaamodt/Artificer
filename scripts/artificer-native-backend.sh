@@ -88,6 +88,27 @@ Actions:
   image-generate PROMPT [SIZE]
   image-inspect IMAGE_ID
   image-list
+  vision-status
+  vision-provider-set PROVIDER [COMMAND]
+  vision-provider-clear
+  vision-recommendations
+  desktop-control-status
+  desktop-control-provider-set COMMAND
+  desktop-control-provider-clear
+  desktop-control-install [PROVIDER]
+  desktop-control-observe [APP_NAME]
+  desktop-control-snapshot
+  desktop-control-front-window-controls [APP_NAME]
+  desktop-control-focused-element [APP_NAME]
+  desktop-control-open-url URL
+  desktop-control-open-app NAME
+  desktop-control-reveal-path PATH
+  desktop-control-type-text TEXT
+  desktop-control-set-focused-value TEXT [APP_NAME]
+  desktop-control-click X Y
+  desktop-control-click-label LABEL [APP_NAME]
+  desktop-control-scroll AMOUNT
+  desktop-control-keystroke KEY
   macos-control-status
   macos-control-snapshot
   macos-control-front-window-controls [APP_NAME]
@@ -254,7 +275,8 @@ run_path_command_compat() {
   cmd_name=$1
   shift
   cmd_path=$(command -v "$cmd_name" 2>/dev/null || true)
-  if [ -n "$cmd_path" ] && [ -f "$cmd_path" ]; then
+  [ -n "$cmd_path" ] || return 127
+  if [ -f "$cmd_path" ]; then
     sh "$cmd_path" "$@"
     return $?
   fi
@@ -326,6 +348,49 @@ value = data.get(sys.argv[2], "")
 if value is None:
     value = ""
 print(str(value))
+PY
+}
+
+json_is_object() {
+  python3 - "$1" <<'PY'
+import json
+import sys
+
+try:
+    data = json.loads(sys.argv[1])
+except Exception:
+    print("0")
+    raise SystemExit(0)
+print("1" if isinstance(data, dict) else "0")
+PY
+}
+
+json_has_field() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+try:
+    data = json.loads(sys.argv[1])
+except Exception:
+    print("0")
+    raise SystemExit(0)
+print("1" if sys.argv[2] in data else "0")
+PY
+}
+
+json_get_json_field() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+try:
+    data = json.loads(sys.argv[1])
+except Exception:
+    print("null")
+    raise SystemExit(0)
+value = data.get(sys.argv[2], None)
+print(json.dumps(value))
 PY
 }
 
@@ -687,6 +752,13 @@ current_core_root() {
 }
 
 resolve_artificer_core_binary() {
+  if [ -n "${ARTIFICER_CORE_BIN-}" ]; then
+    reject_line_breaks "$ARTIFICER_CORE_BIN" "Artificer core binary"
+    if [ -x "$ARTIFICER_CORE_BIN" ]; then
+      printf '%s\n' "$ARTIFICER_CORE_BIN"
+      return 0
+    fi
+  fi
   candidate=$(resolve_responsive_artificer_core_binary $(artificer_core_candidate_paths) 2>/dev/null || true)
   [ -n "$candidate" ] && {
     printf '%s\n' "$candidate"
@@ -813,7 +885,12 @@ processes = {}
 platform = sys.platform
 
 def has_policy_xattr(candidate):
-    for attr_name in ("com.apple.provenance", "com.apple.quarantine"):
+    # macOS now attaches provenance broadly inside installed app bundles, and in
+    # practice that metadata can persist even after explicit xattr deletes. It
+    # is not a reliable signal that a candidate needs a Gatekeeper-style
+    # execution probe. Quarantine is the meaningful "downloaded / policy-gated"
+    # marker for the blocked-policy diagnostic path.
+    for attr_name in ("com.apple.quarantine",):
         try:
             probe = subprocess.run(
                 [xattr_command, "-p", attr_name, candidate],
@@ -1228,14 +1305,24 @@ def read_int(path, default=0):
 
 def queue_state(conv_dir):
     queue_dir = os.path.join(conv_dir, "queue")
+    pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_text(os.path.join(queue_dir, "last_status"), "")
     running = 1 if (
         os.path.isfile(os.path.join(queue_dir, "running.txt"))
         or os.path.isfile(os.path.join(queue_dir, "running.id"))
     ) else 0
     done = 1 if running == 0 and last_status == "done" else 0
+    try:
+        pending = len(
+            [
+                entry for entry in os.listdir(pending_dir)
+                if not entry.startswith(".")
+            ]
+        ) if os.path.isdir(pending_dir) else 0
+    except OSError:
+        pending = 0
     return {
-        "queue_pending": "0",
+        "queue_pending": str(pending),
         "queue_running": str(running),
         "queue_done": str(done),
         "queue_last_status": last_status,
@@ -1371,14 +1458,24 @@ def read_int(path, default=0):
 
 def queue_state(conv_dir):
     queue_dir = os.path.join(conv_dir, "queue")
+    pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_text(os.path.join(queue_dir, "last_status"), "")
     running = 1 if (
         os.path.isfile(os.path.join(queue_dir, "running.txt"))
         or os.path.isfile(os.path.join(queue_dir, "running.id"))
     ) else 0
     done = 1 if running == 0 and last_status == "done" else 0
+    try:
+        pending = len(
+            [
+                entry for entry in os.listdir(pending_dir)
+                if not entry.startswith(".")
+            ]
+        ) if os.path.isdir(pending_dir) else 0
+    except OSError:
+        pending = 0
     return {
-        "pending": "0",
+        "pending": str(pending),
         "running": str(running),
         "done": str(done),
         "last_status": last_status,
@@ -1473,17 +1570,43 @@ def read_int(path, default=0):
 
 def queue_state(conv_dir):
     queue_dir = os.path.join(conv_dir, "queue")
+    pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_trimmed_text(os.path.join(queue_dir, "last_status"), "")
     running = 1 if (
         os.path.isfile(os.path.join(queue_dir, "running.txt"))
         or os.path.isfile(os.path.join(queue_dir, "running.id"))
     ) else 0
     done = 1 if running == 0 and last_status == "done" else 0
+    try:
+        pending = len(
+            [
+                entry for entry in os.listdir(pending_dir)
+                if not entry.startswith(".")
+            ]
+        ) if os.path.isdir(pending_dir) else 0
+    except OSError:
+        pending = 0
     return {
-        "pending": "0",
+        "pending": str(pending),
         "running": str(running),
         "done": str(done),
         "last_status": last_status,
+    }
+
+def goal_state(conv_dir):
+    goal_dir = os.path.join(conv_dir, "goal")
+    text = read_trimmed_text(os.path.join(goal_dir, "text"), "")
+    status = read_trimmed_text(os.path.join(goal_dir, "status"), "").lower()
+    if status not in ("active", "paused", "complete"):
+        status = "active" if text else "none"
+    return {
+        "text": text,
+        "status": status,
+        "rounds": read_int(os.path.join(goal_dir, "rounds"), 0),
+        "updated": read_int(os.path.join(goal_dir, "updated"), 0),
+        "completed": read_int(os.path.join(goal_dir, "completed"), 0),
+        "pause_reason": read_trimmed_text(os.path.join(goal_dir, "pause_reason"), ""),
+        "active": bool(text and status == "active"),
     }
 
 messages_dir = os.path.join(conversation_dir, "messages")
@@ -2000,74 +2123,176 @@ case "$action" in
     image_id=${1-}
     run_artificer_core image inspect --id "$image_id"
     ;;
+  vision-status)
+    run_artificer_core vision status
+    ;;
+  vision-provider-set)
+    provider=${1-}
+    command_value=${2-}
+    run_artificer_core vision configure --provider "$provider" --command "$command_value"
+    ;;
+  vision-provider-clear)
+    run_artificer_core vision clear-config
+    ;;
+  vision-recommendations)
+    run_artificer_core vision recommendations
+    ;;
+  desktop-control-status)
+    run_artificer_core desktop-control status
+    ;;
+  desktop-control-provider-set)
+    provider_command=${1-}
+    run_artificer_core desktop-control configure --command "$provider_command"
+    ;;
+  desktop-control-provider-clear)
+    run_artificer_core desktop-control clear-config
+    ;;
+  desktop-control-install)
+    provider=${1:-agent-desktop}
+    sh "$script_dir/install-desktop-control-provider.sh" "$provider"
+    ;;
+  desktop-control-observe)
+    app_name=${1-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core desktop-control observe --app "$app_name"
+    else
+      run_artificer_core desktop-control observe
+    fi
+    ;;
+  desktop-control-snapshot)
+    run_artificer_core desktop-control snapshot
+    ;;
+  desktop-control-front-window-controls)
+    app_name=${1-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core desktop-control front-window-controls --app "$app_name"
+    else
+      run_artificer_core desktop-control front-window-controls
+    fi
+    ;;
+  desktop-control-focused-element)
+    app_name=${1-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core desktop-control focused-element --app "$app_name"
+    else
+      run_artificer_core desktop-control focused-element
+    fi
+    ;;
+  desktop-control-open-url)
+    url=${1-}
+    run_artificer_core desktop-control open-url --url "$url"
+    ;;
+  desktop-control-open-app)
+    app_name=${1-}
+    run_artificer_core desktop-control open-app --name "$app_name"
+    ;;
+  desktop-control-reveal-path)
+    path_value=${1-}
+    run_artificer_core desktop-control reveal-path --path "$path_value"
+    ;;
+  desktop-control-type-text)
+    text_value=${1-}
+    run_artificer_core desktop-control type-text --text "$text_value"
+    ;;
+  desktop-control-set-focused-value)
+    text_value=${1-}
+    app_name=${2-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core desktop-control set-focused-value --text "$text_value" --app "$app_name"
+    else
+      run_artificer_core desktop-control set-focused-value --text "$text_value"
+    fi
+    ;;
+  desktop-control-click)
+    x_value=${1-}
+    y_value=${2-}
+    run_artificer_core desktop-control click --x "$x_value" --y "$y_value"
+    ;;
+  desktop-control-click-label)
+    label_value=${1-}
+    app_name=${2-}
+    if [ -n "$app_name" ]; then
+      run_artificer_core desktop-control click-label --label "$label_value" --app "$app_name"
+    else
+      run_artificer_core desktop-control click-label --label "$label_value"
+    fi
+    ;;
+  desktop-control-scroll)
+    amount_value=${1-}
+    run_artificer_core desktop-control scroll --amount "$amount_value"
+    ;;
+  desktop-control-keystroke)
+    key_value=${1-}
+    run_artificer_core desktop-control keystroke --key "$key_value"
+    ;;
   macos-control-status)
-    run_artificer_core macos-control status
+    run_artificer_core desktop-control status
     ;;
   macos-control-snapshot)
-    run_artificer_core macos-control snapshot
+    run_artificer_core desktop-control snapshot
     ;;
   macos-control-front-window-controls)
     app_name=${1-}
     if [ -n "$app_name" ]; then
-      run_artificer_core macos-control front-window-controls --app "$app_name"
+      run_artificer_core desktop-control front-window-controls --app "$app_name"
     else
-      run_artificer_core macos-control front-window-controls
+      run_artificer_core desktop-control front-window-controls
     fi
     ;;
   macos-control-focused-element)
     app_name=${1-}
     if [ -n "$app_name" ]; then
-      run_artificer_core macos-control focused-element --app "$app_name"
+      run_artificer_core desktop-control focused-element --app "$app_name"
     else
-      run_artificer_core macos-control focused-element
+      run_artificer_core desktop-control focused-element
     fi
     ;;
   macos-control-open-url)
     url=${1-}
-    run_artificer_core macos-control open-url --url "$url"
+    run_artificer_core desktop-control open-url --url "$url"
     ;;
   macos-control-open-app)
     app_name=${1-}
-    run_artificer_core macos-control open-app --name "$app_name"
+    run_artificer_core desktop-control open-app --name "$app_name"
     ;;
   macos-control-reveal-path)
     path_value=${1-}
-    run_artificer_core macos-control reveal-path --path "$path_value"
+    run_artificer_core desktop-control reveal-path --path "$path_value"
     ;;
   macos-control-type-text)
     text_value=${1-}
-    run_artificer_core macos-control type-text --text "$text_value"
+    run_artificer_core desktop-control type-text --text "$text_value"
     ;;
   macos-control-set-focused-value)
     text_value=${1-}
     app_name=${2-}
     if [ -n "$app_name" ]; then
-      run_artificer_core macos-control set-focused-value --text "$text_value" --app "$app_name"
+      run_artificer_core desktop-control set-focused-value --text "$text_value" --app "$app_name"
     else
-      run_artificer_core macos-control set-focused-value --text "$text_value"
+      run_artificer_core desktop-control set-focused-value --text "$text_value"
     fi
     ;;
   macos-control-click)
     x_value=${1-}
     y_value=${2-}
-    run_artificer_core macos-control click --x "$x_value" --y "$y_value"
+    run_artificer_core desktop-control click --x "$x_value" --y "$y_value"
     ;;
   macos-control-click-label)
     label_value=${1-}
     app_name=${2-}
     if [ -n "$app_name" ]; then
-      run_artificer_core macos-control click-label --label "$label_value" --app "$app_name"
+      run_artificer_core desktop-control click-label --label "$label_value" --app "$app_name"
     else
-      run_artificer_core macos-control click-label --label "$label_value"
+      run_artificer_core desktop-control click-label --label "$label_value"
     fi
     ;;
   macos-control-scroll)
     amount_value=${1-}
-    run_artificer_core macos-control scroll --amount "$amount_value"
+    run_artificer_core desktop-control scroll --amount "$amount_value"
     ;;
   macos-control-keystroke)
     key_value=${1-}
-    run_artificer_core macos-control keystroke --key "$key_value"
+    run_artificer_core desktop-control keystroke --key "$key_value"
     ;;
   background-agents-state)
     run_artificer_core background-agents state
@@ -2311,11 +2536,26 @@ case "$action" in
       --programmer-review-rounds "$programmer_review_rounds" \
       --reflexive-knowledge "$reflexive_knowledge" \
       --self-actuation "$self_actuation")
+    if [ "$(json_is_object "$message_json")" != "1" ]; then
+      printf '%s\n' "$message_json"
+      exit 0
+    fi
     queue_item_id=$(json_get_field "$message_json" "item_id")
     if [ -n "$queue_item_id" ]; then
       run_artificer_core run-context write --workspace-id "$workspace_id" --conversation-id "$conversation_id" --queue-item-id "$queue_item_id" --prompt "$prompt" >/dev/null 2>&1 || true
     fi
-    printf '%s\n' "$message_json"
+    if [ "$(json_has_field "$message_json" "session")" = "1" ]; then
+      printf '%s\n' "$message_json"
+    else
+      session_json=$(runtime_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id" --include-events 1)
+      if [ "$(json_has_field "$session_json" "session")" = "1" ]; then
+        printf '{"success":true,"api_version":"v1","item_id":%s,"session":%s}\n' \
+          "$(json_escape "$queue_item_id")" \
+          "$(json_get_json_field "$session_json" "session")"
+      else
+        printf '%s\n' "$message_json"
+      fi
+    fi
     ;;
   draft-get)
     workspace_id=${1-}

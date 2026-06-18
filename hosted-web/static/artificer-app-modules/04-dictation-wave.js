@@ -1776,7 +1776,26 @@
       return null;
     }).then(function () {
       renderUi();
-      kickQueueWorker();
+      startQueueResumeWatch(info.workspaceId, info.conversationId);
+      state.queueWorkerActive = false;
+      return resumeConversationQueueNow(info.workspaceId, info.conversationId)
+        .then(function (started) {
+          if (started) {
+            return null;
+          }
+          var conversation = findConversationRecord(info.workspaceId, info.conversationId);
+          var pending = queueNumber(conversation && conversation.queue_pending);
+          if (pending <= 0) {
+            showError(new Error("Decision was accepted, but no continuation run was queued."));
+            return null;
+          }
+          kickQueueWorker();
+          return null;
+        })
+        .catch(function () {
+          kickQueueWorker();
+          return null;
+        });
     }).finally(function () {
       if (el.decisionRequestSubmit) {
         el.decisionRequestSubmit.disabled = false;

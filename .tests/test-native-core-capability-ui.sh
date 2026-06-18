@@ -75,7 +75,7 @@ for file in "$template" "$generated"; do
     printf '%s\n' "Native runtime preferences should call the persistent memory backend: $file" >&2
     exit 1
   }
-  grep -q 'runBackend("macos-control-click"' "$file" || {
+  grep -q 'runBackend("desktop-control-click"' "$file" || {
     printf '%s\n' "Native runtime preferences should call the desktop click backend: $file" >&2
     exit 1
   }

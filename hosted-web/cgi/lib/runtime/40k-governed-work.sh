@@ -227,10 +227,17 @@ governed_work_request_is_verification_audit() {
   request_text=$(cat "$record_dir/request.txt" 2>/dev/null || true)
   request_text=$(printf '%s' "$request_text" | tr '[:upper:]' '[:lower:]')
   request_primary=$(printf '%s' "$request_text" | sed 's/^[[:space:]]*//')
+  strong_verification=0
+  if printf '%s' "$request_text" | grep -Eq '(^|[^a-z])(re-verify|verify|confirm|check|validate|audit)([^a-z]|$)|satisf(y|ies)|clean committed worktree|command-backed verification|refresh[^a-z].*(device|release|evidence)|device/release evidence|blocker-honest'; then
+    strong_verification=1
+  fi
+  if [ "$strong_verification" -eq 1 ] && ! printf '%s' "$request_text" | grep -Eq '(^|[^a-z])(edit|patch|rewrite|refactor|implement|build|create|regenerate)([^a-z]|$)'; then
+    return 0
+  fi
   if printf '%s' "$request_primary" | grep -Eq '^(implement|build|create|update|deepen|extend|add|regenerate|complete|repair|fix)[^a-z]'; then
     return 1
   fi
-  printf '%s' "$request_text" | grep -Eq '(^|[^a-z])(re-verify|verify|confirm|check|validate|audit)([^a-z]|$)|satisf(y|ies)|clean committed worktree|command-backed verification'
+  [ "$strong_verification" -eq 1 ]
 }
 
 governed_work_record_count() {

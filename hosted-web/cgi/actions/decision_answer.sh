@@ -34,8 +34,24 @@
       emit_error "pending decision is invalid"
       exit 0
     fi
+    decision_options=$(tr '\n' '\n' < "$options_file" 2>/dev/null | sed '/^[[:space:]]*$/d')
 
     clear_decision_request "$conv_dir"
+
+    if [ -z "$(trim "$(latest_user_message_for_conversation "$conv_dir")")" ] && \
+       [ -z "$(trim "$(conversation_last_message_for_role "$conv_dir" "assistant")")" ]; then
+      decision_request_message=$(cat <<EOF
+Decision requested:
+Question: $decision_question
+EOF
+)
+      if [ -n "$(trim "$decision_options")" ]; then
+        decision_request_message="${decision_request_message}
+Options:
+$decision_options"
+      fi
+      append_message "$conv_dir" "assistant" "$decision_request_message"
+    fi
 
     decision_message=$(cat <<EOF
 Decision selected:

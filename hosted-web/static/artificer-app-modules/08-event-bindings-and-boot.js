@@ -2069,7 +2069,7 @@
     if (el.chooseSshBtn) {
       on(el.chooseSshBtn, "click", function () {
         runWithControlPending(el.chooseSshBtn, function () {
-          return apiPost("git_choose_ssh_key", {})
+          return apiPost("git_choose_ssh_key", { native_picker: "1" })
             .then(function (response) {
               if (!response.success) {
                 throw new Error(response.error || "Could not choose SSH key");

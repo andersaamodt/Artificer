@@ -140,7 +140,7 @@ first_run_json=$(run_client session run-next \
 [ "$(json_query "$first_run_json" 'data.get("success")')" = "true" ] || fail "first run-next failed"
 [ "$(json_query "$first_run_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "awaiting_approval" ] || fail "first run-next should stop in awaiting_approval"
 [ "$(json_query "$first_run_json" '"approval_required" in (((data.get("run") or {}).get("session_log") or ""))')" = "true" ] || fail "first run-next should record approval_required in session log"
-[ "$(json_query "$first_run_json" '(((data.get("session") or {}).get("approval_request")) or {}).get("command", "")')" = "./hello.sh" ] || fail "approval request should preserve blocked command"
+[ "$(json_query "$first_run_json" '(((data.get("session") or {}).get("approval_request")) or {}).get("command", "")')" = "sh ./hello.sh" ] || fail "approval request should preserve normalized blocked command"
 
 attention_json=$(run_client attention list)
 [ "$(json_query "$attention_json" 'len(data.get("items") or [])')" = "1" ] || fail "attention list should expose one pending approval"
@@ -152,7 +152,7 @@ approval_json=$(run_client attention approval-answer \
   --decision allow \
   --scope once \
   --match-mode exact \
-  --command "./hello.sh")
+  --command "sh ./hello.sh")
 [ "$(json_query "$approval_json" 'data.get("success")')" = "true" ] || fail "approval answer failed"
 [ "$(json_query "$approval_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "1" ] || fail "approval answer should queue exactly one retry item"
 [ "$(json_query "$approval_json" '(((data.get("session") or {}).get("approval_request")) is None)')" = "true" ] || fail "approval answer should clear approval request"

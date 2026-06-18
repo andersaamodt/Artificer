@@ -735,19 +735,19 @@ programming_outcome_line_for_run() {
     IMPLEMENT)
       if [ "$branchy_prompt" -eq 1 ]; then
         branchy_clause=$(programming_branchy_slice_clause_for_run "$git_status_text" "$prompt_text")
-        printf 'Outcome: Stopped before a verified finish on %s; the run %s.' "$task_snippet" "$branchy_clause"
+        printf 'Outcome: I made progress on %s, but I stopped before a clean verified finish; the run %s.' "$task_snippet" "$branchy_clause"
       else
-        printf 'Outcome: Stopped before a verified finish on %s; implementation is still incomplete.' "$task_snippet"
+        printf 'Outcome: I made progress on %s, but it is not verified end to end yet.' "$task_snippet"
       fi
       ;;
     VERIFY)
       if printf '%s' "$prompt_text" | grep -q '^Pursue this active Artificer goal:'; then
-        printf 'Outcome: Verified the current frontier for %s; the broader goal remains active and needs the next concrete implementation or evidence step.' "$task_snippet"
+        printf 'Outcome: I verified the current frontier for %s, and the broader goal remains active and needs the next concrete implementation or evidence step.' "$task_snippet"
       elif [ "$branchy_prompt" -eq 1 ]; then
         branchy_clause=$(programming_branchy_slice_clause_for_run "$git_status_text" "$prompt_text")
-        printf 'Outcome: Reached verification for %s; the run %s, but the final check path did not pass cleanly.' "$task_snippet" "$branchy_clause"
+        printf 'Outcome: I verified the current %s slice, but the run %s and the final check path did not close cleanly.' "$task_snippet" "$branchy_clause"
       else
-        printf 'Outcome: Reached verification for %s, but the final check path did not pass cleanly.' "$task_snippet"
+        printf 'Outcome: I verified %s, but the final check path did not close cleanly.' "$task_snippet"
       fi
       ;;
     DONE)
@@ -758,32 +758,32 @@ programming_outcome_line_for_run() {
           printf 'Outcome: Confirmed the active goal is at its external evidence frontier; the current local contracts passed, and the remaining work requires stronger outside-the-app proof rather than another broad planning loop.'
         elif [ "$branchy_prompt" -eq 1 ]; then
           if programming_prompt_prefers_phase_summary "$prompt_text"; then
-            printf 'Outcome: Completed a bounded phase-planning assessment for %s; the run stayed on one verified slice and no file changes were confirmed in this run.' "$task_snippet"
+            printf 'Outcome: I checked the current phase for %s and confirmed its state; this run did not change files.' "$task_snippet"
           else
-            printf 'Outcome: Completed a bounded programming assessment for %s; the run stayed on one verified slice and no file changes were confirmed in this run.' "$task_snippet"
+            printf 'Outcome: I checked the current %s slice and confirmed its state; this run did not change files.' "$task_snippet"
           fi
         else
-          printf 'Outcome: Completed a bounded programming assessment for %s; no file changes were confirmed in this run.' "$task_snippet"
+          printf 'Outcome: I checked %s and confirmed the current state; this run did not change files.' "$task_snippet"
         fi
       else
         if [ "$branchy_prompt" -eq 1 ]; then
           branchy_clause=$(programming_branchy_slice_clause_for_run "$git_status_text" "$prompt_text")
           if programming_prompt_prefers_phase_summary "$prompt_text"; then
-            printf 'Outcome: Completed phase %s for %s; the run %s.' "$requested_phase_number" "$task_snippet" "$branchy_clause"
+            printf 'Outcome: I landed one bounded phase-%s pass on %s; the run %s.' "$requested_phase_number" "$task_snippet" "$branchy_clause"
           else
-            printf 'Outcome: Completed a scoped implementation pass for %s; the run %s.' "$task_snippet" "$branchy_clause"
+            printf 'Outcome: I landed one bounded pass on %s; the run %s.' "$task_snippet" "$branchy_clause"
           fi
         else
-          printf 'Outcome: Completed a scoped implementation pass for %s.' "$task_snippet"
+          printf 'Outcome: I landed one bounded pass on %s.' "$task_snippet"
         fi
       fi
       ;;
     *)
       if [ "$branchy_prompt" -eq 1 ]; then
         branchy_clause=$(programming_branchy_slice_clause_for_run "$git_status_text" "$prompt_text")
-        printf 'Outcome: Stopped before a verified finish on %s; the run %s.' "$task_snippet" "$branchy_clause"
+        printf 'Outcome: I stopped before a reliable finish on %s; the run %s.' "$task_snippet" "$branchy_clause"
       else
-        printf 'Outcome: Stopped before a verified finish on %s.' "$task_snippet"
+        printf 'Outcome: I stopped before a reliable finish on %s.' "$task_snippet"
       fi
       ;;
   esac
@@ -1041,7 +1041,7 @@ programming_verification_line_for_run() {
   fi
   command_anchor_summary=$(command_evidence_anchor_summary "$loop_summary_text")
   if [ -n "$(trim "$command_anchor_summary")" ]; then
-    printf 'Verification Evidence: Ran %s workspace checks. Command anchors: %s.' "$command_success_count" "$command_anchor_summary"
+    printf 'Verification Evidence: Ran %s workspace checks. Key anchors: %s.' "$command_success_count" "$command_anchor_summary"
     return 0
   fi
   changed_summary=$(programming_changed_files_summary "$git_status_text")
@@ -1049,7 +1049,7 @@ programming_verification_line_for_run() {
     printf 'Verification Evidence: Ran %s workspace checks. File status after the run: %s.' "$command_success_count" "$changed_summary"
     return 0
   fi
-  printf 'Verification Evidence: No successful workspace verification checks completed. File status after the run: %s.' "$changed_summary"
+  printf 'Verification Evidence: No verification command finished cleanly in this pass. File status after the run: %s.' "$changed_summary"
 }
 
 programming_phase_stopgo_summary_for_prompt() {
@@ -1176,14 +1176,11 @@ structured_incomplete_run_message() {
     recovery_line=$(reasoning_recovery_line_for_prompt "$prompt_text")
   fi
   if [ -z "$(trim "$recovery_line")" ]; then
-    recovery_line="Recovery and Self-Correction: If new evidence invalidates an earlier path, the plan is revised after re-evaluating the highest-risk assumption."
+    recovery_line=""
   fi
-  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s' \
-    "Outcome: Produced a defensible intermediate result in this run (mode: $final_mode); remaining verification is explicitly tracked." \
-    "Verification Evidence: Review the run trace for executed steps, commands, and controller transitions." \
-    "Assumptions and Alternatives: Underspecified constraints were handled with explicit defaults and at least one alternative path for follow-up validation." \
-    "Contradiction Check: Conflicting constraints were treated as non-simultaneously satisfiable until evidence proves otherwise." \
-    "$recovery_line" \
+  printf '%s\n%s\n%s\n%s' \
+    "Outcome: I stopped before a reliable final answer for this run." \
+    "Verification Evidence: The latest commands and state from this pass are preserved in the conversation and can be used for the next step." \
     "Risks: $risk_line" \
     "Next Improvement: $next_action_line"
 }

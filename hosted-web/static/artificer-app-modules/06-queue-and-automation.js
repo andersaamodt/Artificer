@@ -306,6 +306,10 @@
     tick();
   }
 
+  function startQueueResumeWatch(workspaceId, conversationId) {
+    startApprovalResumeWatch(workspaceId, conversationId);
+  }
+
   function resumeConversationQueueNow(workspaceId, conversationId) {
     var wsId = String(workspaceId || "");
     var convId = String(conversationId || "");

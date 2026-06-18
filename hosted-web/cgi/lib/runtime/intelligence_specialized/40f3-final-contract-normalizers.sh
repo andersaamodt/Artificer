@@ -486,6 +486,10 @@ normalize_adversarial_final_contract() {
     printf '%s' "$final_text"
     return 0
   fi
+  if output_is_intermediate_contract "$final_text"; then
+    printf '%s' "$final_text"
+    return 0
+  fi
 
   final_lower=$(printf '%s' "$final_text" | tr '[:upper:]' '[:lower:]')
   if ! printf '%s' "$final_lower" | grep -Eq 'assumption|assume'; then
@@ -554,6 +558,10 @@ normalize_verification_final_contract() {
   priority_line=$(reasoning_priority_line_for_prompt "$prompt_text")
   risk_register_line=$(reasoning_risk_register_line_for_prompt "$prompt_text")
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -638,6 +646,10 @@ normalize_claim_evidence_completeness_contract() {
     printf '%s' "$final_text"
     return 0
   fi
+  if output_is_intermediate_contract "$final_text"; then
+    printf '%s' "$final_text"
+    return 0
+  fi
 
   command_anchor_summary=$(command_evidence_anchor_summary "$loop_summary_text")
   if [ -z "$(trim "$command_anchor_summary")" ]; then
@@ -703,6 +715,10 @@ normalize_high_risk_fail_closed_contract() {
   esac
 
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -778,6 +794,10 @@ normalize_cross_domain_final_contract() {
   prompt_text=$2
   min_axes=3
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -926,6 +946,10 @@ normalize_recovery_final_contract() {
     printf '%s' "$final_text"
     return 0
   fi
+  if output_is_intermediate_contract "$final_text"; then
+    printf '%s' "$final_text"
+    return 0
+  fi
   final_text=$(printf '%s\n' "$final_text" | awk \
     -v recovery_line="$recovery_line" \
     -v replan_line="$replan_line" \
@@ -978,6 +1002,10 @@ normalize_assumption_revision_final_contract() {
     printf '%s' "$final_text"
     return 0
   fi
+  if output_is_intermediate_contract "$final_text"; then
+    printf '%s' "$final_text"
+    return 0
+  fi
   final_lower=$(printf '%s' "$final_text" | tr '[:upper:]' '[:lower:]')
   if ! printf '%s' "$final_lower" | grep -Eq 'initial assumption:'; then
     final_text=$(printf '%s\nInitial Assumption: For this scenario (%s), state the first plausible assumption that guided the initial approach.' "$final_text" "$scenario_ref")
@@ -1005,6 +1033,10 @@ normalize_decision_final_contract() {
   fallback_line=$(reasoning_fallback_line_for_prompt "$prompt_text")
   disconfirming_line=$(reasoning_disconfirming_line_for_prompt "$prompt_text")
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -1051,6 +1083,10 @@ normalize_decision_final_contract() {
 normalize_ambiguity_final_contract() {
   final_text=$(trim "$1")
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -1120,6 +1156,10 @@ normalize_scenario_depth_final_contract() {
     prompt_tokens_csv=$(printf '%s' "$prompt_focus" | tr '[:upper:]' '[:lower:]')
   fi
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi
@@ -1480,6 +1520,10 @@ normalize_source_quality_contradiction_contract() {
   fi
 
   if [ -z "$final_text" ] || [ "$final_text" = "NONE" ]; then
+    printf '%s' "$final_text"
+    return 0
+  fi
+  if output_is_intermediate_contract "$final_text"; then
     printf '%s' "$final_text"
     return 0
   fi

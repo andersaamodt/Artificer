@@ -132,7 +132,8 @@ required = {
     "persistent_memory": "compiled-core",
     "background_agents": "compiled-core",
     "image_generation": "compiled-core-adapter",
-    "macos_control": "compiled-core",
+    "vision_recognition": "compiled-core-provider-adapter",
+    "desktop_control": "compiled-core-provider-adapter",
     "governed_work_kernel": "external-executable",
     "governed_transforms": "hosted-runtime-plus-external-kernel",
     "programming_workflow": "hosted-runtime",
@@ -285,7 +286,7 @@ grep 'scripts/artificer-native-backend.sh image-generate' "$run_context_path" >/
   printf '%s\n' "run context did not include mediated image generation command guidance" >&2
   exit 1
 }
-grep 'scripts/artificer-native-backend.sh macos-control-click' "$run_context_path" >/dev/null || {
+grep 'scripts/artificer-native-backend.sh desktop-control-click' "$run_context_path" >/dev/null || {
   printf '%s\n' "run context did not include mediated desktop control command guidance" >&2
   exit 1
 }
@@ -294,8 +295,8 @@ grep '"path":' "$tmp_state/run-context.json" >/dev/null || {
   exit 1
 }
 
-ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" macos-control-status | grep '"click"' >/dev/null || {
-  printf '%s\n' "macOS control status did not report the theurgy adapter" >&2
+ARTIFICER_STATE_ROOT="$tmp_state" run_with_timeout "$command_timeout_sec" sh "$repo_root/scripts/artificer-native-backend.sh" desktop-control-status | grep '"click"' >/dev/null || {
+  printf '%s\n' "desktop control status did not report the provider adapter" >&2
   exit 1
 }
 

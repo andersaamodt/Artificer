@@ -266,6 +266,9 @@ prompt_prefers_freeform_reasoning_followup_memo() {
   conv_dir=${2:-}
   [ -n "$conv_dir" ] || return 1
   [ -d "$conv_dir" ] || return 1
+  if prompt_is_approval_resume_programming_followup "$prompt_text"; then
+    return 1
+  fi
   prompt_text_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   if prompt_prefers_document_revision_task "$prompt_text_lower"; then
     return 1
@@ -850,6 +853,9 @@ reasoning_followup_fragment_delta_present() {
 prompt_prefers_reasoning_followup_contract() {
   prompt_text=$1
   conv_dir=${2:-}
+  if prompt_is_approval_resume_programming_followup "$prompt_text"; then
+    return 1
+  fi
   prompt_text_lower=$(printf '%s' "$prompt_text" | tr '[:upper:]' '[:lower:]')
   prompt_primary=$(printf '%s' "$prompt_text_lower" | sed '/assay execution scope:/,$d')
   if [ -z "$(trim "$prompt_primary")" ]; then
@@ -1203,7 +1209,7 @@ reasoning_followup_value_needs_upgrade() {
   if printf '%s' "$current_lower" | grep -Eq 'revise that same|revise the same|same read because|same plan because|same strategy because|same incident call because|same call because|same recommendation because'; then
     return 0
   fi
-  if printf '%s' "$current_lower" | grep -Eq 'cross-domain integrated reasoning|produced a defensible intermediate result|verification evidence:[[:space:]]*review the run trace|current scenario|scenario anchors'; then
+  if printf '%s' "$current_lower" | grep -Eq 'cross-domain integrated reasoning|produced a defensible intermediate result|i stopped before a reliable final answer|i stopped before a reliable finish|verification evidence:[[:space:]]*the concrete work from this pass is preserved|current scenario|scenario anchors'; then
     return 0
   fi
   if [ -n "$(trim "$prior_lower")" ] && [ "$current_lower" = "$prior_lower" ]; then
@@ -1860,4 +1866,3 @@ $(reasoning_followup_generated_line_for_label "Evidence Delta" "$prompt_text")"
   fi
   printf '%s' "$(trim "$exact_text")"
 }
-

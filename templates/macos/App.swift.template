@@ -54,7 +54,7 @@ private func textLooksLikeOperationalTrace(_ text: String) -> Bool {
      raw.range(of: agentModePattern, options: .regularExpression) != nil {
     return true
   }
-  let operationalTracePattern = #"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]|^Goal:|^Subgoals:|^Run mode directive:|^Changes made this run|^Outcome:|^Verification Evidence:|^Risks:|^Next Improvement:"#
+  let operationalTracePattern = #"(?m)^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\]|^Goal:|^Subgoals:|^Run mode directive:|^Changes made this run"#
   return raw.range(of: operationalTracePattern, options: .regularExpression) != nil
 }
 
@@ -978,6 +978,33 @@ private struct WorkspaceSidebar: View {
 
       Divider()
 
+      if !model.projects.isEmpty {
+        HStack(spacing: 6) {
+          Image(systemName: "magnifyingglass")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+          TextField("Filter threads", text: $model.sidebarSearchText)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+          if !model.sidebarSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button {
+              model.sidebarSearchText = ""
+            } label: {
+              Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Clear thread filter")
+          }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+      }
+
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 4) {
           if model.projects.isEmpty && model.statusMessage == "Loading threads..." {
@@ -1278,6 +1305,7 @@ private struct ChronoSessionTreeRow: View {
     }
     .buttonStyle(.plain)
     .help("Open thread")
+    .accessibilityLabel(Text("\(entry.session.title.isEmpty ? entry.session.id : entry.session.title), \(entry.project.name)"))
   }
 }
 
@@ -1484,6 +1512,7 @@ private struct SessionTreeRow: View {
       model.sidebarDragProvider(kind: "session", projectID: project.id, sessionID: session.id)
     }
     .onDrop(of: [UTType.plainText], delegate: SidebarSessionDropDelegate(model: model, projectID: project.id, sessionID: session.id))
+    .accessibilityLabel(Text(session.title.isEmpty ? session.id : session.title))
   }
 
   private var indicatorColor: Color {
@@ -2361,9 +2390,10 @@ private struct MessageView: View {
     if let markerRange = raw.range(of: "...done thinking.") {
       let trace = raw[..<markerRange.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
       let answer = raw[markerRange.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !answer.isEmpty else { return nil }
       return (String(trace), String(answer))
     }
-    return (raw, "")
+    return nil
   }
 }
 
@@ -3941,6 +3971,11 @@ private final class PromptNSTextView: NSTextView {
       return activeInstance.string
     }
     return latestKnownText
+  }
+
+  class func replaceCurrentComposerText(_ text: String) {
+    latestKnownText = text
+    activeInstance?.string = text
   }
 
   private func trackAsActiveComposer() {
@@ -6759,6 +6794,7 @@ private final class ArtificerModel: ObservableObject {
   @Published var organizeMode = "project"
   @Published var organizeSort = "updated"
   @Published var organizeShow = "all"
+  @Published var sidebarSearchText = ""
   @Published var showingGitDiff = false
   @Published var showingCommitDialog = false
   @Published var showingBranchDialog = false
@@ -7005,6 +7041,10 @@ private final class ArtificerModel: ObservableObject {
     return "\(modeLabel) · \(sortLabel) · \(showLabel)"
   }
 
+  private var sidebarSearchNormalized: String {
+    sidebarSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
   var modelFooterSummary: String {
     let active = activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
     if !active.isEmpty {
@@ -7040,11 +7080,17 @@ private final class ArtificerModel: ObservableObject {
 
   var visibleProjectsForSidebar: [Project] {
     let sortedProjects = sortedProjectsForSidebar(projects)
-    guard organizeShow != "all" else {
-      return sortedProjects
-    }
     return sortedProjects.filter { project in
-      project.id == selectedProjectID || !visibleSessionsForSidebar(project).isEmpty
+      if sidebarSearchNormalized.isEmpty {
+        if organizeShow == "all" {
+          return true
+        }
+        return project.id == selectedProjectID || !visibleSessionsForSidebar(project).isEmpty
+      }
+      if project.id == selectedProjectID {
+        return true
+      }
+      return projectMatchesSidebarSearch(project) || !visibleSessionsForSidebar(project).isEmpty
     }
   }
 
@@ -7230,8 +7276,33 @@ private final class ArtificerModel: ObservableObject {
 
   func visibleSessionsForSidebar(_ project: Project) -> [SessionSummary] {
     sortedSessionsForSidebar(sessionsByProject[project.id] ?? [], projectID: project.id).filter { session in
-      sessionMatchesOrganizeShow(projectID: project.id, session)
+      sessionMatchesOrganizeShow(projectID: project.id, session) &&
+        sessionMatchesSidebarSearch(project: project, session: session)
     }
+  }
+
+  private func projectMatchesSidebarSearch(_ project: Project) -> Bool {
+    let search = sidebarSearchNormalized
+    guard !search.isEmpty else { return true }
+    if project.name.lowercased().contains(search) {
+      return true
+    }
+    return projectPathDisplayName(project).lowercased().contains(search)
+  }
+
+  private func sessionMatchesSidebarSearch(project: Project, session: SessionSummary) -> Bool {
+    let search = sidebarSearchNormalized
+    guard !search.isEmpty else { return true }
+    if session.title.lowercased().contains(search) {
+      return true
+    }
+    if session.model.lowercased().contains(search) {
+      return true
+    }
+    if projectMatchesSidebarSearch(project) {
+      return true
+    }
+    return sidebarRelativeUpdated(session).lowercased().contains(search)
   }
 
   func hasWorkspaceDraft(_ project: Project) -> Bool {
@@ -8146,6 +8217,30 @@ private final class ArtificerModel: ObservableObject {
     sessionDetailsByKey[archiveKey(projectID: session.workspaceID, sessionID: session.id)] = session
   }
 
+  private func preserveLiveTraceIfNeeded(_ incoming: SessionDetail) -> SessionDetail {
+    let key = archiveKey(projectID: incoming.workspaceID, sessionID: incoming.id)
+    let currentSelection: SessionDetail?
+    if selectedSession?.workspaceID == incoming.workspaceID, selectedSession?.id == incoming.id {
+      currentSelection = selectedSession
+    } else {
+      currentSelection = nil
+    }
+    let existing = currentSelection ?? sessionDetailsByKey[key]
+    guard let existing else { return incoming }
+    guard shouldPreserveLiveTrace(from: existing, over: incoming) else { return incoming }
+    return mergeTrace(existing.trace, into: incoming)
+  }
+
+  private func shouldPreserveLiveTrace(from existing: SessionDetail, over incoming: SessionDetail) -> Bool {
+    guard existing.workspaceID == incoming.workspaceID, existing.id == incoming.id else { return false }
+    guard existing.hasLiveTraceState else { return false }
+    guard incoming.hasLiveTraceState else { return false }
+    if incoming.trace.hasVisibleLiveState {
+      return false
+    }
+    return existing.trace.hasVisibleLiveState
+  }
+
   private func mergeTrace(_ trace: RunTrace, into session: SessionDetail) -> SessionDetail {
     SessionDetail(
       id: session.id,
@@ -8318,6 +8413,11 @@ private final class ArtificerModel: ObservableObject {
     updateActivePromptDraft(liveText)
   }
 
+  private func replaceActiveComposerText(_ text: String) {
+    prompt = text
+    PromptNSTextView.replaceCurrentComposerText(text)
+  }
+
   func restorePromptDraft(for session: SessionDetail) {
     activeDraftProjectID = nil
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
@@ -8331,7 +8431,7 @@ private final class ArtificerModel: ObservableObject {
 
   func clearPromptDraft(projectID: String, sessionID: String) {
     draftSaveTask?.cancel()
-    promptDraftsBySessionKey.removeValue(forKey: archiveKey(projectID: projectID, sessionID: sessionID))
+    promptDraftsBySessionKey[archiveKey(projectID: projectID, sessionID: sessionID)] = ""
     Task { await persistComposerDraft(projectID: projectID, sessionID: sessionID, draftProjectID: nil, text: "") }
   }
 
@@ -8450,6 +8550,9 @@ private final class ArtificerModel: ObservableObject {
           event.status == "running" else { return nil }
     let preview = event.displayStreamPreview.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !preview.isEmpty else { return nil }
+    if preview == "Thinking..." {
+      return nil
+    }
     return preview
   }
 
@@ -8794,22 +8897,6 @@ private final class ArtificerModel: ObservableObject {
         }
       }
     }
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
-      let xdgURL = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
-        .appendingPathComponent("artificer", isDirectory: true)
-      if startupStateRootLooksUsable(xdgURL) {
-        return cacheStartupStateRoot(xdgURL)
-      }
-    } else {
-      let defaultURL = home
-        .appendingPathComponent(".local", isDirectory: true)
-        .appendingPathComponent("state", isDirectory: true)
-        .appendingPathComponent("artificer", isDirectory: true)
-      if startupStateRootLooksUsable(defaultURL) {
-        return cacheStartupStateRoot(defaultURL)
-      }
-    }
     if let script = Backend.scriptURL() {
       let process = Process()
       process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -8827,6 +8914,22 @@ private final class ArtificerModel: ObservableObject {
         }
       } catch {
         // Fall through to the bundled helper and local-state fallbacks.
+      }
+    }
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    if let xdgStateHome = environment["XDG_STATE_HOME"], !xdgStateHome.isEmpty {
+      let xdgURL = URL(fileURLWithPath: xdgStateHome, isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
+      if startupStateRootLooksUsable(xdgURL) {
+        return cacheStartupStateRoot(xdgURL)
+      }
+    } else {
+      let defaultURL = home
+        .appendingPathComponent(".local", isDirectory: true)
+        .appendingPathComponent("state", isDirectory: true)
+        .appendingPathComponent("artificer", isDirectory: true)
+      if startupStateRootLooksUsable(defaultURL) {
+        return cacheStartupStateRoot(defaultURL)
       }
     }
     let wizardryDir = environment["WIZARDRY_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
@@ -9405,7 +9508,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func loadCoreDesktopControl() async {
-    if let status = decode(CoreDesktopControlStatusResponse.self, from: await runBackend("macos-control-status", trackBusy: false)) {
+    if let status = decode(CoreDesktopControlStatusResponse.self, from: await runBackend("desktop-control-status", trackBusy: false)) {
       coreDesktopControlStatus = status
     }
   }
@@ -9451,21 +9554,21 @@ private final class ArtificerModel: ObservableObject {
     let result: CommandResult
     switch action {
     case "open-url":
-      result = await runBackend("macos-control-open-url", coreDesktopOpenURLDraft)
+      result = await runBackend("desktop-control-open-url", coreDesktopOpenURLDraft)
     case "open-app":
-      result = await runBackend("macos-control-open-app", coreDesktopOpenAppDraft)
+      result = await runBackend("desktop-control-open-app", coreDesktopOpenAppDraft)
     case "reveal-path":
-      result = await runBackend("macos-control-reveal-path", coreDesktopRevealPathDraft)
+      result = await runBackend("desktop-control-reveal-path", coreDesktopRevealPathDraft)
     case "type-text":
-      result = await runBackend("macos-control-type-text", coreDesktopTypeTextDraft)
+      result = await runBackend("desktop-control-type-text", coreDesktopTypeTextDraft)
     case "keystroke":
-      result = await runBackend("macos-control-keystroke", coreDesktopKeyDraft)
+      result = await runBackend("desktop-control-keystroke", coreDesktopKeyDraft)
     case "click":
-      result = await runBackend("macos-control-click", coreDesktopClickXDraft, coreDesktopClickYDraft)
+      result = await runBackend("desktop-control-click", coreDesktopClickXDraft, coreDesktopClickYDraft)
     case "scroll":
-      result = await runBackend("macos-control-scroll", coreDesktopScrollDraft)
+      result = await runBackend("desktop-control-scroll", coreDesktopScrollDraft)
     case "snapshot":
-      result = await runBackend("macos-control-snapshot")
+      result = await runBackend("desktop-control-snapshot")
     default:
       return
     }
@@ -9758,14 +9861,15 @@ private final class ArtificerModel: ObservableObject {
     }
     guard let response = decode(SessionResponse.self, from: result) else { return }
     guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
-    cacheSessionDetail(response.session)
-    cacheSessionDetail(response.session)
-    selectedSession = response.session
-    reconcilePendingPrompts(with: response.session)
-    upsertSession(response.session.summary, in: projectID, replacing: nil)
+    let mergedSession = preserveLiveTraceIfNeeded(response.session)
+    cacheSessionDetail(mergedSession)
+    cacheSessionDetail(mergedSession)
+    selectedSession = mergedSession
+    reconcilePendingPrompts(with: mergedSession)
+    upsertSession(mergedSession.summary, in: projectID, replacing: nil)
     sessions = sessionsByProject[projectID] ?? sessions
     if shouldRestoreComposerDraft {
-      restorePromptDraft(for: response.session)
+      restorePromptDraft(for: mergedSession)
     }
     Task { [weak self] in
       await self?.loadQueueItems()
@@ -10241,7 +10345,7 @@ private final class ArtificerModel: ObservableObject {
     }
     let attachmentIDs = pendingAttachments.map(\.id).joined(separator: ",")
     setPendingPrompt(projectID: projectID, sessionID: sessionID, content: text, status: "Sending message...")
-    prompt = ""
+    replaceActiveComposerText("")
     pendingAttachments.removeAll()
     let result = await runBackend(
       "session-message",
@@ -10260,26 +10364,29 @@ private final class ArtificerModel: ObservableObject {
       reasoningEffort,
       runMode == "assistant" ? assistantModeID : ""
     )
-    guard let messageResponse = decode(SessionResponse.self, from: result) else {
+    guard let messageResponse = decode(SessionMessageResponse.self, from: result), messageResponse.success else {
       setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Send failed.")
       if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        prompt = originalPrompt
+        replaceActiveComposerText(originalPrompt)
       }
       if pendingAttachments.isEmpty {
         pendingAttachments = originalAttachments
       }
+      updateActivePromptDraft(prompt)
       statusMessage = "Message was not sent."
       return
     }
-    selectedSession = messageResponse.session
-    reconcilePendingPrompts(with: messageResponse.session)
-    upsertSession(messageResponse.session.summary, in: projectID, replacing: nil)
+    let mergedSession = preserveLiveTraceIfNeeded(messageResponse.session)
+    selectedSession = mergedSession
+    reconcilePendingPrompts(with: mergedSession)
+    upsertSession(mergedSession.summary, in: projectID, replacing: nil)
     sessions = sessionsByProject[projectID] ?? sessions
     if let draftProjectID {
       clearWorkspaceDraft(projectID: draftProjectID)
       draftModelsByProject[draftProjectID] = nil
     }
     clearPromptDraft(projectID: projectID, sessionID: sessionID)
+    replaceActiveComposerText("")
     statusMessage = runAfterQueue ? "Prompt queued; running next item." : "Prompt queued."
     if runAfterQueue {
       setPendingPromptStatus(projectID: projectID, sessionID: sessionID, status: "Queued; thinking...")
@@ -10318,11 +10425,12 @@ private final class ArtificerModel: ObservableObject {
     defer { stopSubmissionRefresh() }
     let result = await runBackend("session-run-next", projectID, sessionID)
     if let response = decode(SessionRunNextResponse.self, from: result) {
-      cacheSessionDetail(response.session)
-      selectedSession = response.session
-      reconcilePendingPrompts(with: response.session)
+      let mergedSession = preserveLiveTraceIfNeeded(response.session)
+      cacheSessionDetail(mergedSession)
+      selectedSession = mergedSession
+      reconcilePendingPrompts(with: mergedSession)
       await loadQueueItems()
-      if response.hasItem || response.session.queue.running > 0 || response.session.queue.pending > 0 {
+      if response.hasItem || mergedSession.queue.running > 0 || mergedSession.queue.pending > 0 {
         await loadAllSessions(status: nil)
         await loadGitStatusAndBranches()
         statusMessage = statusWhenDone
@@ -13042,6 +13150,24 @@ private struct SessionResponse: Decodable {
   let session: SessionDetail
 }
 
+private struct SessionMessageResponse: Decodable {
+  let success: Bool
+  let itemID: String
+  let session: SessionDetail
+
+  enum CodingKeys: String, CodingKey {
+    case success, session
+    case itemID = "item_id"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = container.decodeFlexibleBool(forKey: .success, defaultValue: true)
+    itemID = (try? container.decode(String.self, forKey: .itemID)) ?? ""
+    session = try container.decode(SessionDetail.self, forKey: .session)
+  }
+}
+
 private struct SessionRunNextResponse: Decodable {
   let success: Bool
   let hasItem: Bool
@@ -13242,6 +13368,12 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
     }
   }
 
+  var hasLiveTraceState: Bool {
+    queue.running > 0 ||
+      queue.lastStatus == "running" ||
+      trace.hasVisibleLiveState
+  }
+
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(String.self, forKey: .id)
@@ -13365,6 +13497,14 @@ private struct RunTrace: Decodable, Hashable {
     runningStartedAt = try? container.decodeIfPresent(String.self, forKey: .runningStartedAt)
     events = (try? container.decode([RunEvent].self, forKey: .events)) ?? []
   }
+
+  var hasVisibleLiveState: Bool {
+    !activeStreamSession.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+      !runningEventID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+      events.contains(where: { event in
+        event.normalizedStatus == "running" && event.hasDisplayContent
+      })
+  }
 }
 
 private struct RunEvent: Identifiable, Decodable, Hashable {
@@ -13417,7 +13557,7 @@ private struct RunEvent: Identifiable, Decodable, Hashable {
   var shouldShowTranscriptFooter: Bool {
     if hasGitChanges { return true }
     switch normalizedStatus {
-    case "running", "error", "awaiting_approval", "awaiting_decision", "cancelled":
+    case "error", "awaiting_approval", "awaiting_decision", "cancelled":
       return true
     default:
       return false
@@ -13426,7 +13566,7 @@ private struct RunEvent: Identifiable, Decodable, Hashable {
 
   var shouldShowFooterStatusLine: Bool {
     switch normalizedStatus {
-    case "running", "error", "awaiting_approval", "awaiting_decision", "cancelled":
+    case "error", "awaiting_approval", "awaiting_decision", "cancelled":
       return true
     default:
       return false
@@ -13435,7 +13575,7 @@ private struct RunEvent: Identifiable, Decodable, Hashable {
 
   var shouldShowFooterStreamPreview: Bool {
     switch normalizedStatus {
-    case "running", "error":
+    case "error":
       return true
     default:
       return false

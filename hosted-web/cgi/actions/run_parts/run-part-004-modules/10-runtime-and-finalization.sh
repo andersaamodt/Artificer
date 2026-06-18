@@ -2379,7 +2379,7 @@ EOF
         decision_requested=1
         decision_surface_category="external-action-gate"
       fi
-      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$user_message_text" "$active_run_mode" "$contract_file"; then
+      if [ "$decision_requested" -eq 0 ] && [ "$suppress_assay_decision_requests" -ne 1 ] && decision_prompt_missing_inputs_should_pause "$augmented_user_prompt" "$active_run_mode" "$contract_file"; then
         if prompt_requests_autonomous_defaults "$user_message_text" || printf '%s' "$augmented_user_prompt" | grep -q '^Pursue this active Artificer goal:'; then
           append_failure_entry "$failures_file" "decision-request-iteration-$iteration" \
             "Suppressed missing-input decision due autonomous-default directive" \
@@ -4544,6 +4544,7 @@ Recovered controller output cannot complete the run; requesting one clean struct
         run_budget_remaining=0
       fi
       if [ "$next_mode" != "DONE" ] && {
+        { programming_prompt_is_source_contract_verification "$augmented_user_prompt" || programming_prompt_requests_native_mobile_external_evidence_refresh "$augmented_user_prompt"; } ||
         [ "$controller_format_recovery_streak" -ge 2 ] ||
         [ "$controller_format_recovery_total" -ge 3 ] ||
         { [ "$controller_format_done_block_total" -ge 1 ] && [ "$run_budget_remaining" -le 25 ]; };
@@ -4561,7 +4562,7 @@ Recovered controller output cannot complete the run; requesting one clean struct
           fi
           if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
             if [ "${general_chat_prompt:-0}" = "1" ]; then
-              assistant_output="I couldn't turn that into a clean reply this run."
+              assistant_output="I couldn't get a clean answer out in this pass. Please run it again."
             else
               assistant_output=$(structured_incomplete_run_message \
                 "$state_mode" \

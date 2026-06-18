@@ -18,7 +18,8 @@ run_path_command_compat() {
   cmd_name=$1
   shift
   cmd_path=$(command -v "$cmd_name" 2>/dev/null || true)
-  if [ -n "$cmd_path" ] && [ -f "$cmd_path" ]; then
+  [ -n "$cmd_path" ] || return 127
+  if [ -f "$cmd_path" ]; then
     sh "$cmd_path" "$@"
     return $?
   fi
@@ -63,7 +64,13 @@ if [ "$request_method" = "POST" ]; then
   fi
 fi
 
-data_root=${ARTIFICER_DATA_ROOT:-$(default_artificer_data_root)}
+if [ -n "${ARTIFICER_DATA_ROOT-}" ]; then
+  data_root=$ARTIFICER_DATA_ROOT
+elif data_root=$(run_path_command_compat get-site-data-dir "artificer" 2>/dev/null); then
+  :
+else
+  data_root=${ARTIFICER_STATE_ROOT:-$(default_artificer_data_root)}
+fi
 workspaces_dir="$data_root/workspaces"
 git_settings_dir="$data_root/git"
 selected_ssh_pub_file="$git_settings_dir/selected_ssh_pub"
@@ -296,6 +303,33 @@ end try
 EOF
 }
 
+pick_workspace_path_linux() {
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --file-selection --directory --title "Select workspace folder"
+    return $?
+  fi
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --getexistingdirectory "$HOME"
+    return $?
+  fi
+  return 1
+}
+
+pick_workspace_path() {
+  os_name=$(uname -s 2>/dev/null || printf unknown)
+  case "$os_name" in
+    Darwin)
+      pick_workspace_path_macos
+      ;;
+    Linux)
+      pick_workspace_path_linux
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 pick_ssh_pub_path_macos() {
   if ! command -v osascript >/dev/null 2>&1; then
     return 1
@@ -318,6 +352,33 @@ on error
   end try
 end try
 EOF
+}
+
+pick_ssh_pub_path_linux() {
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --file-selection --title "Select SSH public key (.pub)" --filename "$HOME/.ssh/"
+    return $?
+  fi
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --getopenfilename "$HOME/.ssh" "*.pub|SSH public keys"
+    return $?
+  fi
+  return 1
+}
+
+pick_ssh_pub_path() {
+  os_name=$(uname -s 2>/dev/null || printf unknown)
+  case "$os_name" in
+    Darwin)
+      pick_ssh_pub_path_macos
+      ;;
+    Linux)
+      pick_ssh_pub_path_linux
+      ;;
+    *)
+      return 1
+      ;;
+  esac
 }
 
 selected_ssh_pub_path() {

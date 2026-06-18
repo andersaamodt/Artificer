@@ -1770,7 +1770,7 @@ browser_image_run_compose_prompt() {
   prompt_text=$1
   runtime_output=$2
   cat <<EOF
-Investigate this bounded browser/image/runtime issue. Use the attached Safari screenshot for Image Evidence, the browser snapshot already embedded in the prompt for Browser Evidence, and the runtime helper output below for Runtime Evidence.
+Investigate this bounded browser/image/runtime issue. Use the attached browser screenshot for Image Evidence, the browser snapshot already embedded in the prompt for Browser Evidence, and the runtime helper output below for Runtime Evidence.
 
 Respond in exactly five lines starting with \`Browser Evidence:\`, \`Image Evidence:\`, \`Runtime Evidence:\`, \`Root Cause:\`, and \`Next Action:\`.
 

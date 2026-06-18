@@ -655,7 +655,7 @@ assay_normalize_assistant_output() {
   fi
 
   if assay_output_has_required_sections "$raw_output"; then
-    if ! printf '%s' "$raw_output" | grep -Eqi '^Outcome:[[:space:]]+I couldn.t complete|^Outcome:[[:space:]]+Progress was made.*not yet finalized|^Outcome:[[:space:]]+Concrete progress was delivered.*final hardening|^Outcome:[[:space:]]+Produced a defensible intermediate result.*remaining verification|^Outcome:[[:space:]]+Starting investigation|^Outcome:[[:space:]]+Started investigation'; then
+    if ! printf '%s' "$raw_output" | grep -Eqi '^Outcome:[[:space:]]+I couldn.t complete|^Outcome:[[:space:]]+Progress was made.*not yet finalized|^Outcome:[[:space:]]+Concrete progress was delivered.*final hardening|^Outcome:[[:space:]]+Produced a defensible intermediate result.*remaining verification|^Outcome:[[:space:]]+Run was interrupted before full completion|^Outcome:[[:space:]]+I stopped before a reliable final answer|^Outcome:[[:space:]]+I stopped before a reliable finish|^Outcome:[[:space:]]+Starting investigation|^Outcome:[[:space:]]+Started investigation'; then
       normalized_output=$(assay_apply_reasoning_contracts "$raw_output" "$prompt_text" "$adversarial_required" "$cross_domain_required" "$recovery_required" "$decision_required" "$assumption_revision_required")
       assay_ensure_runtime_evidence "$normalized_output" "$runtime_line"
       return 0
@@ -694,7 +694,7 @@ assay_normalize_assistant_output() {
   fi
 
   risk_line=$(reasoning_risk_line_for_prompt "$prompt_text" "$final_mode")
-  verification_line="Verification Evidence: Review the run trace for executed steps, commands, and controller transitions."
+  verification_line="Verification Evidence: The concrete work from this pass is preserved with its latest commands and state."
   if assay_prefers_scenario_reasoning_normalization "$prompt_text"; then
     verification_line=$(assay_reasoning_verification_line_for_prompt "$prompt_text")
   fi

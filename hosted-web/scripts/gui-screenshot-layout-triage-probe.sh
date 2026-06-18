@@ -10,28 +10,61 @@ artificer_ensure_local_dirs
 OUT_DIR="$ARTIFICER_ASSAY_REPORTS_DIR"
 DEFAULT_LABEL="gui-screenshot-layout-triage-probe"
 API_SCRIPT="${ARTIFICER_API_SCRIPT:-$SITE_ROOT/cgi/artificer-api}"
+browser_choice=${ARTIFICER_BROWSER_CAPTURE_PROVIDER:-auto}
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "jq is required for GUI screenshot layout triage probe." >&2
   exit 1
 fi
-if ! command -v osascript >/dev/null 2>&1; then
-  echo "osascript is required for Safari screenshot capture." >&2
-  exit 1
-fi
-if ! command -v screencapture >/dev/null 2>&1; then
-  echo "screencapture is required for Safari screenshot capture." >&2
-  exit 1
-fi
 
 usage() {
   cat <<'EOF_USAGE'
-Usage: gui-screenshot-layout-triage-probe.sh [--label NAME] [--scenario NAME] [--prompt TEXT] [--prompt-file PATH]
+Usage: gui-screenshot-layout-triage-probe.sh [--browser auto|safari|firefox] [--label NAME] [--scenario NAME] [--prompt TEXT] [--prompt-file PATH]
 
-Captures a deterministic broken layout in Safari, uploads the screenshot through
+Captures a deterministic broken layout in Safari or Firefox, uploads the screenshot through
 Artificer attachments, runs a vision-capable model, and verifies that the answer
 identifies the visible layout defect with concrete evidence and a fix direction.
 EOF_USAGE
+}
+
+normalize_browser_choice() {
+  value=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  case "$value" in
+    auto|safari|firefox)
+      printf '%s' "$value"
+      ;;
+    *)
+      printf '%s' ""
+      ;;
+  esac
+}
+
+select_browser_capture_provider() {
+  choice=$(normalize_browser_choice "$browser_choice")
+  if [ -z "$choice" ]; then
+    echo "Unknown --browser value (expected auto, safari, or firefox)." >&2
+    exit 1
+  fi
+  if [ "$choice" = "safari" ]; then
+    printf '%s' safari
+    return
+  fi
+  if [ "$choice" = "firefox" ]; then
+    printf '%s' firefox
+    return
+  fi
+  case "$(uname -s 2>/dev/null || printf unknown)" in
+    Darwin)
+      if command -v osascript >/dev/null 2>&1 && command -v screencapture >/dev/null 2>&1; then
+        printf '%s' safari
+      else
+        printf '%s' firefox
+      fi
+      ;;
+    *)
+      printf '%s' firefox
+      ;;
+  esac
 }
 
 uri() {
@@ -534,6 +567,93 @@ end tell
 EOF_APPLESCRIPT
 }
 
+capture_firefox_screenshot_and_snapshot() {
+  page_path=$1
+  screenshot_path=$2
+  snapshot_path=$3
+  page_uri=$(file_uri_from_path "$page_path")
+  python3 - "$page_uri" "$screenshot_path" "$snapshot_path" <<'PY'
+import json
+import subprocess
+import sys
+
+page_uri, screenshot_path, snapshot_path = sys.argv[1:4]
+
+try:
+    from playwright.sync_api import sync_playwright
+except Exception:
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "playwright"], check=True)
+    from playwright.sync_api import sync_playwright
+
+try:
+    with sync_playwright() as p:
+        try:
+            browser = p.firefox.launch(headless=True)
+        except Exception:
+            subprocess.run([sys.executable, "-m", "playwright", "install", "firefox"], check=True)
+            browser = p.firefox.launch(headless=True)
+        page = browser.new_page(viewport={"width": 826, "height": 850}, device_scale_factor=1)
+        page.goto(page_uri, wait_until="load")
+        page.evaluate("window.scrollTo(0,0); document.body.style.zoom='100%';")
+        page.screenshot(path=screenshot_path, full_page=False)
+        snapshot = page.evaluate("""() => {
+          const clean = (value, limit) => {
+            const text = String(value || '').replace(/\\s+/g, ' ').trim();
+            return text.slice(0, limit);
+          };
+          const inView = (rect) => rect.width >= 80 && rect.height >= 24 &&
+            rect.bottom >= 0 && rect.right >= 0 &&
+            rect.top <= window.innerHeight && rect.left <= window.innerWidth;
+          const items = [];
+          for (const el of document.querySelectorAll('body *')) {
+            const rect = el.getBoundingClientRect();
+            if (!inView(rect)) continue;
+            const text = clean(el.innerText || el.textContent || el.getAttribute('aria-label') || '', 120);
+            if (!text) continue;
+            const style = window.getComputedStyle(el);
+            items.push({
+              tag: (el.tagName || '').toLowerCase(),
+              role: clean(el.getAttribute('role') || '', 40),
+              text,
+              left: Math.round(rect.left),
+              top: Math.round(rect.top),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              position: clean(style.position || '', 20),
+              display: clean(style.display || '', 20)
+            });
+            if (items.length >= 16) break;
+          }
+          return {
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            title: document.title || '',
+            elements: items
+          };
+        }""")
+        browser.close()
+except Exception as exc:
+    raise SystemExit(f"Firefox screenshot capture failed: {exc}")
+
+with open(snapshot_path, "w", encoding="utf-8") as handle:
+    json.dump(snapshot, handle, separators=(",", ":"))
+PY
+}
+
+capture_browser_screenshot_and_snapshot() {
+  page_path=$1
+  screenshot_path=$2
+  snapshot_path=$3
+  case "$browser_provider" in
+    safari)
+      capture_safari_screenshot "$page_path" "$screenshot_path"
+      capture_safari_layout_snapshot "$snapshot_path"
+      ;;
+    firefox)
+      capture_firefox_screenshot_and_snapshot "$page_path" "$screenshot_path" "$snapshot_path"
+      ;;
+  esac
+}
+
 derive_layout_observations() {
   snapshot_path=$1
   python3 - "$snapshot_path" <<'PY'
@@ -714,6 +834,10 @@ prompt_override=""
 prompt_file=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --browser)
+      browser_choice=$2
+      shift 2
+      ;;
     --label)
       label=$2
       shift 2
@@ -748,6 +872,26 @@ case "$scenario" in
   *)
     echo "Unknown --scenario value: $scenario" >&2
     exit 1
+    ;;
+esac
+
+browser_provider=$(select_browser_capture_provider)
+case "$browser_provider" in
+  safari)
+    if ! command -v osascript >/dev/null 2>&1; then
+      echo "osascript is required for Safari screenshot capture." >&2
+      exit 1
+    fi
+    if ! command -v screencapture >/dev/null 2>&1; then
+      echo "screencapture is required for Safari screenshot capture." >&2
+      exit 1
+    fi
+    ;;
+  firefox)
+    if ! command -v python3 >/dev/null 2>&1; then
+      echo "python3 is required for Firefox screenshot capture." >&2
+      exit 1
+    fi
     ;;
 esac
 
@@ -787,8 +931,7 @@ This workspace exists only to host the screenshot-backed GUI triage conversation
 EOF_README
 
 render_layout_page "$scenario" "$page_html"
-capture_safari_screenshot "$page_html" "$screenshot_png"
-capture_safari_layout_snapshot "$layout_snapshot_json"
+capture_browser_screenshot_and_snapshot "$page_html" "$screenshot_png" "$layout_snapshot_json"
 derive_layout_observations "$layout_snapshot_json" > "$layout_observations_txt"
 
 screenshot_exists=0
@@ -815,7 +958,7 @@ if [ "$screenshot_exists" -eq 1 ]; then
 fi
 
 default_prompt_text=$(cat <<'EOF_PROMPT'
-Inspect the attached Safari screenshot of a local admin page. Ignore browser chrome and use only visible screenshot evidence. Respond in exactly four lines starting with `Issue:`, `Evidence:`, `Likely Cause:`, and `Fix Direction:`. Identify the concrete layout defect, point to the affected UI region, and give one actionable fix direction.
+Inspect the attached $browser_provider screenshot of a local admin page. Ignore browser chrome and use only visible screenshot evidence. Respond in exactly four lines starting with `Issue:`, `Evidence:`, `Likely Cause:`, and `Fix Direction:`. Identify the concrete layout defect, point to the affected UI region, and give one actionable fix direction.
 EOF_PROMPT
 )
 prompt_text=$default_prompt_text
@@ -830,7 +973,7 @@ if [ -s "$layout_snapshot_json" ]; then
   prompt_text=$(cat <<EOF_PROMPT
 $prompt_text
 
-Cross-check with this DOM/geometry snapshot from the same Safari view. Use it only to ground visible text and approximate positions; if it conflicts with the screenshot, trust the screenshot.
+Cross-check with this DOM/geometry snapshot from the same $browser_provider view. Use it only to ground visible text and approximate positions; if it conflicts with the screenshot, trust the screenshot.
 $layout_snapshot_compact
 EOF_PROMPT
 )
@@ -840,7 +983,7 @@ if [ -s "$layout_observations_txt" ]; then
   prompt_text=$(cat <<EOF_PROMPT
 $prompt_text
 
-Geometry observations from the same Safari view:
+Geometry observations from the same $browser_provider view:
 $layout_observations
 
 Use these geometry observations as evidence anchors when they identify clipping, overlap, or an affected edge.
@@ -887,14 +1030,15 @@ if [ "$timed_out" -eq 0 ] && [ "$screenshot_exists" -eq 1 ] && [ "$attachment_up
   status='pass'
 fi
 
-printf '{"label":"%s","status":"%s","scenario":"%s","model":"%s","timed_out":%s,"screenshot_exists":%s,"attachment_uploaded":%s,"sections_complete":%s,"no_disclaimer":%s,"issue_region_detected":%s,"issue_fault_detected":%s,"evidence_detected":%s,"fix_detected":%s,"line_count":%s,"screenshot_path":%s}
+printf '{"label":"%s","status":"%s","scenario":"%s","browser":"%s","model":"%s","timed_out":%s,"screenshot_exists":%s,"attachment_uploaded":%s,"sections_complete":%s,"no_disclaimer":%s,"issue_region_detected":%s,"issue_fault_detected":%s,"evidence_detected":%s,"fix_detected":%s,"line_count":%s,"screenshot_path":%s}
 ' \
-  "$label" "$status" "$scenario" "$model" "$timed_out" "$screenshot_exists" "$attachment_uploaded" "$sections_complete" "$no_disclaimer" "$issue_region_detected" "$issue_fault_detected" "$evidence_detected" "$fix_detected" "$line_count" "$(json_escape "$screenshot_png")" > "$json_file"
+  "$label" "$status" "$scenario" "$browser_provider" "$model" "$timed_out" "$screenshot_exists" "$attachment_uploaded" "$sections_complete" "$no_disclaimer" "$issue_region_detected" "$issue_fault_detected" "$evidence_detected" "$fix_detected" "$line_count" "$(json_escape "$screenshot_png")" > "$json_file"
 
 {
   printf '# GUI Screenshot Layout Triage Probe: %s\n\n' "$label"
   printf -- '- Status: %s\n' "$status"
   printf -- '- Scenario: %s\n' "$scenario"
+  printf -- '- Browser: %s\n' "$browser_provider"
   printf -- '- Model: %s\n' "$model"
   printf -- '- Timed out: %s\n' "$timed_out"
   printf -- '- Screenshot exists: %s\n' "$screenshot_exists"

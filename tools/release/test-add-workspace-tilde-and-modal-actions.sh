@@ -65,8 +65,8 @@ if [ "$cancel_line" -ge "$add_line" ]; then
   exit 1
 fi
 
-if ! grep -q 'apiGet("pick_workspace", {}, { timeoutMs: 900000 })' "$browse_file"; then
-  printf '%s\n' "workspace browse picker should use an extended timeout for native folder selection" >&2
+if ! grep -q 'apiGet("pick_workspace", { native_picker: "1" }, { timeoutMs: 900000 })' "$browse_file"; then
+  printf '%s\n' "workspace browse picker should explicitly request native selection with an extended timeout" >&2
   exit 1
 fi
 

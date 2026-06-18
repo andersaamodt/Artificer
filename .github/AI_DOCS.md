@@ -75,6 +75,11 @@
 - External providers, including image generators, must be explicit configuration. Do not hide remote services behind default behavior.
 - Platform control must expose status and permission readiness before write/control actions.
 - Full-system piloting must go through `artificer-core desktop-pilot` observe/plan/act/verify records. Keep pilot actions one bounded step at a time, gated by the Experimental feature switch, and backed by structured desktop-control primitives.
+- Desktop control is cross-platform by contract. Use `desktop-control-*` as the canonical backend/core surface; keep `macos-control-*` only as compatibility aliases.
+- The preferred desktop actuator is the first-class Wizardry-installable `agent-desktop` provider, backed by accessibility trees. Legacy `osascript`, `cliclick`, `xdotool`, and screenshot commands are fallback compatibility paths, not the primary automation architecture.
+- Desktop automation dependencies must be free software or non-commercial-open-source compatible when bundled or installed by Wizardry. Remote commercial model APIs may be configurable providers, but they are never bundled and must be explicit opt-in.
+- Vision recognition is a perception/verification channel, not the primary actuator. Prefer accessibility-tree targeting first, then explicitly configured screenshot vision providers for visual grounding, layout judgment, or post-action verification.
+- Safari and Firefox must be interchangeable for ordinary GUI verification. Hardcode Safari only for Safari-specific checks; otherwise route through a browser/capture provider and default Linux to Firefox/Playwright.
 - Verification records belong in `artificer-core verification` as claim/expected/falsifier/outcome/evidence data. Use them to support risky action completion instead of relying on conversational claims.
 - Cognitive workspace entries belong in `artificer-core cognitive-workspace` as concise typed operational state. Do not store hidden reasoning traces there; publish hypotheses, evidence, blockers, tool requests, decisions, and risks.
 - Reasoning policy presets belong in `artificer-core reasoning-policy`, not in scattered prompt text. Keep policy output explicit: compute budget, reasoning effort, verifier count, workspace use, verification use, and desktop-pilot caution.

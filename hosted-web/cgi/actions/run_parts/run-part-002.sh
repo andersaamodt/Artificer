@@ -465,6 +465,13 @@ EOF
     reasoning_followup_prompt=0
     reasoning_followup_context_text=$user_message_text
     force_agent_execution=0
+    approval_resume_programming_followup=0
+    if prompt_is_approval_resume_programming_followup "$user_prompt"; then
+      approval_resume_programming_followup=1
+      run_mode="programming"
+      simple_direct_prompt=0
+      force_agent_execution=1
+    fi
     if is_simple_direct_prompt "$user_prompt"; then
       simple_direct_prompt=1
     fi
@@ -621,31 +628,31 @@ EOF
       local_service_restart_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_intent_clarify "$user_prompt"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_intent_clarify "$user_prompt"; then
       freeform_clarify_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_reflection "$user_prompt"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_reflection "$user_prompt"; then
       freeform_reflection_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_frame "$user_prompt"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_frame "$user_prompt"; then
       freeform_frame_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_reasoning_completion "$user_prompt" && ! prompt_requires_code_implementation "$user_prompt"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_reasoning_completion "$user_prompt" && ! prompt_requires_code_implementation "$user_prompt"; then
       rich_reasoning_prompt=1
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_reasoning_reply "$user_prompt"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_freeform_reasoning_reply "$user_prompt"; then
       freeform_reasoning_prompt=1
       rich_reasoning_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" != "1" ] && [ "$freeform_clarify_prompt" != "1" ] && [ "$freeform_reflection_prompt" != "1" ] && [ "$freeform_frame_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_general_chat_completion "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" != "1" ] && [ "$freeform_clarify_prompt" != "1" ] && [ "$freeform_reflection_prompt" != "1" ] && [ "$freeform_frame_prompt" != "1" ] && [ "$repo_runtime_web_triage_prompt" != "1" ] && [ "$browser_image_run_investigation_prompt" != "1" ] && [ "$tool_failure_handoff_prompt" != "1" ] && [ "$current_api_migration_prompt" != "1" ] && [ "$current_ops_guidance_prompt" != "1" ] && [ "$standards_grounded_answer_prompt" != "1" ] && prompt_prefers_general_chat_completion "$user_prompt" "$conv_dir"; then
       general_chat_prompt=1
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ -n "$conv_dir" ] && [ -d "$conv_dir" ] \
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ -n "$conv_dir" ] && [ -d "$conv_dir" ] \
       && freeform_clarify_reply_prefers_reasoning "$user_prompt"; then
       prior_freeform_assistant_text=$(conversation_last_message_for_role "$conv_dir" "assistant")
       if assistant_output_is_freeform_clarify_question "$prior_freeform_assistant_text"; then
@@ -656,34 +663,34 @@ EOF
         simple_direct_prompt=0
       fi
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reflection_after_clarify "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reflection_after_clarify "$user_prompt" "$conv_dir"; then
       freeform_reflection_prompt=1
       freeform_reflection_context_text=$(reasoning_freeform_post_clarify_context_prompt "$user_prompt" "$conv_dir")
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_frame_after_clarify "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_frame_after_clarify "$user_prompt" "$conv_dir"; then
       freeform_frame_prompt=1
       freeform_frame_context_text=$(reasoning_freeform_post_clarify_context_prompt "$user_prompt" "$conv_dir")
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reflection_after_frame "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reflection_after_frame "$user_prompt" "$conv_dir"; then
       freeform_reflection_prompt=1
       freeform_reflection_context_text=$(reasoning_freeform_post_frame_context_prompt "$user_prompt" "$conv_dir")
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reasoning_after_frame "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reasoning_after_frame "$user_prompt" "$conv_dir"; then
       freeform_reasoning_prompt=1
       rich_reasoning_prompt=1
       rich_reasoning_context_text=$(reasoning_freeform_post_frame_context_prompt "$user_prompt" "$conv_dir")
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reasoning_followup_memo "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_freeform_reasoning_followup_memo "$user_prompt" "$conv_dir"; then
       freeform_reasoning_prompt=1
       rich_reasoning_prompt=1
       rich_reasoning_context_text=$(reasoning_freeform_context_prompt "$user_prompt" "$conv_dir")
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_reasoning_followup_contract "$user_prompt" "$conv_dir"; then
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && prompt_prefers_reasoning_followup_contract "$user_prompt" "$conv_dir"; then
       reasoning_followup_prompt=1
       reasoning_followup_context_text=$(reasoning_context_prompt "$user_prompt" "$conv_dir")
       freeform_reasoning_prompt=0
@@ -694,7 +701,7 @@ EOF
       rich_reasoning_context_text=$reasoning_followup_context_text
       simple_direct_prompt=0
     fi
-    if [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" = "1" ] \
+    if [ "$approval_resume_programming_followup" != "1" ] && [ "$compact_reasoning_prompt" != "1" ] && [ "$freeform_reasoning_prompt" = "1" ] \
       && [ -n "$conv_dir" ] && [ -d "$conv_dir" ] \
       && freeform_clarify_reply_prefers_reasoning "$user_prompt"; then
       prior_freeform_assistant_text=$(conversation_last_message_for_role "$conv_dir" "assistant")

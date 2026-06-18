@@ -84,7 +84,9 @@ fn run(args: Vec<String>) -> Result<()> {
         "artifact-regenerator" => artifact_regenerator(&args[2..]),
         "memory" => memory(&args[2..]),
         "image" => image(&args[2..]),
-        "macos-control" => macos_control(&args[2..]),
+        "vision" => vision(&args[2..]),
+        "desktop-control" => desktop_control(&args[2..]),
+        "macos-control" => desktop_control(&args[2..]),
         "background-agents" => background_agents(&args[2..]),
         other => Err(CoreError::new(format!("unsupported core command: {other}")).into()),
     }
@@ -92,7 +94,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, formal-check, run-interpretability, harness-evolution, model-faculty, artifact-regenerator, memory, image, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, formal-check, run-interpretability, harness-evolution, model-faculty, artifact-regenerator, memory, image, vision, desktop-control, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -173,18 +175,32 @@ fn capability_registry() -> Vec<Capability> {
             description: "Explicit local/provider image generation adapter with artifact storage.",
         },
         Capability {
-            id: "macos_control",
+            id: "desktop_control",
             name: "Desktop control",
-            status: "structured-control-ready".to_string(),
+            status: desktop_control_status_label(),
             scope: "native-desktop-control",
             governed: true,
-            kind: "core",
-            implementation: "compiled-core",
+            kind: "core-adapter",
+            implementation: "compiled-core-provider-adapter",
             promotion_candidate: false,
             promotion_priority: 0,
             promotion_target: "",
-            health: "ready".to_string(),
-            description: "Audited structured desktop actions instead of freeform shell or script control.",
+            health: desktop_control_health(),
+            description: "Audited cross-platform desktop actions through a first-class accessibility provider, with legacy native fallback only when needed.",
+        },
+        Capability {
+            id: "vision_recognition",
+            name: "Vision recognition",
+            status: vision_status_label(),
+            scope: "screenshot-understanding",
+            governed: true,
+            kind: "core-adapter",
+            implementation: "compiled-core-provider-adapter",
+            promotion_candidate: false,
+            promotion_priority: 0,
+            promotion_target: "",
+            health: vision_health(),
+            description: "Explicit private/cost-aware screenshot recognition provider registry for desktop verification and visual grounding.",
         },
         Capability {
             id: "desktop_state",
@@ -699,7 +715,7 @@ fn desktop_snapshot() -> Result<()> {
     let agent_count = count_lines(&agents_file());
     let artifact_count = count_lines(&artifact_index_file());
     println!(
-        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"macos_control\",\"desktop_state\",\"desktop_pilot\",\"verification_policy\",\"cognitive_workspace\",\"reasoning_policy\",\"memory_evolution\",\"knowledge_graph_ingest\",\"formal_check\",\"run_interpretability\",\"harness_evolution\",\"model_faculty_lab\",\"artifact_regenerator\",\"governed_work_kernel\",\"governed_transforms\",\"programming_workflow\",\"semantic_code_context\",\"self_improvement\",\"capability_benchmark\",\"model_routing\",\"conversation_quality\",\"dictation\"]}}",
+        "{{\"success\":true,\"runtime\":\"theurgy-rust\",\"state_root\":{},\"memory_records\":{},\"background_agent_events\":{},\"image_artifacts\":{},\"capabilities\":[\"persistent_memory\",\"background_agents\",\"image_generation\",\"vision_recognition\",\"desktop_control\",\"desktop_state\",\"desktop_pilot\",\"verification_policy\",\"cognitive_workspace\",\"reasoning_policy\",\"memory_evolution\",\"knowledge_graph_ingest\",\"formal_check\",\"run_interpretability\",\"harness_evolution\",\"model_faculty_lab\",\"artifact_regenerator\",\"governed_work_kernel\",\"governed_transforms\",\"programming_workflow\",\"semantic_code_context\",\"self_improvement\",\"capability_benchmark\",\"model_routing\",\"conversation_quality\",\"dictation\"]}}",
         json_string_path(&state_root),
         memory_count,
         agent_count,
@@ -758,7 +774,8 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- persistent_memory: retrieve active memories, propose uncertain facts, and commit only durable operator-approved facts.\n");
     output.push_str("- background_agents: use resident agents for durable follow-up work and scheduled review, not as hidden one-off branches.\n");
     output.push_str("- image_generation: create local or explicitly configured image artifacts when visual mockups, generated assets, or design exploration would help.\n");
-    output.push_str("- desktop_control: use structured audited desktop actions only; never use freeform shell or AppleScript as a control surface.\n");
+    output.push_str("- desktop_control: use structured audited cross-platform desktop actions only; prefer the configured accessibility provider and never use freeform shell or AppleScript as a control surface.\n");
+    output.push_str("- vision_recognition: when visual grounding is needed, use an explicitly configured private/cost-aware screenshot recognition provider; do not silently upload desktop screenshots.\n");
     output.push_str("- desktop_pilot: when enabled, pilot the computer through observe/plan/act/verify records, one bounded action at a time.\n");
     output.push_str("- verification_policy: make risky work prove itself with prediction, expected observation, falsifier, outcome, and evidence records.\n");
     output.push_str("- cognitive_workspace: publish concise typed operational state, not hidden reasoning traces.\n");
@@ -819,15 +836,21 @@ fn build_run_context(prompt: &str) -> String {
     output.push_str("- scripts/artificer-native-backend.sh background-agent-upsert <id> <mandate> <true|false>\n");
     output.push_str("- scripts/artificer-native-backend.sh image-generation-status\n");
     output.push_str("- scripts/artificer-native-backend.sh image-generate <prompt> <size>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-status\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-snapshot\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-open-url <url>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-open-app <name>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-reveal-path <path>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-type-text <text>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-click <x> <y>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-scroll <amount>\n");
-    output.push_str("- scripts/artificer-native-backend.sh macos-control-keystroke <key-code>\n");
+    output.push_str("- scripts/artificer-native-backend.sh vision-status\n");
+    output.push_str("- scripts/artificer-native-backend.sh vision-recommendations\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-status\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-observe [app]\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-snapshot\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-open-url <url>\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-open-app <name>\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-reveal-path <path>\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-type-text <text>\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-click <x> <y>\n");
+    output.push_str(
+        "- scripts/artificer-native-backend.sh desktop-control-click-label <label> [app]\n",
+    );
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-scroll <amount>\n");
+    output.push_str("- scripts/artificer-native-backend.sh desktop-control-keystroke <key>\n");
     output.push_str("- scripts/artificer-native-backend.sh reasoning-policy-resolve <policy>\n");
     output.push_str("- scripts/artificer-native-backend.sh verification-predict <scope> <claim> <expected> [falsifier]\n");
     output.push_str("- scripts/artificer-native-backend.sh cognitive-workspace-publish <kind> <summary> [evidence]\n");
@@ -2503,10 +2526,147 @@ fn image_generate(prompt: &str, size: &str) -> Result<()> {
     }
 }
 
-fn macos_control(args: &[String]) -> Result<()> {
+fn vision(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str).unwrap_or("status") {
-        "status" => macos_control_status(),
+        "status" => vision_status(),
+        "recommendations" => vision_recommendations(),
+        "configure" => {
+            let provider = require_arg(args, "--provider")?;
+            let command = arg_value(args, "--command").unwrap_or_default();
+            vision_configure(&provider, &command)
+        }
+        "clear-config" => vision_clear_config(),
+        other => Err(CoreError::new(format!("unsupported vision command: {other}")).into()),
+    }
+}
+
+fn vision_status() -> Result<()> {
+    let configured = configured_vision_provider();
+    let env_provider = env::var("ARTIFICER_VISION_PROVIDER")
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    let provider = env_provider
+        .clone()
+        .or_else(|| configured.as_ref().map(|item| item.0.clone()))
+        .unwrap_or_else(|| "none".to_string());
+    let command = env::var("ARTIFICER_VISION_COMMAND")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| configured.as_ref().map(|item| item.1.clone()))
+        .unwrap_or_default();
+    println!(
+        "{{\"success\":true,\"available\":{},\"provider\":{},\"command\":{},\"configured\":{},\"policy\":\"explicit-private-cost-aware-provider\",\"recommendations\":[{}]}}",
+        json_bool(provider != "none"),
+        json_string(&provider),
+        json_string(&command),
+        json_bool(configured.is_some()),
+        vision_recommendations_json()
+    );
+    Ok(())
+}
+
+fn vision_recommendations() -> Result<()> {
+    println!(
+        "{{\"success\":true,\"generated_at\":\"2026-06-14\",\"policy\":\"free-software-or-non-commercial-open-source-tools-with-explicit-remote-provider-configuration\",\"providers\":[{}]}}",
+        vision_recommendations_json()
+    );
+    Ok(())
+}
+
+fn vision_recommendations_json() -> String {
+    [
+        ("local-omniparser", "Local OmniParser or compatible screen parser", "local", "screenshot element grounding", "free/open model tooling; verify model license before bundling weights", "0.00", "highest privacy; best for screenshot element parsing when local GPU/CPU is acceptable"),
+        ("gemini-api", "Gemini API or Vertex Gemini", "remote", "fast multimodal screenshot reasoning", "commercial API; explicit opt-in only; paid API/Cloud terms are preferable to consumer Gemini app uploads", "low", "good latency and cost for visual verification; redact screenshots and audit every upload"),
+        ("openai-api", "OpenAI vision-capable API", "remote", "general screenshot reasoning", "commercial API; explicit opt-in only", "medium", "strong general vision fallback; keep provider pluggable"),
+        ("anthropic-api", "Anthropic vision-capable API", "remote", "computer-use-style visual reasoning", "commercial API; explicit opt-in only", "medium", "useful comparator; keep behind the same screenshot consent policy"),
+    ]
+    .iter()
+    .map(|(id, name, locality, use_case, license, price, note)| {
+        format!(
+            "{{\"id\":{},\"name\":{},\"locality\":{},\"use_case\":{},\"license\":{},\"relative_price\":{},\"note\":{}}}",
+            json_string(id),
+            json_string(name),
+            json_string(locality),
+            json_string(use_case),
+            json_string(license),
+            json_string(price),
+            json_string(note)
+        )
+    })
+    .collect::<Vec<_>>()
+    .join(",")
+}
+
+fn vision_configure(provider: &str, command: &str) -> Result<()> {
+    reject_control_value(provider, "vision provider")?;
+    if !command.trim().is_empty() {
+        reject_provider_command(command)?;
+    }
+    let file = vision_provider_file();
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(
+        &file,
+        format!(
+            "provider={}\ncommand={}\n",
+            env_escape(provider),
+            env_escape(command)
+        ),
+    )?;
+    println!(
+        "{{\"success\":true,\"provider\":{},\"command\":{},\"path\":{}}}",
+        json_string(provider),
+        json_string(command),
+        json_string_path(&file)
+    );
+    Ok(())
+}
+
+fn vision_clear_config() -> Result<()> {
+    let file = vision_provider_file();
+    if file.exists() {
+        fs::remove_file(&file)?;
+    }
+    println!(
+        "{{\"success\":true,\"provider\":\"none\",\"path\":{}}}",
+        json_string_path(&file)
+    );
+    Ok(())
+}
+
+fn configured_vision_provider() -> Option<(String, String)> {
+    let contents = fs::read_to_string(vision_provider_file()).ok()?;
+    let mut provider = String::new();
+    let mut command = String::new();
+    for line in contents.lines() {
+        let (key, value) = line.split_once('=')?;
+        match key {
+            "provider" => provider = env_unescape(value),
+            "command" => command = env_unescape(value),
+            _ => {}
+        }
+    }
+    if provider.trim().is_empty() {
+        None
+    } else {
+        Some((provider, command))
+    }
+}
+
+fn desktop_control(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("status") {
+        "status" => desktop_control_status(),
+        "configure" => {
+            let command = require_arg(args, "--command")?;
+            desktop_control_configure(&command)
+        }
+        "clear-config" => desktop_control_clear_config(),
         "snapshot" => desktop_screen_snapshot(),
+        "observe" => {
+            let app_name = arg_value(args, "--app");
+            desktop_observe(app_name.as_deref())
+        }
         "front-window-controls" => {
             let app_name = arg_value(args, "--app");
             desktop_front_window_controls(app_name.as_deref())
@@ -2554,25 +2714,85 @@ fn macos_control(args: &[String]) -> Result<()> {
             let key = require_arg(args, "--key")?;
             desktop_keystroke(&key)
         }
-        other => Err(CoreError::new(format!("unsupported macOS control command: {other}")).into()),
+        other => {
+            Err(CoreError::new(format!("unsupported desktop control command: {other}")).into())
+        }
     }
 }
 
-fn macos_control_status() -> Result<()> {
-    let os = env::consts::OS;
+fn desktop_control_configure(command: &str) -> Result<()> {
+    reject_provider_command(command)?;
+    let file = desktop_control_provider_file();
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&file, format!("command={}\n", env_escape(command)))?;
     println!(
-        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":\"theurgy-native-control\",\"actions\":[\"status\",\"snapshot\",\"front-window-controls\",\"focused-element\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"optional_tools\":[\"cliclick\",\"xdotool\"]}}",
-        if os == "macos" { "true" } else { "false" },
-        json_string(os)
+        "{{\"success\":true,\"provider\":\"agent-desktop\",\"command\":{},\"path\":{}}}",
+        json_string(command),
+        json_string_path(&file)
     );
     Ok(())
 }
 
+fn desktop_control_clear_config() -> Result<()> {
+    let file = desktop_control_provider_file();
+    if file.exists() {
+        fs::remove_file(&file)?;
+    }
+    println!(
+        "{{\"success\":true,\"provider\":\"none\",\"path\":{}}}",
+        json_string_path(&file)
+    );
+    Ok(())
+}
+
+fn desktop_control_status() -> Result<()> {
+    let os = env::consts::OS;
+    let provider = desktop_control_provider();
+    let provider_command = desktop_control_provider_command().unwrap_or_default();
+    let legacy_available = legacy_desktop_control_available();
+    println!(
+        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":{},\"provider\":{},\"provider_command\":{},\"legacy_available\":{},\"actions\":[\"status\",\"observe\",\"snapshot\",\"front-window-controls\",\"focused-element\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"installables\":[{{\"id\":\"agent-desktop\",\"license\":\"MIT\",\"kind\":\"first-class-wizardry-installable\",\"recommended\":true}},{{\"id\":\"xa11y\",\"license\":\"MIT\",\"kind\":\"library-foundation\",\"recommended\":true}}],\"legacy_tools\":[\"osascript\",\"cliclick\",\"xdotool\",\"screencapture\",\"gnome-screenshot\",\"grim\"]}}",
+        json_bool(provider != "none" || legacy_available),
+        json_string(os),
+        json_string(if provider != "none" { "agent-desktop-accessibility-provider" } else { "legacy-native-fallback" }),
+        json_string(&provider),
+        json_string(&provider_command),
+        json_bool(legacy_available)
+    );
+    Ok(())
+}
+
+fn desktop_observe(app_name: Option<&str>) -> Result<()> {
+    if let Some(command) = desktop_control_provider_command() {
+        let mut args = vec!["observe".to_string()];
+        if let Some(app) = app_name {
+            reject_control_value(app, "application name")?;
+            args.push("--app".to_string());
+            args.push(app.to_string());
+        }
+        return print_provider_command_result("observe", &command, &args);
+    }
+    desktop_front_window_controls(app_name)
+}
+
 fn desktop_front_window_controls(app_name: Option<&str>) -> Result<()> {
+    if let Some(command) = desktop_control_provider_command() {
+        let mut args = vec!["observe".to_string()];
+        if let Some(app) = app_name {
+            reject_control_value(app, "application name")?;
+            args.push("--app".to_string());
+            args.push(app.to_string());
+        }
+        return print_provider_command_result("front-window-controls", &command, &args);
+    }
     if env::consts::OS != "macos" {
         println!(
             "{{\"success\":false,\"error\":{}}}",
-            json_string("front-window-controls is only supported on macOS")
+            json_string(
+                "front-window-controls requires the agent-desktop provider on this platform"
+            )
         );
         return Ok(());
     }
@@ -2673,10 +2893,21 @@ return output_lines as text
 }
 
 fn desktop_focused_element(app_name: Option<&str>) -> Result<()> {
+    if let Some(command) = desktop_control_provider_command() {
+        let mut args = vec!["observe".to_string()];
+        if let Some(app) = app_name {
+            reject_control_value(app, "application name")?;
+            args.push("--app".to_string());
+            args.push(app.to_string());
+        }
+        args.push("--query".to_string());
+        args.push(":focus".to_string());
+        return print_provider_command_result("focused-element", &command, &args);
+    }
     if env::consts::OS != "macos" {
         println!(
             "{{\"success\":false,\"error\":{}}}",
-            json_string("focused-element is only supported on macOS")
+            json_string("focused-element requires the agent-desktop provider on this platform")
         );
         return Ok(());
     }
@@ -2784,13 +3015,19 @@ fn desktop_open_app(name: &str) -> Result<()> {
 
 fn desktop_open_app_apply(name: &str) -> Result<bool> {
     reject_control_value(name, "application name")?;
+    if let Some(command) = desktop_control_provider_command() {
+        return provider_status(
+            &command,
+            [OsStr::new("focus"), OsStr::new("--app"), OsStr::new(name)],
+        );
+    }
     let success = if env::consts::OS == "macos" {
         run_osascript(
             "tell application (system attribute \"ARTIFICER_DESKTOP_APP\") to activate",
             &[("ARTIFICER_DESKTOP_APP", name)],
         )?
     } else {
-        command_status(name, std::iter::empty::<&OsStr>())?
+        desktop_open_linux_app(name)?
     };
     Ok(success)
 }
@@ -2825,6 +3062,12 @@ fn desktop_type_text(text: &str) -> Result<()> {
 
 fn desktop_type_text_apply(text: &str) -> Result<bool> {
     reject_control_value(text, "text")?;
+    if let Some(command) = desktop_control_provider_command() {
+        return provider_status(
+            &command,
+            [OsStr::new("type"), OsStr::new("--text"), OsStr::new(text)],
+        );
+    }
     let success = if env::consts::OS == "macos" {
         run_osascript(
             "tell application \"System Events\" to keystroke (system attribute \"ARTIFICER_DESKTOP_TEXT\")",
@@ -2851,6 +3094,15 @@ fn desktop_set_focused_value(text: &str, app_name: Option<&str>) -> Result<()> {
 
 fn desktop_set_focused_value_apply(text: &str, app_name: Option<&str>) -> Result<bool> {
     reject_control_value(text, "text")?;
+    if let Some(command) = desktop_control_provider_command() {
+        let mut args = vec!["type".to_string(), "--text".to_string(), text.to_string()];
+        if let Some(app_name) = app_name {
+            reject_control_value(app_name, "application name")?;
+            args.push("--app".to_string());
+            args.push(app_name.to_string());
+        }
+        return provider_status_owned(&command, &args);
+    }
     let success = if env::consts::OS == "macos" {
         let script = r#"
 tell application "System Events"
@@ -2886,15 +3138,31 @@ fn desktop_click(x: i32, y: i32) -> Result<()> {
 fn desktop_click_apply(x: i32, y: i32) -> Result<bool> {
     reject_coordinate(x, "x")?;
     reject_coordinate(y, "y")?;
+    if let Some(command) = desktop_control_provider_command() {
+        let x_value = x.to_string();
+        let y_value = y.to_string();
+        return provider_status(
+            &command,
+            [
+                OsStr::new("click"),
+                OsStr::new("--x"),
+                OsStr::new(&x_value),
+                OsStr::new("--y"),
+                OsStr::new(&y_value),
+            ],
+        );
+    }
     let success = if env::consts::OS == "macos" {
         command_status("cliclick", [OsStr::new(&format!("c:{x},{y}"))])?
     } else {
+        let x_value = x.to_string();
+        let y_value = y.to_string();
         command_status(
             "xdotool",
             [
                 OsStr::new("mousemove"),
-                OsStr::new(&x.to_string()),
-                OsStr::new(&y.to_string()),
+                OsStr::new(&x_value),
+                OsStr::new(&y_value),
                 OsStr::new("click"),
                 OsStr::new("1"),
             ],
@@ -2911,6 +3179,19 @@ fn desktop_click_label(label: &str, app_name: Option<&str>) -> Result<()> {
 
 fn desktop_click_label_apply(label: &str, app_name: Option<&str>) -> Result<bool> {
     reject_control_value(label, "label")?;
+    if let Some(command) = desktop_control_provider_command() {
+        let mut args = vec![
+            "click".to_string(),
+            "--query".to_string(),
+            desktop_label_query(label)?,
+        ];
+        if let Some(app_name) = app_name {
+            reject_control_value(app_name, "application name")?;
+            args.push("--app".to_string());
+            args.push(app_name.to_string());
+        }
+        return provider_status_owned(&command, &args);
+    }
     let success = if env::consts::OS == "macos" {
         let script = r#"
 set target_label to system attribute "ARTIFICER_DESKTOP_LABEL"
@@ -2995,6 +3276,17 @@ fn desktop_scroll_apply(amount: i32) -> Result<bool> {
     if amount == 0 || amount.abs() > 50 {
         return Err(CoreError::new("invalid desktop control scroll amount").into());
     }
+    if let Some(command) = desktop_control_provider_command() {
+        let amount_value = amount.to_string();
+        return provider_status(
+            &command,
+            [
+                OsStr::new("scroll"),
+                OsStr::new("--amount"),
+                OsStr::new(&amount_value),
+            ],
+        );
+    }
     let success = if env::consts::OS == "macos" {
         command_status("cliclick", [OsStr::new(&format!("w:{amount}"))])?
     } else {
@@ -3016,6 +3308,9 @@ fn desktop_keystroke(key: &str) -> Result<()> {
 
 fn desktop_keystroke_apply(key: &str) -> Result<bool> {
     reject_control_value(key, "key")?;
+    if let Some(command) = desktop_control_provider_command() {
+        return provider_status(&command, [OsStr::new("key"), OsStr::new(key)]);
+    }
     let success = if env::consts::OS == "macos" {
         run_osascript(
             "tell application \"System Events\" to key code (system attribute \"ARTIFICER_DESKTOP_KEY\")",
@@ -3025,6 +3320,121 @@ fn desktop_keystroke_apply(key: &str) -> Result<bool> {
         command_status("xdotool", [OsStr::new("key"), OsStr::new(key)])?
     };
     Ok(success)
+}
+
+fn desktop_control_provider() -> String {
+    if desktop_control_provider_command().is_some() {
+        "agent-desktop".to_string()
+    } else if legacy_desktop_control_available() {
+        "legacy-native".to_string()
+    } else {
+        "none".to_string()
+    }
+}
+
+fn desktop_control_provider_command() -> Option<String> {
+    env::var("ARTIFICER_DESKTOP_CONTROL_COMMAND")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(configured_desktop_control_command)
+        .or_else(|| {
+            if command_exists("agent-desktop") {
+                Some("agent-desktop".to_string())
+            } else {
+                None
+            }
+        })
+}
+
+fn configured_desktop_control_command() -> Option<String> {
+    let contents = fs::read_to_string(desktop_control_provider_file()).ok()?;
+    for line in contents.lines() {
+        let (key, value) = line.split_once('=')?;
+        if key == "command" {
+            let decoded = env_unescape(value);
+            if !decoded.trim().is_empty() {
+                return Some(decoded);
+            }
+        }
+    }
+    None
+}
+
+fn legacy_desktop_control_available() -> bool {
+    if env::consts::OS == "macos" {
+        command_exists("osascript") || command_exists("screencapture")
+    } else {
+        command_exists("xdotool") || command_exists("gnome-screenshot") || command_exists("grim")
+    }
+}
+
+fn provider_status<I, S>(program: &str, args: I) -> Result<bool>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    command_status(program, args)
+}
+
+fn provider_status_owned(program: &str, args: &[String]) -> Result<bool> {
+    let os_args = args.iter().map(OsStr::new).collect::<Vec<_>>();
+    provider_status(program, os_args)
+}
+
+fn print_provider_command_result(action: &str, program: &str, args: &[String]) -> Result<()> {
+    let os_args = args.iter().map(OsStr::new).collect::<Vec<_>>();
+    match command_output(program, os_args)? {
+        Some(output) => {
+            println!(
+                "{{\"success\":true,\"action\":{},\"provider\":\"agent-desktop\",\"output\":{}}}",
+                json_string(action),
+                json_string(output.trim())
+            );
+        }
+        None => {
+            println!(
+                "{{\"success\":false,\"action\":{},\"provider\":\"agent-desktop\",\"error\":\"desktop control provider command failed\"}}",
+                json_string(action)
+            );
+        }
+    }
+    Ok(())
+}
+
+fn desktop_label_query(label: &str) -> Result<String> {
+    if label.contains('"') || label.contains('\\') || label.contains(']') {
+        return Err(CoreError::new("invalid desktop control label selector").into());
+    }
+    Ok(format!("[name=\"{label}\"]"))
+}
+
+fn desktop_open_linux_app(name: &str) -> Result<bool> {
+    if !linux_desktop_app_id_safe(name) {
+        return Err(CoreError::new(
+            "Linux desktop app launch requires a safe .desktop id or the agent-desktop provider",
+        )
+        .into());
+    }
+    if command_exists("gtk-launch") {
+        return command_status("gtk-launch", [OsStr::new(name)]);
+    }
+    if command_exists("gio") {
+        let desktop_id = if name.ends_with(".desktop") {
+            name.to_string()
+        } else {
+            format!("{name}.desktop")
+        };
+        return command_status("gio", [OsStr::new("launch"), OsStr::new(&desktop_id)]);
+    }
+    Ok(false)
+}
+
+fn linux_desktop_app_id_safe(value: &str) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= 256
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
 }
 
 fn run_osascript(script: &str, envs: &[(&str, &str)]) -> Result<bool> {
@@ -3054,6 +3464,27 @@ fn run_osascript_capture(script: &str, envs: &[(&str, &str)]) -> Result<Option<S
                 Ok(None)
             }
         }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn command_output<I, S>(program: &str, args: I) -> Result<Option<String>>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    match Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(output) if output.status.success() => Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+        )),
+        Ok(_) => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error.into()),
     }
@@ -3171,6 +3602,19 @@ fn desktop_snapshot_file() -> Result<Option<PathBuf>> {
     let dir = state_root().join("desktop-snapshots");
     fs::create_dir_all(&dir)?;
     let output = dir.join(format!("{}.png", new_id("screen")));
+    if let Some(command) = desktop_control_provider_command() {
+        if provider_status(
+            &command,
+            [
+                OsStr::new("screenshot"),
+                OsStr::new("--output"),
+                output.as_os_str(),
+            ],
+        )? && output.is_file()
+        {
+            return Ok(Some(output));
+        }
+    }
     if env::consts::OS == "macos" {
         if command_status("screencapture", ["-x".as_ref(), output.as_os_str()])? && output.is_file()
         {
@@ -3432,6 +3876,14 @@ fn image_dir() -> PathBuf {
 
 fn image_provider_file() -> PathBuf {
     config_root().join("image-provider.env")
+}
+
+fn vision_provider_file() -> PathBuf {
+    config_root().join("vision-provider.env")
+}
+
+fn desktop_control_provider_file() -> PathBuf {
+    config_root().join("desktop-control-provider.env")
 }
 
 fn append_jsonl(path: &Path, line: &str) -> Result<()> {
@@ -3779,6 +4231,48 @@ fn image_generation_health() -> String {
         "ready".to_string()
     } else {
         "provider-required".to_string()
+    }
+}
+
+fn vision_status_label() -> String {
+    if configured_vision_provider().is_some()
+        || env::var("ARTIFICER_VISION_PROVIDER")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .is_some()
+    {
+        "available".to_string()
+    } else {
+        "provider-required".to_string()
+    }
+}
+
+fn vision_health() -> String {
+    if configured_vision_provider().is_some()
+        || env::var("ARTIFICER_VISION_PROVIDER")
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .is_some()
+    {
+        "ready".to_string()
+    } else {
+        "provider-required".to_string()
+    }
+}
+
+fn desktop_control_status_label() -> String {
+    match desktop_control_provider().as_str() {
+        "agent-desktop" => "available".to_string(),
+        "legacy-native" => "legacy-fallback".to_string(),
+        _ => "provider-required".to_string(),
+    }
+}
+
+fn desktop_control_health() -> String {
+    match desktop_control_provider().as_str() {
+        "agent-desktop" => "ready".to_string(),
+        "legacy-native" => "legacy-fallback".to_string(),
+        _ => "provider-required".to_string(),
     }
 }
 

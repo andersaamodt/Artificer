@@ -672,7 +672,7 @@
     var browseStartedAt = Date.now();
     state.pickingWorkspace = true;
     state.awaitingDirPicker = false;
-    return apiGet("pick_workspace", {}, { timeoutMs: 900000 })
+    return apiGet("pick_workspace", { native_picker: "1" }, { timeoutMs: 900000 })
       .then(function (picked) {
         if (picked.success && picked.cancelled) {
           var elapsedMs = Date.now() - browseStartedAt;

@@ -13,8 +13,8 @@ for file_path in "$handlers_file" "$events_file"; do
   }
 done
 
-if ! grep -q 'apiGet("pick_workspace", {}, { timeoutMs: 900000 })' "$handlers_file"; then
-  printf '%s\n' "workspace browse API call must use extended timeout for native picker interactions" >&2
+if ! grep -q 'apiGet("pick_workspace", { native_picker: "1" }, { timeoutMs: 900000 })' "$handlers_file"; then
+  printf '%s\n' "workspace browse API call must request native picker mode with extended timeout" >&2
   exit 1
 fi
 

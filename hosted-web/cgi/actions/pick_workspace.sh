@@ -1,5 +1,9 @@
 # action: pick_workspace
-    picked_path=$(pick_workspace_path_macos 2>/dev/null || true)
+    if [ "$(trim "$(param "native_picker")")" != "1" ]; then
+      printf '{"success":true,"cancelled":true,"reason":"native picker not requested"}\n'
+      exit 0
+    fi
+    picked_path=$(pick_workspace_path 2>/dev/null || true)
     picked_path=$(trim "$picked_path")
 
     if [ -z "$picked_path" ]; then

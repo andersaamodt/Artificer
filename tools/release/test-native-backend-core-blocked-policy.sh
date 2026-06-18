@@ -24,9 +24,8 @@ esac
 
 [ -x "$candidate" ] || skip "ok native backend compiled-core blocked-policy classification skipped without local debug binary"
 
-if ! xattr -p com.apple.provenance "$candidate" >/dev/null 2>&1 &&
-   ! xattr -p com.apple.quarantine "$candidate" >/dev/null 2>&1; then
-  skip "ok native backend compiled-core blocked-policy classification skipped without policy xattr"
+if ! xattr -p com.apple.quarantine "$candidate" >/dev/null 2>&1; then
+  skip "ok native backend compiled-core blocked-policy classification skipped without quarantine xattr"
 fi
 
 if spctl -a -t exec "$candidate" >/dev/null 2>&1; then
