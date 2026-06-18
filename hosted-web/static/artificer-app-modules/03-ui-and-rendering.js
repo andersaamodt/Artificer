@@ -1248,15 +1248,10 @@
       attempts = 0;
     }
     attempts = Math.floor(attempts);
-    var outcome = attempts > 0
-      ? "Outcome: I couldn't complete this run after " + attempts + " attempt" + (attempts === 1 ? "" : "s") + "."
-      : "Outcome: I couldn't produce a final response for this run.";
-    return [
-      outcome,
-      "Verification Evidence: Review the Thinking trace for executed steps and command outputs.",
-      "Risks: The current result may be partial or stale.",
-      "Next Improvement: Retry with a narrower scope or a higher compute budget."
-    ].join("\\n");
+    if (attempts > 0) {
+      return "I couldn't finish a reliable response after " + attempts + " attempt" + (attempts === 1 ? "" : "s") + ". The run details are still available under Thinking, and you can retry from here.";
+    }
+    return "I couldn't finish a reliable response for this run. The run details are still available under Thinking, and you can retry from here.";
   }
 
   function assistantLooksLikeTrace(text) {

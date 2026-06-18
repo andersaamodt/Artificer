@@ -2278,6 +2278,35 @@ run_ledger_status_from_queue_finish_status() {
   esac
 }
 
+queue_legacy_status_from_run_ledger_status() {
+  case "$1" in
+    succeeded)
+      printf '%s' "done"
+      ;;
+    failed)
+      printf '%s' "error"
+      ;;
+    cancelled)
+      printf '%s' "cancelled"
+      ;;
+    awaiting_approval)
+      printf '%s' "awaiting_approval"
+      ;;
+    awaiting_decision)
+      printf '%s' "awaiting_decision"
+      ;;
+    running|finalizing)
+      printf '%s' "running"
+      ;;
+    queued|dispatching)
+      printf '%s' "queued"
+      ;;
+    *)
+      printf '%s' "$1"
+      ;;
+  esac
+}
+
 run_ledger_existing_created_at_for_conversation() {
   conv_dir=$1
   current_file=$(run_ledger_current_file_for_conversation "$conv_dir")
@@ -2337,6 +2366,7 @@ run_ledger_projection_kv_for_conversation() {
   printf 'running=%s\n' "$running"
   printf 'done=%s\n' "$done"
   printf 'last_status=%s\n' "$status_value"
+  printf 'legacy_last_status=%s\n' "$(queue_legacy_status_from_run_ledger_status "$status_value")"
   printf 'first_id=%s\n' "$first_id"
   printf 'active_run_id=%s\n' "$active_run_id"
   printf 'live_phase_label=%s\n' "$live_phase_label"
@@ -2360,8 +2390,8 @@ run_ledger_projection_json_for_conversation() {
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
-  printf '{"schema":"artificer.run-projection/v1","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
-    "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
+  printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
+    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
 }
 
 run_ledger_write_record_for_conversation() {

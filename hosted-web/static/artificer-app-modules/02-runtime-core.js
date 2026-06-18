@@ -501,8 +501,9 @@
     var done = queueNumber(
       typeof source.queue_done !== "undefined" ? source.queue_done : source.done
     );
+    var typedStatus = String(source.status || source.typed_status || "");
     var lastStatus = String(
-      typeof source.queue_last_status !== "undefined" ? source.queue_last_status : source.last_status || ""
+      typedStatus || (typeof source.queue_last_status !== "undefined" ? source.queue_last_status : source.last_status || "")
     );
     var activeRunId = String(source.active_run_id || source.activeRunId || "");
     var livePhaseLabel = String(source.live_phase_label || source.livePhaseLabel || "");
@@ -535,11 +536,26 @@
     conversation.queue_pending = projection.queue_pending;
     conversation.queue_running = projection.queue_running;
     conversation.queue_done = projection.queue_done;
-    conversation.queue_last_status = projection.queue_last_status;
+    conversation.queue_last_status = legacyQueueStatusFromRunStatus(projection.queue_last_status);
     if (projection.active_run_id) {
       conversation.queue_first_id = projection.active_run_id;
     }
     return conversation;
+  }
+
+  function legacyQueueStatusFromRunStatus(status) {
+    switch (String(status || "")) {
+      case "succeeded":
+        return "done";
+      case "failed":
+        return "error";
+      case "finalizing":
+        return "running";
+      case "dispatching":
+        return "queued";
+      default:
+        return String(status || "");
+    }
   }
 
   function setConversationQueueFields(workspaceId, conversationId, patch) {

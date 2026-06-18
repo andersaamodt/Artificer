@@ -1303,6 +1303,19 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def legacy_queue_status(status):
+    return {
+        "succeeded": "done",
+        "failed": "error",
+        "cancelled": "cancelled",
+        "awaiting_approval": "awaiting_approval",
+        "awaiting_decision": "awaiting_decision",
+        "running": "running",
+        "finalizing": "running",
+        "queued": "queued",
+        "dispatching": "queued",
+    }.get(status, status)
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1335,6 +1348,7 @@ def run_projection(conv_dir):
         "queue_running": str(running),
         "queue_done": str(done),
         "queue_last_status": status,
+        "status": status,
         "queue_first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1349,7 +1363,7 @@ def queue_state(conv_dir):
             "queue_pending": projection["queue_pending"],
             "queue_running": projection["queue_running"],
             "queue_done": projection["queue_done"],
-            "queue_last_status": projection["queue_last_status"],
+            "queue_last_status": legacy_queue_status(projection["queue_last_status"]),
             "queue_first_id": projection["queue_first_id"],
             "decision_request": None,
             "approval_request": None,
@@ -1506,6 +1520,19 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def legacy_queue_status(status):
+    return {
+        "succeeded": "done",
+        "failed": "error",
+        "cancelled": "cancelled",
+        "awaiting_approval": "awaiting_approval",
+        "awaiting_decision": "awaiting_decision",
+        "running": "running",
+        "finalizing": "running",
+        "queued": "queued",
+        "dispatching": "queued",
+    }.get(status, status)
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1538,6 +1565,7 @@ def run_projection(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": status,
+        "status": status,
         "first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1552,7 +1580,7 @@ def queue_state(conv_dir):
             "pending": projection["pending"],
             "running": projection["running"],
             "done": projection["done"],
-            "last_status": projection["last_status"],
+            "last_status": legacy_queue_status(projection["last_status"]),
             "first_id": projection["first_id"],
         }
     queue_dir = os.path.join(conv_dir, "queue")
@@ -1666,6 +1694,19 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def legacy_queue_status(status):
+    return {
+        "succeeded": "done",
+        "failed": "error",
+        "cancelled": "cancelled",
+        "awaiting_approval": "awaiting_approval",
+        "awaiting_decision": "awaiting_decision",
+        "running": "running",
+        "finalizing": "running",
+        "queued": "queued",
+        "dispatching": "queued",
+    }.get(status, status)
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1698,6 +1739,7 @@ def run_projection(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": status,
+        "status": status,
         "first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1712,7 +1754,7 @@ def queue_state(conv_dir):
             "pending": projection["pending"],
             "running": projection["running"],
             "done": projection["done"],
-            "last_status": projection["last_status"],
+            "last_status": legacy_queue_status(projection["last_status"]),
             "first_id": projection["first_id"],
         }
     queue_dir = os.path.join(conv_dir, "queue")

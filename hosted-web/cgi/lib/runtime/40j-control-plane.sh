@@ -240,6 +240,8 @@ control_plane_queue_json_for_conversation() {
   queue_done=$(kv_get "done" "$queue_info")
   queue_first_id=$(kv_get "first_id" "$queue_info")
   queue_last_status=$(kv_get "last_status" "$queue_info")
+  queue_legacy_last_status=$(kv_get "legacy_last_status" "$queue_info")
+  [ -n "$queue_legacy_last_status" ] && queue_last_status=$queue_legacy_last_status
   goal_json=$(conversation_goal_json_for "$conv_dir")
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
@@ -257,6 +259,8 @@ control_plane_queue_summary_json_for_conversation() {
     queue_done=$(kv_get "done" "$ledger_info")
     queue_first_id=$(kv_get "first_id" "$ledger_info")
     queue_last_status=$(kv_get "last_status" "$ledger_info")
+    queue_legacy_last_status=$(kv_get "legacy_last_status" "$ledger_info")
+    [ -n "$queue_legacy_last_status" ] && queue_last_status=$queue_legacy_last_status
     [ -n "$queue_pending" ] || queue_pending=0
     [ -n "$queue_running" ] || queue_running=0
     [ -n "$queue_done" ] || queue_done=0

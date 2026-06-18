@@ -39,6 +39,12 @@ reasoning_deterministic_salvage_output() {
     next_action_line=$default_next_action_line
   fi
 
+  if [ -n "$(trim "$prompt_text")" ] && ! prompt_requires_code_implementation "$prompt_text"; then
+    next_action_compact=$(printf '%s' "$next_action_line" | sed 's/[.[:space:]]*$//')
+    printf '%s\n' "I couldn't finish a reliable answer in this run. The work so far is preserved under Thinking, and the safest next step is to $next_action_compact."
+    return 0
+  fi
+
   outcome_line=$(reasoning_outcome_stub_for_prompt "$prompt_text")
   decision_line=$(reasoning_decision_line_for_prompt "$prompt_text")
   priority_line=$(reasoning_priority_line_for_prompt "$prompt_text")

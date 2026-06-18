@@ -1178,11 +1178,8 @@ structured_incomplete_run_message() {
   if [ -z "$(trim "$recovery_line")" ]; then
     recovery_line=""
   fi
-  printf '%s\n%s\n%s\n%s' \
-    "Outcome: I stopped before a reliable final answer for this run." \
-    "Verification Evidence: The latest commands and state from this pass are preserved in the conversation and can be used for the next step." \
-    "Risks: $risk_line" \
-    "Next Improvement: $next_action_line"
+  next_action_compact=$(printf '%s' "$next_action_line" | sed 's/[.[:space:]]*$//')
+  printf '%s\n' "I couldn't finish a reliable answer in this run. The work so far is preserved under Thinking, and the safest next step is to $next_action_compact."
 }
 
 programming_output_needs_concise_summary() {
