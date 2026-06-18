@@ -507,9 +507,10 @@
     );
     var activeRunId = String(source.active_run_id || source.activeRunId || "");
     var workOwner = String(source.work_owner || source.workOwner || "");
+    var progressLabel = String(source.progress_label || source.progressLabel || "");
     var livePhaseLabel = String(source.live_phase_label || source.livePhaseLabel || "");
     var failureKind = String(source.failure_kind || source.failureKind || "");
-    if (!present && !pending && !running && !done && !lastStatus && !activeRunId && !workOwner && !livePhaseLabel && !failureKind) {
+    if (!present && !pending && !running && !done && !lastStatus && !activeRunId && !workOwner && !progressLabel && !livePhaseLabel && !failureKind) {
       return null;
     }
     return {
@@ -520,6 +521,7 @@
       queue_last_status: lastStatus,
       active_run_id: activeRunId,
       work_owner: workOwner,
+      progress_label: progressLabel,
       live_phase_label: livePhaseLabel,
       failure_kind: failureKind
     };
@@ -539,6 +541,7 @@
     conversation.queue_running = projection.queue_running;
     conversation.queue_done = projection.queue_done;
     conversation.queue_last_status = legacyQueueStatusFromRunStatus(projection.queue_last_status);
+    conversation.queue_progress_label = projection.progress_label;
     if (projection.active_run_id) {
       conversation.queue_first_id = projection.active_run_id;
     }

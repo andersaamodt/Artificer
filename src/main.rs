@@ -1048,6 +1048,7 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
         done,
         last_status,
         active_run_id,
+        progress_label,
         live_phase_label,
         failure_kind,
         work_owner,
@@ -1071,6 +1072,7 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
             } else {
                 String::new()
             },
+            semantic_progress_label(status, &record.work_owner).to_string(),
             record.live_phase_label,
             record.failure_kind,
             record.work_owner,
@@ -1085,10 +1087,11 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
             String::new(),
             String::new(),
             String::new(),
+            String::new(),
         )
     };
     println!(
-        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"live_phase_label\":{},\"failure_kind\":{},\"work_owner\":{}}}",
+        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"progress_label\":{},\"live_phase_label\":{},\"failure_kind\":{},\"work_owner\":{}}}",
         json_string(&workspace_id),
         json_string(&conversation_id),
         pending,
@@ -1096,11 +1099,37 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
         done,
         json_string(&last_status),
         json_string(&active_run_id),
+        json_string(&progress_label),
         json_string(&live_phase_label),
         json_string(&failure_kind),
         json_string(&work_owner)
     );
     Ok(())
+}
+
+fn semantic_progress_label(status: &str, work_owner: &str) -> &'static str {
+    match status {
+        "queued" | "dispatching" => {
+            if work_owner == "goal" {
+                "Goal queued"
+            } else {
+                "Queued"
+            }
+        }
+        "running" | "finalizing" => {
+            if work_owner == "goal" {
+                "Pursuing goal"
+            } else {
+                "Thinking"
+            }
+        }
+        "awaiting_approval" => "Waiting for approval",
+        "awaiting_decision" => "Waiting for decision",
+        "succeeded" => "Done",
+        "failed" => "Error",
+        "cancelled" => "Cancelled",
+        _ => "",
+    }
 }
 
 fn read_run_ledger_current(

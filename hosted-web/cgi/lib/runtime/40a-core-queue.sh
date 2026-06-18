@@ -2307,6 +2307,45 @@ queue_legacy_status_from_run_ledger_status() {
   esac
 }
 
+run_ledger_semantic_progress_label() {
+  status_value=$1
+  work_owner=$2
+  case "$status_value" in
+    queued|dispatching)
+      if [ "$work_owner" = "goal" ]; then
+        printf '%s' "Goal queued"
+      else
+        printf '%s' "Queued"
+      fi
+      ;;
+    running|finalizing)
+      if [ "$work_owner" = "goal" ]; then
+        printf '%s' "Pursuing goal"
+      else
+        printf '%s' "Thinking"
+      fi
+      ;;
+    awaiting_approval)
+      printf '%s' "Waiting for approval"
+      ;;
+    awaiting_decision)
+      printf '%s' "Waiting for decision"
+      ;;
+    succeeded)
+      printf '%s' "Done"
+      ;;
+    failed)
+      printf '%s' "Error"
+      ;;
+    cancelled)
+      printf '%s' "Cancelled"
+      ;;
+    *)
+      printf '%s' ""
+      ;;
+  esac
+}
+
 run_ledger_existing_created_at_for_conversation() {
   conv_dir=$1
   current_file=$(run_ledger_current_file_for_conversation "$conv_dir")
@@ -2372,6 +2411,7 @@ run_ledger_projection_kv_for_conversation() {
   printf 'first_id=%s\n' "$first_id"
   printf 'active_run_id=%s\n' "$active_run_id"
   printf 'work_owner=%s\n' "$work_owner"
+  printf 'progress_label=%s\n' "$(run_ledger_semantic_progress_label "$status_value" "$work_owner")"
   printf 'live_phase_label=%s\n' "$live_phase_label"
   printf 'failure_kind=%s\n' "$failure_kind"
 }
@@ -2380,7 +2420,7 @@ run_ledger_projection_json_for_conversation() {
   conv_dir=$1
   projection_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
   if [ -z "$projection_info" ]; then
-    printf '{"schema":"artificer.run-projection/v1","queue_pending":0,"queue_running":0,"queue_done":0,"queue_last_status":"","active_run_id":"","work_owner":"","live_phase_label":"","failure_kind":"","present":false}'
+    printf '{"schema":"artificer.run-projection/v1","queue_pending":0,"queue_running":0,"queue_done":0,"queue_last_status":"","active_run_id":"","work_owner":"","progress_label":"","live_phase_label":"","failure_kind":"","present":false}'
     return 0
   fi
   queue_pending=$(kv_get "pending" "$projection_info")
@@ -2389,14 +2429,16 @@ run_ledger_projection_json_for_conversation() {
   queue_last_status=$(kv_get "last_status" "$projection_info")
   active_run_id=$(kv_get "active_run_id" "$projection_info")
   work_owner=$(kv_get "work_owner" "$projection_info")
+  progress_label=$(kv_get "progress_label" "$projection_info")
   live_phase_label=$(kv_get "live_phase_label" "$projection_info")
   failure_kind=$(kv_get "failure_kind" "$projection_info")
   [ -n "$work_owner" ] || work_owner="queue"
+  [ -n "$progress_label" ] || progress_label=$(run_ledger_semantic_progress_label "$queue_last_status" "$work_owner")
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
-  printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","work_owner":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
-    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
+  printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","work_owner":"%s","progress_label":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
+    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$progress_label")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
 }
 
 run_ledger_write_record_for_conversation() {

@@ -56,6 +56,10 @@ grep '"work_owner":"goal"' "$tmp_root/projection-queued.json" >/dev/null || {
   printf '%s\n' "queued run projection did not preserve work owner" >&2
   exit 1
 }
+grep '"progress_label":"Goal queued"' "$tmp_root/projection-queued.json" >/dev/null || {
+  printf '%s\n' "queued goal projection did not expose semantic progress label" >&2
+  exit 1
+}
 grep '"queue_running":0' "$tmp_root/projection-queued.json" >/dev/null || {
   printf '%s\n' "queued run also projected running" >&2
   exit 1
@@ -83,6 +87,10 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger projection \
 
 grep '"queue_running":1' "$tmp_root/projection-running.json" >/dev/null || {
   printf '%s\n' "running run did not project running" >&2
+  exit 1
+}
+grep '"progress_label":"Pursuing goal"' "$tmp_root/projection-running.json" >/dev/null || {
+  printf '%s\n' "running goal projection did not expose semantic progress label" >&2
   exit 1
 }
 if grep '"queue_pending":1' "$tmp_root/projection-running.json" >/dev/null; then
