@@ -37,7 +37,29 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-cargo install agent-desktop
+install_timeout=${ARTIFICER_DESKTOP_CONTROL_INSTALL_TIMEOUT_SEC:-900}
+case "$install_timeout" in
+  ''|*[!0-9]*)
+    install_timeout=900
+    ;;
+esac
+
+if command -v python3 >/dev/null 2>&1; then
+  python3 - "$install_timeout" <<'PY'
+import subprocess
+import sys
+
+timeout_seconds = int(sys.argv[1])
+try:
+    result = subprocess.run(["cargo", "install", "--locked", "agent-desktop"], timeout=timeout_seconds)
+except subprocess.TimeoutExpired:
+    sys.stderr.write(f"agent-desktop install timed out after {timeout_seconds}s\n")
+    raise SystemExit(124)
+raise SystemExit(result.returncode)
+PY
+else
+  cargo install --locked agent-desktop
+fi
 
 if ! command -v agent-desktop >/dev/null 2>&1; then
   printf '%s\n' "agent-desktop install completed but command was not found on PATH" >&2

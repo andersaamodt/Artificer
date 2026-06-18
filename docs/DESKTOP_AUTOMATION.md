@@ -29,8 +29,27 @@ Install:
 scripts/artificer-native-backend.sh desktop-control-install agent-desktop
 ```
 
+The installer uses `cargo install --locked agent-desktop` and is bounded by
+`ARTIFICER_DESKTOP_CONTROL_INSTALL_TIMEOUT_SEC` so dependency resolution or
+compiler stalls fail visibly instead of hanging Artificer.
+
+Provider calls are also bounded by
+`ARTIFICER_DESKTOP_CONTROL_PROVIDER_TIMEOUT_SEC` and return structured JSON
+failures on timeout. Broad `desktop-control-observe` uses a compact
+`--max-elements 25` provider overview; app-specific observe calls may return a
+deeper accessibility tree for the target app.
+
 The legacy `macos-control-*` backend actions remain as compatibility aliases only.
 New code, docs, tests, and run-context guidance must use `desktop-control-*`.
+
+Production proof status:
+
+- A real `agent-desktop` v0.1.2 debug build has been smoke-tested through
+  Artificer for provider status, broad accessibility observe, Finder observe,
+  and provider-backed screenshots on macOS.
+- Linux support remains first-class by architecture through `agent-desktop`
+  AT-SPI2/`xa11y`, but must be verified on a Linux host before claiming release
+  parity for Linux desktop actuation.
 
 ## Vision Providers
 

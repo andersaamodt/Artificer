@@ -54,6 +54,11 @@ screenshot)
 esac
 STUB
 chmod +x "$stub_dir/agent-desktop"
+cat > "$stub_dir/slow-agent-desktop" <<'STUB'
+#!/bin/sh
+sleep 30
+STUB
+chmod +x "$stub_dir/slow-agent-desktop"
 
 PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control status > "$tmp_root/status.json"
 grep '"provider":"agent-desktop"' "$tmp_root/status.json" >/dev/null || {
@@ -83,10 +88,49 @@ grep 'observe --app Calculator' "$log_file" >/dev/null || {
   printf '%s\n' "desktop observe did not call agent-desktop with app argument" >&2
   exit 1
 }
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control observe > "$tmp_root/observe-all.json"
+grep 'observe --max-elements 25' "$log_file" >/dev/null || {
+  printf '%s\n' "desktop broad observe did not bound provider traversal" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control snapshot > "$tmp_root/snapshot.json"
+grep '"method":"agent-desktop"' "$tmp_root/snapshot.json" >/dev/null || {
+  printf '%s\n' "desktop snapshot did not report provider screenshot method" >&2
+  exit 1
+}
 
 PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control click-label --label Submit --app Browser >/dev/null
 grep 'click --query \[name="Submit"\] --app Browser' "$log_file" >/dev/null || {
   printf '%s\n' "desktop click-label did not use provider selector" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control type-text --text "hello provider" >/dev/null
+grep 'type --text hello provider' "$log_file" >/dev/null || {
+  printf '%s\n' "desktop type-text did not use provider type command" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control scroll --amount -3 >/dev/null
+grep 'scroll --direction down --amount 3' "$log_file" >/dev/null || {
+  printf '%s\n' "desktop scroll did not use provider direction and absolute amount" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control keystroke --key 'cmd+n' >/dev/null
+grep 'key --name cmd+n' "$log_file" >/dev/null || {
+  printf '%s\n' "desktop keystroke did not use provider key --name command" >&2
+  exit 1
+}
+
+ARTIFICER_DESKTOP_CONTROL_COMMAND="$stub_dir/slow-agent-desktop" ARTIFICER_DESKTOP_CONTROL_PROVIDER_TIMEOUT_SEC=1 ARTIFICER_STATE_ROOT="$tmp_root/slow-state" "$core" desktop-control observe > "$tmp_root/slow-observe.json"
+grep '"success":false' "$tmp_root/slow-observe.json" >/dev/null || {
+  printf '%s\n' "desktop provider timeout did not produce a structured failure" >&2
+  exit 1
+}
+grep 'desktop control provider timed out' "$tmp_root/slow-observe.json" >/dev/null || {
+  printf '%s\n' "desktop provider timeout did not report a timeout" >&2
   exit 1
 }
 
@@ -97,6 +141,16 @@ fi
 
 grep -q 'linux_desktop_app_id_safe(name)' "$repo_root/src/main.rs" || {
   printf '%s\n' "desktop open-app no longer validates Linux .desktop app ids" >&2
+  exit 1
+}
+
+grep -q 'cargo", "install", "--locked", "agent-desktop"' "$repo_root/scripts/install-desktop-control-provider.sh" || {
+  printf '%s\n' "desktop control installer should use locked agent-desktop installs" >&2
+  exit 1
+}
+
+grep -q 'ARTIFICER_DESKTOP_CONTROL_INSTALL_TIMEOUT_SEC' "$repo_root/scripts/install-desktop-control-provider.sh" || {
+  printf '%s\n' "desktop control installer should expose a bounded install timeout" >&2
   exit 1
 }
 

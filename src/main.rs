@@ -7,7 +7,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug)]
 struct CoreError {
@@ -1243,7 +1243,7 @@ fn desktop_pilot_state() -> Result<()> {
 fn desktop_pilot_observe() -> Result<()> {
     let id = new_id("pilot-observe");
     let snapshot = desktop_snapshot_file()?
-        .map(|path| path.display().to_string())
+        .map(|(path, _method)| path.display().to_string())
         .unwrap_or_default();
     append_jsonl(
         &desktop_pilot_file(),
@@ -2775,6 +2775,9 @@ fn desktop_observe(app_name: Option<&str>) -> Result<()> {
             reject_control_value(app, "application name")?;
             args.push("--app".to_string());
             args.push(app.to_string());
+        } else {
+            args.push("--max-elements".to_string());
+            args.push("25".to_string());
         }
         return print_provider_command_result("observe", &command, &args);
     }
@@ -3281,11 +3284,14 @@ fn desktop_scroll_apply(amount: i32) -> Result<bool> {
         return Err(CoreError::new("invalid desktop control scroll amount").into());
     }
     if let Some(command) = desktop_control_provider_command() {
-        let amount_value = amount.to_string();
+        let direction = if amount > 0 { "up" } else { "down" };
+        let amount_value = amount.abs().to_string();
         return provider_status(
             &command,
             [
                 OsStr::new("scroll"),
+                OsStr::new("--direction"),
+                OsStr::new(direction),
                 OsStr::new("--amount"),
                 OsStr::new(&amount_value),
             ],
@@ -3313,7 +3319,10 @@ fn desktop_keystroke(key: &str) -> Result<()> {
 fn desktop_keystroke_apply(key: &str) -> Result<bool> {
     reject_control_value(key, "key")?;
     if let Some(command) = desktop_control_provider_command() {
-        return provider_status(&command, [OsStr::new("key"), OsStr::new(key)]);
+        return provider_status(
+            &command,
+            [OsStr::new("key"), OsStr::new("--name"), OsStr::new(key)],
+        );
     }
     let success = if env::consts::OS == "macos" {
         run_osascript(
@@ -3377,7 +3386,7 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    command_status(program, args)
+    command_status_timeout(program, args, desktop_provider_timeout())
 }
 
 fn provider_status_owned(program: &str, args: &[String]) -> Result<bool> {
@@ -3387,15 +3396,21 @@ fn provider_status_owned(program: &str, args: &[String]) -> Result<bool> {
 
 fn print_provider_command_result(action: &str, program: &str, args: &[String]) -> Result<()> {
     let os_args = args.iter().map(OsStr::new).collect::<Vec<_>>();
-    match command_output(program, os_args)? {
-        Some(output) => {
+    match command_output_timeout(program, os_args, desktop_provider_timeout())? {
+        TimedCommandOutput::Success(output) => {
             println!(
                 "{{\"success\":true,\"action\":{},\"provider\":\"agent-desktop\",\"output\":{}}}",
                 json_string(action),
                 json_string(output.trim())
             );
         }
-        None => {
+        TimedCommandOutput::TimedOut => {
+            println!(
+                "{{\"success\":false,\"action\":{},\"provider\":\"agent-desktop\",\"error\":\"desktop control provider timed out\"}}",
+                json_string(action)
+            );
+        }
+        TimedCommandOutput::Failed => {
             println!(
                 "{{\"success\":false,\"action\":{},\"provider\":\"agent-desktop\",\"error\":\"desktop control provider command failed\"}}",
                 json_string(action)
@@ -3403,6 +3418,15 @@ fn print_provider_command_result(action: &str, program: &str, args: &[String]) -
         }
     }
     Ok(())
+}
+
+fn desktop_provider_timeout() -> Duration {
+    let seconds = env::var("ARTIFICER_DESKTOP_CONTROL_PROVIDER_TIMEOUT_SEC")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(8)
+        .clamp(1, 60);
+    Duration::from_secs(seconds)
 }
 
 fn desktop_label_query(label: &str) -> Result<String> {
@@ -3473,24 +3497,52 @@ fn run_osascript_capture(script: &str, envs: &[(&str, &str)]) -> Result<Option<S
     }
 }
 
-fn command_output<I, S>(program: &str, args: I) -> Result<Option<String>>
+enum TimedCommandOutput {
+    Success(String),
+    Failed,
+    TimedOut,
+}
+
+fn command_output_timeout<I, S>(
+    program: &str,
+    args: I,
+    timeout: Duration,
+) -> Result<TimedCommandOutput>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    match Command::new(program)
+    let mut child = match Command::new(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output()
+        .spawn()
     {
-        Ok(output) if output.status.success() => Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        )),
-        Ok(_) => Ok(None),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.into()),
+        Ok(child) => child,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(TimedCommandOutput::Failed);
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let deadline = SystemTime::now() + timeout;
+    loop {
+        if child.try_wait()?.is_some() {
+            let output = child.wait_with_output()?;
+            return if output.status.success() {
+                Ok(TimedCommandOutput::Success(
+                    String::from_utf8_lossy(&output.stdout).trim().to_string(),
+                ))
+            } else {
+                Ok(TimedCommandOutput::Failed)
+            };
+        }
+        if SystemTime::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait_with_output();
+            return Ok(TimedCommandOutput::TimedOut);
+        }
+        std::thread::sleep(Duration::from_millis(25));
     }
 }
 
@@ -3587,10 +3639,11 @@ fn reject_coordinate(value: i32, label: &str) -> Result<()> {
 
 fn desktop_screen_snapshot() -> Result<()> {
     match desktop_snapshot_file()? {
-        Some(output) => {
+        Some((output, method)) => {
             println!(
-                "{{\"success\":true,\"path\":{},\"method\":\"screencapture\"}}",
-                json_string_path(&output)
+                "{{\"success\":true,\"path\":{},\"method\":{}}}",
+                json_string_path(&output),
+                json_string(method)
             );
         }
         None => {
@@ -3602,7 +3655,7 @@ fn desktop_screen_snapshot() -> Result<()> {
     Ok(())
 }
 
-fn desktop_snapshot_file() -> Result<Option<PathBuf>> {
+fn desktop_snapshot_file() -> Result<Option<(PathBuf, &'static str)>> {
     let dir = state_root().join("desktop-snapshots");
     fs::create_dir_all(&dir)?;
     let output = dir.join(format!("{}.png", new_id("screen")));
@@ -3616,22 +3669,22 @@ fn desktop_snapshot_file() -> Result<Option<PathBuf>> {
             ],
         )? && output.is_file()
         {
-            return Ok(Some(output));
+            return Ok(Some((output, "agent-desktop")));
         }
     }
     if env::consts::OS == "macos" {
         if command_status("screencapture", ["-x".as_ref(), output.as_os_str()])? && output.is_file()
         {
-            return Ok(Some(output));
+            return Ok(Some((output, "screencapture")));
         }
     } else {
         if command_status("gnome-screenshot", ["-f".as_ref(), output.as_os_str()])?
             && output.is_file()
         {
-            return Ok(Some(output));
+            return Ok(Some((output, "gnome-screenshot")));
         }
         if command_status("grim", [output.as_os_str()])? && output.is_file() {
-            return Ok(Some(output));
+            return Ok(Some((output, "grim")));
         }
     }
     Ok(None)
@@ -3997,6 +4050,34 @@ where
         Ok(status) => Ok(status.success()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
+    }
+}
+
+fn command_status_timeout<I, S>(program: &str, args: I, timeout: Duration) -> Result<bool>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut child = match Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let deadline = SystemTime::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status.success());
+        }
+        if SystemTime::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(25));
     }
 }
 
