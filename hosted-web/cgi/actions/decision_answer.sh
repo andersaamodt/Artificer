@@ -109,6 +109,7 @@ EOF
     rm -f "$empty_attachment_ids" "$empty_skill_ids"
     printf '%s\n' "queued" > "$queue_dir/last_status"
     date +%s > "$queue_dir/last_done"
+    run_ledger_create_queued_for_conversation "$conv_dir" "$item_id" "queue"
 
     queue_info=$(queue_state_for_conversation "$conv_dir")
     queue_pending=$(kv_get "pending" "$queue_info")

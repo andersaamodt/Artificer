@@ -113,7 +113,7 @@
       printf '%s\n' "$item_id" > "$running_id_file"
       date +%s > "$running_started_file"
       printf '%s\n' "running" > "$queue_dir/last_status"
-      run_ledger_mark_running_for_conversation "$conv_dir" "$item_id"
+      run_ledger_mark_running_for_conversation "$conv_dir" "$item_id" "goal"
 
       queue_info=$(queue_state_for_conversation "$conv_dir")
       queue_pending=$(kv_get "pending" "$queue_info")

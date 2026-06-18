@@ -114,9 +114,13 @@ printf '%s\n' "$(json_query "$take_goal_json" '((data.get("item") or {}).get("pr
 
 goal_item_id=$(json_query "$take_goal_json" '((data.get("item") or {}).get("id") or "")')
 [ -n "$goal_item_id" ] || fail "goal queue item id missing"
+conv_dir=$(find "$tmp_root" -type d -path "*/workspaces/$workspace_id/conversations/$conversation_id" | sed -n '1p')
+[ -n "$conv_dir" ] || fail "conversation dir not found"
+grep '"work_owner":"goal"' "$conv_dir/run-ledger/current.json" >/dev/null || fail "goal run should record goal ownership in run ledger"
 finish_goal_json=$(invoke_post "action=queue_finish&workspace_id=$workspace_id&conversation_id=$conversation_id&item_id=$goal_item_id&status=done")
 [ "$(json_query "$finish_goal_json" 'data.get("success")')" = "true" ] || fail "queue_finish goal failed"
 [ "$(json_query "$finish_goal_json" '((data.get("goal") or {}).get("active"))')" = "true" ] || fail "unfinished goal should remain active after a round"
+grep '"work_owner":"goal"' "$conv_dir/run-ledger/current.json" >/dev/null || fail "finished goal run should preserve goal ownership in run ledger"
 
 take_pause_goal_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id&conversation_id=$conversation_id")
 [ "$(json_query "$take_pause_goal_json" 'data.get("success")')" = "true" ] || fail "queue_take pause goal failed"
@@ -125,8 +129,6 @@ take_pause_goal_json=$(invoke_post "action=queue_take&workspace_id=$workspace_id
 pause_goal_item_id=$(json_query "$take_pause_goal_json" '((data.get("item") or {}).get("id") or "")')
 [ -n "$pause_goal_item_id" ] || fail "pause goal queue item id missing"
 
-conv_dir=$(find "$tmp_root" -type d -path "*/workspaces/$workspace_id/conversations/$conversation_id" | sed -n '1p')
-[ -n "$conv_dir" ] || fail "conversation dir not found"
 mkdir -p "$conv_dir/messages"
 printf '%s\n' "The next proof requires external simulator access that is unavailable here.
 Goal paused." > "$conv_dir/messages/9999-assistant.txt"

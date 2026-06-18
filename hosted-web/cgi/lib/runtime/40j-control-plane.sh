@@ -241,13 +241,15 @@ control_plane_queue_json_for_conversation() {
   queue_first_id=$(kv_get "first_id" "$queue_info")
   queue_last_status=$(kv_get "last_status" "$queue_info")
   queue_legacy_last_status=$(kv_get "legacy_last_status" "$queue_info")
+  queue_work_owner=$(kv_get "work_owner" "$queue_info")
   [ -n "$queue_legacy_last_status" ] && queue_last_status=$queue_legacy_last_status
+  [ -n "$queue_work_owner" ] || queue_work_owner="queue"
   goal_json=$(conversation_goal_json_for "$conv_dir")
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
-  printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s","goal":%s}' \
-    "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")" "$goal_json"
+  printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s","work_owner":"%s","goal":%s}' \
+    "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")" "$(json_escape "$queue_work_owner")" "$goal_json"
 }
 
 control_plane_queue_summary_json_for_conversation() {
@@ -260,12 +262,14 @@ control_plane_queue_summary_json_for_conversation() {
     queue_first_id=$(kv_get "first_id" "$ledger_info")
     queue_last_status=$(kv_get "last_status" "$ledger_info")
     queue_legacy_last_status=$(kv_get "legacy_last_status" "$ledger_info")
+    queue_work_owner=$(kv_get "work_owner" "$ledger_info")
     [ -n "$queue_legacy_last_status" ] && queue_last_status=$queue_legacy_last_status
+    [ -n "$queue_work_owner" ] || queue_work_owner="queue"
     [ -n "$queue_pending" ] || queue_pending=0
     [ -n "$queue_running" ] || queue_running=0
     [ -n "$queue_done" ] || queue_done=0
-    printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s"}' \
-      "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+    printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s","work_owner":"%s"}' \
+      "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")" "$(json_escape "$queue_work_owner")"
     return 0
   fi
   queue_dir=$(conversation_queue_dir_for "$conv_dir")
@@ -279,7 +283,7 @@ control_plane_queue_summary_json_for_conversation() {
   if [ "$queue_running" -eq 0 ] && [ "$queue_last_status" = "done" ]; then
     queue_done=1
   fi
-  printf '{"pending":0,"running":%s,"done":%s,"first_id":"%s","last_status":"%s"}' \
+  printf '{"pending":0,"running":%s,"done":%s,"first_id":"%s","last_status":"%s","work_owner":"queue"}' \
     "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
 }
 

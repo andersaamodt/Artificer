@@ -31,11 +31,16 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger create \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
   --queue-item-id "queue-one" \
+  --work-owner "goal" \
   --prompt-message-id "message-one" \
   --run-id "run-one" > "$tmp_root/create.json"
 
 grep '"status":"queued"' "$tmp_root/create.json" >/dev/null || {
   printf '%s\n' "run ledger create did not start queued" >&2
+  exit 1
+}
+grep '"work_owner":"goal"' "$tmp_root/create.json" >/dev/null || {
+  printf '%s\n' "run ledger create did not preserve work owner" >&2
   exit 1
 }
 
@@ -45,6 +50,10 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger projection \
 
 grep '"queue_pending":1' "$tmp_root/projection-queued.json" >/dev/null || {
   printf '%s\n' "queued run did not project pending" >&2
+  exit 1
+}
+grep '"work_owner":"goal"' "$tmp_root/projection-queued.json" >/dev/null || {
+  printf '%s\n' "queued run projection did not preserve work owner" >&2
   exit 1
 }
 grep '"queue_running":0' "$tmp_root/projection-queued.json" >/dev/null || {

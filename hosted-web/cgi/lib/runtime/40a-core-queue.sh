@@ -2332,9 +2332,11 @@ run_ledger_projection_kv_for_conversation() {
   status_value=$(run_ledger_current_field_for_conversation "$conv_dir" "status")
   run_id=$(run_ledger_current_field_for_conversation "$conv_dir" "run_id")
   queue_item_id=$(run_ledger_current_field_for_conversation "$conv_dir" "queue_item_id")
+  work_owner=$(run_ledger_current_field_for_conversation "$conv_dir" "work_owner")
   live_phase_label=$(run_ledger_current_field_for_conversation "$conv_dir" "live_phase_label")
   failure_kind=$(run_ledger_current_field_for_conversation "$conv_dir" "failure_kind")
   [ -n "$run_id" ] || return 1
+  [ -n "$work_owner" ] || work_owner="queue"
 
   pending=0
   running=0
@@ -2369,6 +2371,7 @@ run_ledger_projection_kv_for_conversation() {
   printf 'legacy_last_status=%s\n' "$(queue_legacy_status_from_run_ledger_status "$status_value")"
   printf 'first_id=%s\n' "$first_id"
   printf 'active_run_id=%s\n' "$active_run_id"
+  printf 'work_owner=%s\n' "$work_owner"
   printf 'live_phase_label=%s\n' "$live_phase_label"
   printf 'failure_kind=%s\n' "$failure_kind"
 }
@@ -2377,7 +2380,7 @@ run_ledger_projection_json_for_conversation() {
   conv_dir=$1
   projection_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
   if [ -z "$projection_info" ]; then
-    printf '{"schema":"artificer.run-projection/v1","queue_pending":0,"queue_running":0,"queue_done":0,"queue_last_status":"","active_run_id":"","live_phase_label":"","failure_kind":"","present":false}'
+    printf '{"schema":"artificer.run-projection/v1","queue_pending":0,"queue_running":0,"queue_done":0,"queue_last_status":"","active_run_id":"","work_owner":"","live_phase_label":"","failure_kind":"","present":false}'
     return 0
   fi
   queue_pending=$(kv_get "pending" "$projection_info")
@@ -2385,13 +2388,15 @@ run_ledger_projection_json_for_conversation() {
   queue_done=$(kv_get "done" "$projection_info")
   queue_last_status=$(kv_get "last_status" "$projection_info")
   active_run_id=$(kv_get "active_run_id" "$projection_info")
+  work_owner=$(kv_get "work_owner" "$projection_info")
   live_phase_label=$(kv_get "live_phase_label" "$projection_info")
   failure_kind=$(kv_get "failure_kind" "$projection_info")
+  [ -n "$work_owner" ] || work_owner="queue"
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
-  printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
-    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
+  printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","work_owner":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
+    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
 }
 
 run_ledger_write_record_for_conversation() {
@@ -2403,6 +2408,7 @@ run_ledger_write_record_for_conversation() {
   live_phase_label=$6
   failure_kind=$7
   final_message_id=$8
+  work_owner=${9:-queue}
 
   [ -d "$conv_dir" ] || return 0
   valid_id "$run_id" || return 0
@@ -2424,11 +2430,13 @@ run_ledger_write_record_for_conversation() {
   created_at=$(run_ledger_existing_created_at_for_conversation "$conv_dir")
   [ -n "$created_at" ] || created_at=$now
   [ -n "$live_phase_label" ] || live_phase_label="Thinking"
+  [ -n "$work_owner" ] || work_owner="queue"
 
   run_id_json=$(json_escape "$run_id")
   workspace_id_json=$(json_escape "$workspace_id")
   conversation_id_json=$(json_escape "$conversation_id")
   queue_item_id_json=$(json_escape "$queue_item_id")
+  work_owner_json=$(json_escape "$work_owner")
   status_json=$(json_escape "$status_value")
   live_phase_label_json=$(json_escape "$live_phase_label")
   failure_kind_json=$(json_escape "$failure_kind")
@@ -2437,8 +2445,8 @@ run_ledger_write_record_for_conversation() {
   updated_at_json=$(json_escape "$now")
   event_json=$(json_escape "$event_name")
 
-  record_json=$(printf '{"schema":"artificer.run-ledger/v1","run_id":"%s","workspace_id":"%s","conversation_id":"%s","queue_item_id":"%s","prompt_message_id":"","final_message_id":"%s","status":"%s","live_phase_label":"%s","failure_kind":"%s","controller_pid":"","created_at":"%s","updated_at":"%s"}' \
-    "$run_id_json" "$workspace_id_json" "$conversation_id_json" "$queue_item_id_json" "$final_message_id_json" "$status_json" "$live_phase_label_json" "$failure_kind_json" "$created_at_json" "$updated_at_json")
+  record_json=$(printf '{"schema":"artificer.run-ledger/v1","run_id":"%s","workspace_id":"%s","conversation_id":"%s","queue_item_id":"%s","work_owner":"%s","prompt_message_id":"","final_message_id":"%s","status":"%s","live_phase_label":"%s","failure_kind":"%s","controller_pid":"","created_at":"%s","updated_at":"%s"}' \
+    "$run_id_json" "$workspace_id_json" "$conversation_id_json" "$queue_item_id_json" "$work_owner_json" "$final_message_id_json" "$status_json" "$live_phase_label_json" "$failure_kind_json" "$created_at_json" "$updated_at_json")
   printf '%s\n' "$record_json" > "$current_file"
   printf '{"event":"%s","record":%s}\n' "$event_json" "$record_json" >> "$events_file"
 }
@@ -2446,13 +2454,15 @@ run_ledger_write_record_for_conversation() {
 run_ledger_create_queued_for_conversation() {
   conv_dir=$1
   item_id=$2
-  run_ledger_write_record_for_conversation "$conv_dir" "created" "$item_id" "$item_id" "queued" "Thinking" "" ""
+  work_owner=${3:-queue}
+  run_ledger_write_record_for_conversation "$conv_dir" "created" "$item_id" "$item_id" "queued" "Thinking" "" "" "$work_owner"
 }
 
 run_ledger_mark_running_for_conversation() {
   conv_dir=$1
   item_id=$2
-  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "running" "Thinking" "" ""
+  work_owner=${3:-queue}
+  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "running" "Thinking" "" "" "$work_owner"
 }
 
 run_ledger_mark_finished_for_conversation() {
@@ -2460,13 +2470,14 @@ run_ledger_mark_finished_for_conversation() {
   item_id=$2
   finish_status=$3
   finish_error=$4
+  work_owner=${5:-queue}
   ledger_status=$(run_ledger_status_from_queue_finish_status "$finish_status")
   failure_kind=""
   if [ "$ledger_status" = "failed" ]; then
     failure_kind=$(trim "$finish_error")
     [ -n "$failure_kind" ] || failure_kind="run_failed"
   fi
-  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "$ledger_status" "" "$failure_kind" ""
+  run_ledger_write_record_for_conversation "$conv_dir" "transitioned" "$item_id" "$item_id" "$ledger_status" "" "$failure_kind" "" "$work_owner"
 }
 
 queue_clear_running_state() {
@@ -2793,5 +2804,7 @@ queue_finalize_for_run_item() {
     rm -f "$queue_dir/last_error"
   fi
   date +%s > "$queue_dir/last_done"
-  run_ledger_mark_finished_for_conversation "$conv_dir" "$item_id" "$finish_status" "$finish_error"
+  run_work_owner="queue"
+  [ "$running_internal_kind" = "goal" ] && run_work_owner="goal"
+  run_ledger_mark_finished_for_conversation "$conv_dir" "$item_id" "$finish_status" "$finish_error" "$run_work_owner"
 }

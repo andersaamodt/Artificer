@@ -535,6 +535,7 @@ struct RunLedgerRecord {
     workspace_id: String,
     conversation_id: String,
     queue_item_id: String,
+    work_owner: String,
     prompt_message_id: String,
     final_message_id: String,
     status: String,
@@ -548,11 +549,12 @@ struct RunLedgerRecord {
 impl RunLedgerRecord {
     fn json(&self) -> String {
         format!(
-            "{{\"schema\":\"artificer.run-ledger/v1\",\"run_id\":{},\"workspace_id\":{},\"conversation_id\":{},\"queue_item_id\":{},\"prompt_message_id\":{},\"final_message_id\":{},\"status\":{},\"live_phase_label\":{},\"failure_kind\":{},\"controller_pid\":{},\"created_at\":{},\"updated_at\":{}}}",
+            "{{\"schema\":\"artificer.run-ledger/v1\",\"run_id\":{},\"workspace_id\":{},\"conversation_id\":{},\"queue_item_id\":{},\"work_owner\":{},\"prompt_message_id\":{},\"final_message_id\":{},\"status\":{},\"live_phase_label\":{},\"failure_kind\":{},\"controller_pid\":{},\"created_at\":{},\"updated_at\":{}}}",
             json_string(&self.run_id),
             json_string(&self.workspace_id),
             json_string(&self.conversation_id),
             json_string(&self.queue_item_id),
+            json_string(&self.work_owner),
             json_string(&self.prompt_message_id),
             json_string(&self.final_message_id),
             json_string(&self.status),
@@ -570,6 +572,12 @@ impl RunLedgerRecord {
             workspace_id: json_field(line, "workspace_id")?,
             conversation_id: json_field(line, "conversation_id")?,
             queue_item_id: json_field(line, "queue_item_id").unwrap_or_default(),
+            work_owner: normalize_work_owner(
+                &json_field(line, "work_owner").unwrap_or_else(|| "queue".to_string()),
+            )
+            .ok()
+            .unwrap_or("queue")
+            .to_string(),
             prompt_message_id: json_field(line, "prompt_message_id").unwrap_or_default(),
             final_message_id: json_field(line, "final_message_id").unwrap_or_default(),
             status: json_field(line, "status")?,
@@ -802,6 +810,16 @@ fn normalize_run_status(status: &str) -> Result<&'static str> {
     }
 }
 
+fn normalize_work_owner(owner: &str) -> Result<&'static str> {
+    match owner.trim() {
+        "" | "queue" => Ok("queue"),
+        "goal" => Ok("goal"),
+        "automation" => Ok("automation"),
+        "manual" => Ok("manual"),
+        other => Err(CoreError::new(format!("invalid run ledger work owner: {other}")).into()),
+    }
+}
+
 fn run_status_is_terminal(status: &str) -> bool {
     matches!(status, "succeeded" | "failed" | "cancelled")
 }
@@ -888,6 +906,10 @@ fn run_ledger_create(args: &[String]) -> Result<()> {
     let workspace_id = require_arg(args, "--workspace-id")?;
     let conversation_id = require_arg(args, "--conversation-id")?;
     let queue_item_id = arg_value(args, "--queue-item-id").unwrap_or_default();
+    let work_owner = normalize_work_owner(
+        &arg_value(args, "--work-owner").unwrap_or_else(|| "queue".to_string()),
+    )?
+    .to_string();
     let prompt_message_id = arg_value(args, "--prompt-message-id").unwrap_or_default();
     let run_id = arg_value(args, "--run-id").unwrap_or_else(|| new_id("run"));
     let requested_status = arg_value(args, "--status").unwrap_or_else(|| "queued".to_string());
@@ -903,6 +925,7 @@ fn run_ledger_create(args: &[String]) -> Result<()> {
         workspace_id,
         conversation_id,
         queue_item_id,
+        work_owner,
         prompt_message_id,
         final_message_id: String::new(),
         status: status.to_string(),
@@ -959,43 +982,53 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
     let workspace_id = require_arg(args, "--workspace-id")?;
     let conversation_id = require_arg(args, "--conversation-id")?;
     let record = read_run_ledger_current(&workspace_id, &conversation_id)?;
-    let (pending, running, done, last_status, active_run_id, live_phase_label, failure_kind) =
-        if let Some(record) = record {
-            let status = normalize_run_status(&record.status)?;
-            (
-                if status == "queued" || status == "dispatching" {
-                    1
-                } else {
-                    0
-                },
-                if status == "running" || status == "finalizing" {
-                    1
-                } else {
-                    0
-                },
-                if status == "succeeded" { 1 } else { 0 },
-                status.to_string(),
-                if run_status_counts_as_active(status) {
-                    record.run_id
-                } else {
-                    String::new()
-                },
-                record.live_phase_label,
-                record.failure_kind,
-            )
-        } else {
-            (
-                0,
-                0,
-                0,
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-            )
-        };
+    let (
+        pending,
+        running,
+        done,
+        last_status,
+        active_run_id,
+        live_phase_label,
+        failure_kind,
+        work_owner,
+    ) = if let Some(record) = record {
+        let status = normalize_run_status(&record.status)?;
+        (
+            if status == "queued" || status == "dispatching" {
+                1
+            } else {
+                0
+            },
+            if status == "running" || status == "finalizing" {
+                1
+            } else {
+                0
+            },
+            if status == "succeeded" { 1 } else { 0 },
+            status.to_string(),
+            if run_status_counts_as_active(status) {
+                record.run_id
+            } else {
+                String::new()
+            },
+            record.live_phase_label,
+            record.failure_kind,
+            record.work_owner,
+        )
+    } else {
+        (
+            0,
+            0,
+            0,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        )
+    };
     println!(
-        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"live_phase_label\":{},\"failure_kind\":{}}}",
+        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"live_phase_label\":{},\"failure_kind\":{},\"work_owner\":{}}}",
         json_string(&workspace_id),
         json_string(&conversation_id),
         pending,
@@ -1004,7 +1037,8 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
         json_string(&last_status),
         json_string(&active_run_id),
         json_string(&live_phase_label),
-        json_string(&failure_kind)
+        json_string(&failure_kind),
+        json_string(&work_owner)
     );
     Ok(())
 }

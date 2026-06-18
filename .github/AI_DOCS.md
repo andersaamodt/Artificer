@@ -8,6 +8,7 @@
 - Keep wizardry around Artificer for installation, inspection, repair, release, and compatibility spells.
 - Shell backend actions may remain as compatibility wrappers, but new stateful or latency-sensitive behavior should enter through typed `artificer-core` commands.
 - Run lifecycle state belongs in the compiled core `run-ledger` command surface. Queue marker files may remain compatibility inputs, but UI projections should prefer the typed ledger so a thread cannot be both queued/running/done through competing sources.
+- Run ownership is part of the run ledger contract. Use `work_owner` values such as `queue`, `goal`, and later `automation` to distinguish ordinary queued user work from internal goal continuations; do not infer ownership from prompt text or transient UI state.
 - General reasoning context from the compiled core belongs in typed sidecar files keyed by workspace, conversation, and queue item. Do not mutate the user-visible prompt or transcript to carry internal capability context.
 - General reasoning context should advertise exact mediated core-tool commands when the model may need memory, image generation, resident-agent, or desktop-control actions.
 - Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.

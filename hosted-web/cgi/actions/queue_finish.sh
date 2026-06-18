@@ -67,7 +67,9 @@
       rm -f "$queue_dir/last_error"
     fi
     date +%s > "$queue_dir/last_done"
-    run_ledger_mark_finished_for_conversation "$conv_dir" "$item_id" "$finish_status" "$finish_error"
+    run_work_owner="queue"
+    [ "$running_internal_kind" = "goal" ] && run_work_owner="goal"
+    run_ledger_mark_finished_for_conversation "$conv_dir" "$item_id" "$finish_status" "$finish_error" "$run_work_owner"
 
     if [ -n "$automation_finish_dir" ] && [ -d "$automation_finish_dir" ]; then
       automation_finish_epoch=$(automation_now_epoch)

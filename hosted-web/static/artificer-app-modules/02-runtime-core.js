@@ -506,9 +506,10 @@
       typedStatus || (typeof source.queue_last_status !== "undefined" ? source.queue_last_status : source.last_status || "")
     );
     var activeRunId = String(source.active_run_id || source.activeRunId || "");
+    var workOwner = String(source.work_owner || source.workOwner || "");
     var livePhaseLabel = String(source.live_phase_label || source.livePhaseLabel || "");
     var failureKind = String(source.failure_kind || source.failureKind || "");
-    if (!present && !pending && !running && !done && !lastStatus && !activeRunId && !livePhaseLabel && !failureKind) {
+    if (!present && !pending && !running && !done && !lastStatus && !activeRunId && !workOwner && !livePhaseLabel && !failureKind) {
       return null;
     }
     return {
@@ -518,6 +519,7 @@
       queue_done: String(done),
       queue_last_status: lastStatus,
       active_run_id: activeRunId,
+      work_owner: workOwner,
       live_phase_label: livePhaseLabel,
       failure_kind: failureKind
     };

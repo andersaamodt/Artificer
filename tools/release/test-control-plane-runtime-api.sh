@@ -132,12 +132,14 @@ item_id=$(json_query "$message_json" '(data.get("item_id") or "")')
 [ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("present")')" = "true" ] || fail "session message should expose run ledger projection"
 [ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("queue_pending")')" = "1" ] || fail "session message run projection should be queued"
 [ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "$item_id" ] || fail "session message run projection should expose active run id"
+[ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("work_owner")')" = "queue" ] || fail "session message run projection should expose queue ownership"
 
 ledger_current_file="$data_home/artificer-site/workspaces/$workspace_id/conversations/$conversation_id/run-ledger/current.json"
 [ -f "$ledger_current_file" ] || fail "session message should create run ledger current record"
 grep '"schema":"artificer.run-ledger/v1"' "$ledger_current_file" >/dev/null || fail "run ledger current record should declare schema"
 grep '"status":"queued"' "$ledger_current_file" >/dev/null || fail "run ledger current record should start queued"
 grep "\"run_id\":\"$item_id\"" "$ledger_current_file" >/dev/null || fail "run ledger current record should use queue item id as run id"
+grep '"work_owner":"queue"' "$ledger_current_file" >/dev/null || fail "run ledger current record should mark ordinary queue ownership"
 
 list_json=$(run_client session list --workspace-id "$workspace_id")
 [ "$(json_query "$list_json" 'len(data.get("sessions") or [])')" = "1" ] || fail "session list should include created session"

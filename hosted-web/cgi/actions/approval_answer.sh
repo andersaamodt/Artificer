@@ -56,9 +56,13 @@
     clear_approval_request "$conv_dir"
 
     if [ "$decision" = "deny" ]; then
+      denied_run_id=$(run_ledger_current_field_for_conversation "$conv_dir" "run_id")
       printf '%s\n' "cancelled" > "$queue_dir/last_status"
       rm -f "$queue_dir/last_error"
       date +%s > "$queue_dir/last_done"
+      if valid_id "$denied_run_id"; then
+        run_ledger_mark_finished_for_conversation "$conv_dir" "$denied_run_id" "cancelled" "Command approval denied."
+      fi
       queue_info=$(queue_state_for_conversation "$conv_dir")
       queue_pending=$(kv_get "pending" "$queue_info")
       queue_running=$(kv_get "running" "$queue_info")
@@ -140,6 +144,7 @@ EOF
     printf '%s\n' "queued" > "$queue_dir/last_status"
     rm -f "$queue_dir/last_error"
     date +%s > "$queue_dir/last_done"
+    run_ledger_create_queued_for_conversation "$conv_dir" "$item_id" "queue"
 
     queue_info=$(queue_state_for_conversation "$conv_dir")
     queue_pending=$(kv_get "pending" "$queue_info")
