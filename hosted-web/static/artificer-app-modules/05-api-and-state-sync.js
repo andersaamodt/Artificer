@@ -804,6 +804,7 @@
           if (typeof conv.queue_first_id === "undefined") {
             conv.queue_first_id = "";
           }
+          applyRunProjectionToConversation(conv);
           conv.goal = normalizeConversationGoal(conv.goal);
           conv.decision_request = normalizeDecisionRequest(conv.decision_request);
           conv.approval_request = normalizeApprovalRequest(conv.approval_request);
@@ -828,7 +829,7 @@
 
   function remoteBridgeSessionToConversation(session) {
     var queue = session && session.queue && typeof session.queue === "object" ? session.queue : {};
-    return {
+    var conversation = {
       id: String((session && session.id) || ""),
       title: String((session && session.title) || "Conversation"),
       model: String((session && session.model) || ""),
@@ -843,6 +844,8 @@
       decision_request: null,
       approval_request: null
     };
+    conversation.run = normalizeRunProjection(session && session.run);
+    return applyRunProjectionToConversation(conversation);
   }
 
   function remoteBridgeProjectToWorkspace(project) {
@@ -1200,6 +1203,7 @@
         conversation.decision_request = normalizeDecisionRequest(conversation.decision_request);
         conversation.approval_request = normalizeApprovalRequest(conversation.approval_request);
         conversation.goal = normalizeConversationGoal(conversation.goal || (conversation.queue && conversation.queue.goal));
+        applyRunProjectionToConversation(conversation);
         if (Array.isArray(conversation.run_events)) {
           mergeConversationRunEvents(conversationId, conversation.run_events);
           backfillRunEventAnchorsFromMessages(
@@ -1660,6 +1664,7 @@
         if (typeof conv.queue_first_id === "undefined") {
           conv.queue_first_id = "";
         }
+        applyRunProjectionToConversation(conv);
         conv.goal = normalizeConversationGoal(conv.goal);
         conv.decision_request = normalizeDecisionRequest(conv.decision_request);
         conv.approval_request = normalizeApprovalRequest(conv.approval_request);

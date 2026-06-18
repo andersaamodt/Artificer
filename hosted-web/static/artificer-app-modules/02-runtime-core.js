@@ -489,6 +489,59 @@
     return normalizeConversationGoal(conversation && conversation.goal).active;
   }
 
+  function normalizeRunProjection(run) {
+    var source = run && typeof run === "object" ? run : {};
+    var present = source.present === true || String(source.present || "") === "true";
+    var pending = queueNumber(
+      typeof source.queue_pending !== "undefined" ? source.queue_pending : source.pending
+    );
+    var running = queueNumber(
+      typeof source.queue_running !== "undefined" ? source.queue_running : source.running
+    );
+    var done = queueNumber(
+      typeof source.queue_done !== "undefined" ? source.queue_done : source.done
+    );
+    var lastStatus = String(
+      typeof source.queue_last_status !== "undefined" ? source.queue_last_status : source.last_status || ""
+    );
+    var activeRunId = String(source.active_run_id || source.activeRunId || "");
+    var livePhaseLabel = String(source.live_phase_label || source.livePhaseLabel || "");
+    var failureKind = String(source.failure_kind || source.failureKind || "");
+    if (!present && !pending && !running && !done && !lastStatus && !activeRunId && !livePhaseLabel && !failureKind) {
+      return null;
+    }
+    return {
+      present: present || !!(pending || running || done || lastStatus || activeRunId),
+      queue_pending: String(pending),
+      queue_running: String(running),
+      queue_done: String(done),
+      queue_last_status: lastStatus,
+      active_run_id: activeRunId,
+      live_phase_label: livePhaseLabel,
+      failure_kind: failureKind
+    };
+  }
+
+  function applyRunProjectionToConversation(conversation) {
+    if (!conversation || typeof conversation !== "object") {
+      return conversation;
+    }
+    var projection = normalizeRunProjection(conversation.run);
+    if (!projection || !projection.present) {
+      conversation.run = projection || null;
+      return conversation;
+    }
+    conversation.run = projection;
+    conversation.queue_pending = projection.queue_pending;
+    conversation.queue_running = projection.queue_running;
+    conversation.queue_done = projection.queue_done;
+    conversation.queue_last_status = projection.queue_last_status;
+    if (projection.active_run_id) {
+      conversation.queue_first_id = projection.active_run_id;
+    }
+    return conversation;
+  }
+
   function setConversationQueueFields(workspaceId, conversationId, patch) {
     var workspace = getWorkspaceById(workspaceId);
     var conversation = getConversationById(workspace, conversationId);

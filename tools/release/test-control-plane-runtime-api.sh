@@ -87,6 +87,20 @@ run_client() {
   sh "$client" "$@"
 }
 
+run_api_get() {
+  query=$1
+  PATH="$bin_dir:$PATH" \
+  WIZARDRY_DIR="$wizardry_dir_real" \
+  HOME="$isolated_home" \
+  XDG_DATA_HOME="$data_home" \
+  XDG_STATE_HOME="$state_home" \
+  ARTIFICER_DATA_ROOT="$data_home/artificer-site" \
+  ARTIFICER_STATE_ROOT="$state_home/artificer" \
+  REQUEST_METHOD=GET \
+  QUERY_STRING="$query" \
+  sh "$api_path" | awk 'BEGIN{body=0} {line=$0; sub(/\r$/, "", line); if (body) {print line; next} if (line == "") {body=1}}'
+}
+
 describe_json=$(run_client describe)
 [ "$(json_query "$describe_json" 'data.get("api_version")')" = "v1" ] || fail "control-plane describe should expose api_version v1"
 [ "$(json_query "$describe_json" 'len(data.get("resources") or []) >= 7')" = "true" ] || fail "control-plane describe should expose resource catalog"
@@ -134,6 +148,9 @@ get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-
 [ "$(json_query "$get_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "$item_id" ] || fail "session get should expose ledger active run id"
 [ "$(json_query "$get_json" 'len((((data.get("session") or {}).get("trace") or {}).get("events") or []))')" = "0" ] || fail "new queued session should not fabricate run events"
 [ "$(json_query "$get_json" 'len((((data.get("session") or {}).get("trace") or {}).get("tool_hooks") or []))')" = "0" ] || fail "new queued session should expose an empty tool hook trace"
+
+legacy_get_json=$(run_api_get "action=get_conversation&workspace_id=$workspace_id&conversation_id=$conversation_id")
+[ "$(json_query "$legacy_get_json" '((data.get("conversation") or {}).get("run") or {}).get("active_run_id")')" = "$item_id" ] || fail "legacy get_conversation should expose ledger active run id"
 
 events_json=$(run_client session events --workspace-id "$workspace_id" --conversation-id "$conversation_id")
 [ "$(json_query "$events_json" 'data.get("session_id")')" = "$conversation_id" ] || fail "session events should preserve session id"
