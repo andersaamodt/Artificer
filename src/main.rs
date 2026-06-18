@@ -862,7 +862,7 @@ fn run_status_transition_allowed(from: &str, to: &str) -> bool {
 
 fn capability_json(capability: &Capability) -> String {
     format!(
-        "{{\"id\":{},\"name\":{},\"status\":{},\"scope\":{},\"governed\":{},\"kind\":{},\"implementation\":{},\"promotion_candidate\":{},\"promotion_priority\":{},\"promotion_target\":{},\"health\":{},\"description\":{}}}",
+        "{{\"id\":{},\"name\":{},\"status\":{},\"scope\":{},\"governed\":{},\"kind\":{},\"implementation\":{},\"promotion_candidate\":{},\"promotion_priority\":{},\"promotion_target\":{},\"health\":{},\"description\":{},\"contract\":{}}}",
         json_string(capability.id),
         json_string(capability.name),
         json_string(&capability.status),
@@ -874,8 +874,68 @@ fn capability_json(capability: &Capability) -> String {
         capability.promotion_priority,
         json_string(capability.promotion_target),
         json_string(&capability.health),
-        json_string(capability.description)
+        json_string(capability.description),
+        capability_contract_json(capability)
     )
+}
+
+fn capability_contract_json(capability: &Capability) -> String {
+    let activation = capability_activation_contract(capability);
+    let evidence = capability_evidence_contract(capability);
+    let user_surface = capability_user_surface_contract(capability);
+    format!(
+        "{{\"schema\":\"artificer.capability-contract/v1\",\"activation\":{},\"evidence\":{},\"user_surface\":{},\"local_only\":{},\"inspectable\":true}}",
+        json_string(activation),
+        json_string(evidence),
+        json_string(user_surface),
+        json_bool(capability_local_only(capability))
+    )
+}
+
+fn capability_activation_contract(capability: &Capability) -> &'static str {
+    match capability.id {
+        "governed_work_kernel" => "available local executable",
+        "governed_transforms" => "hosted runtime plus available governed kernel",
+        "image_generation" | "vision_recognition" => "explicit configured provider",
+        "desktop_control" | "desktop_pilot" => "permission-ready structured provider",
+        "dictation" => "installed local dictation backend",
+        _ if capability.implementation.starts_with("compiled-core") => "compiled core command",
+        _ if capability.implementation.contains("hosted-runtime") => "hosted runtime contract",
+        _ => "registered local capability",
+    }
+}
+
+fn capability_evidence_contract(capability: &Capability) -> &'static str {
+    match capability.id {
+        "programming_workflow" => "plan, mutation, verification, and finalization records",
+        "semantic_code_context" => "diagnostic, symbol, and workspace evidence records",
+        "governed_transforms" => "transform records and acceptance-gate status",
+        "capability_benchmark" => "scorecards, comparisons, and guidance traces",
+        "conversation_quality" => "humane final text and hidden trace inspection records",
+        "desktop_control" | "desktop_pilot" => "observe, action, and verification records",
+        "image_generation" => "artifact index entries and provider status",
+        "vision_recognition" => "vision provider status and recognition records",
+        "persistent_memory" => "proposal, commit, search, and forget records",
+        "background_agents" => "resident agent state and tick records",
+        _ => "typed status, health, and capability event records",
+    }
+}
+
+fn capability_user_surface_contract(capability: &Capability) -> &'static str {
+    match capability.id {
+        "conversation_quality" => "concise conversation output with traces behind inspection",
+        "governed_transforms" | "governed_work_kernel" => {
+            "reasoning improvements without raw transform dumps"
+        }
+        "desktop_control" | "desktop_pilot" => "permission/status surfaces before write actions",
+        "model_routing" => "transparent policy controls preserving selected model",
+        "dictation" => "native input only, not spoken command automation",
+        _ => "settings/readiness surfaces and structured runtime context",
+    }
+}
+
+fn capability_local_only(capability: &Capability) -> bool {
+    !matches!(capability.id, "image_generation" | "vision_recognition")
 }
 
 fn desktop_snapshot() -> Result<()> {

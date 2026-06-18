@@ -47,6 +47,7 @@
 
 - New capabilities must have typed command surfaces, JSON output, and file-first state under XDG-compatible config/state roots.
 - Capability registry entries describe Artificer faculties, not only compiled modules. Always expose the implementation type (`compiled-core`, `hosted-runtime`, `external-executable`, `native-adapter`, etc.) so migration state is explicit.
+- Capability registry entries must include a typed `artificer.capability-contract/v1` contract describing activation, evidence, user surface, local-only/provider behavior, and inspectability. Preferences, run context, and GUI readiness surfaces should consume this contract rather than duplicating capability semantics in ad hoc text.
 - Promote a capability into `artificer-core` when it is hot-path, durable-state-owning, cross-platform, security-sensitive, or repeatedly brittle in shell/runtime glue.
 - Current promotion order is semantic code context first, programming workflow state second, capability benchmark summaries third, governed transform record projection fourth, then selected self-improvement/model-routing projections only after those schemas stabilize.
 - Do not add feature-specific shell branches when a typed Rust action can own the state model.

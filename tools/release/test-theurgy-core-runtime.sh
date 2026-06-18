@@ -155,7 +155,16 @@ for capability_id, implementation in required.items():
     assert item.get("name"), item
     assert item.get("description"), item
     assert item.get("health"), item
+    contract = item.get("contract") or {}
+    assert contract.get("schema") == "artificer.capability-contract/v1", item
+    assert contract.get("activation"), item
+    assert contract.get("evidence"), item
+    assert contract.get("user_surface"), item
+    assert contract.get("inspectable") is True, item
 assert capabilities["governed_work_kernel"].get("kind") == "external-kernel", capabilities["governed_work_kernel"]
+assert capabilities["governed_work_kernel"]["contract"].get("local_only") is True, capabilities["governed_work_kernel"]
+assert "without raw transform dumps" in capabilities["governed_transforms"]["contract"].get("user_surface", ""), capabilities["governed_transforms"]
+assert "preserving selected model" in capabilities["model_routing"]["contract"].get("user_surface", ""), capabilities["model_routing"]
 assert capabilities["programming_workflow"].get("promotion_candidate") is True, capabilities["programming_workflow"]
 assert capabilities["semantic_code_context"].get("promotion_priority") == 1, capabilities["semantic_code_context"]
 assert capabilities["programming_workflow"].get("promotion_priority") == 2, capabilities["programming_workflow"]
