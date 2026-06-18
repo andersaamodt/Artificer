@@ -60,6 +60,19 @@ grep '"provider":"agent-desktop"' "$tmp_root/status.json" >/dev/null || {
   printf '%s\n' "desktop control did not prefer agent-desktop provider" >&2
   exit 1
 }
+grep '"license":"Apache-2.0"' "$tmp_root/status.json" >/dev/null || {
+  printf '%s\n' "desktop control did not report agent-desktop Apache-2.0 license" >&2
+  exit 1
+}
+PATH="/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/no-provider-state" "$core" desktop-control status > "$tmp_root/no-provider-status.json"
+grep '"provider":"legacy-native"' "$tmp_root/no-provider-status.json" >/dev/null || {
+  printf '%s\n' "desktop control did not report legacy fallback when agent-desktop is absent" >&2
+  exit 1
+}
+grep '"adapter":"legacy-native-fallback"' "$tmp_root/no-provider-status.json" >/dev/null || {
+  printf '%s\n' "desktop control fallback adapter status is misleading" >&2
+  exit 1
+}
 
 PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control observe --app Calculator > "$tmp_root/observe.json"
 grep '"provider":"agent-desktop"' "$tmp_root/observe.json" >/dev/null || {

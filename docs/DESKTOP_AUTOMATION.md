@@ -20,7 +20,7 @@ First-class installable:
 
 | Provider | License | Role | Notes |
 | --- | --- | --- | --- |
-| `agent-desktop` | MIT | Default actuator | Single-binary accessibility-tree CLI for macOS, Linux, and Windows. |
+| `agent-desktop` | Apache-2.0 | Default actuator | Single-binary accessibility-tree CLI for macOS, Linux, and Windows. |
 | `xa11y` | MIT | Foundation/library | Rust accessibility abstraction that backs the preferred style of provider. |
 
 Install:

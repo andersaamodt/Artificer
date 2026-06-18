@@ -10,7 +10,7 @@ Installs or verifies Artificer's first-class desktop automation provider.
 The provider must be free software or non-commercial-open-source compatible.
 
 Providers:
-  agent-desktop   MIT-licensed accessibility-tree CLI for macOS, Linux, Windows
+  agent-desktop   Apache-2.0 accessibility-tree CLI for macOS, Linux, Windows
 USAGE
   exit 0
   ;;
@@ -28,7 +28,7 @@ agent-desktop)
 esac
 
 if command -v agent-desktop >/dev/null 2>&1; then
-  printf '{"success":true,"provider":"agent-desktop","installed":true,"command":"%s","license":"MIT"}\n' "$(command -v agent-desktop)"
+  printf '{"success":true,"provider":"agent-desktop","installed":true,"command":"%s","license":"Apache-2.0"}\n' "$(command -v agent-desktop)"
   exit 0
 fi
 
@@ -44,4 +44,4 @@ if ! command -v agent-desktop >/dev/null 2>&1; then
   exit 1
 fi
 
-printf '{"success":true,"provider":"agent-desktop","installed":true,"command":"%s","license":"MIT"}\n' "$(command -v agent-desktop)"
+printf '{"success":true,"provider":"agent-desktop","installed":true,"command":"%s","license":"Apache-2.0"}\n' "$(command -v agent-desktop)"

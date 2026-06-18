@@ -2753,10 +2753,14 @@ fn desktop_control_status() -> Result<()> {
     let provider_command = desktop_control_provider_command().unwrap_or_default();
     let legacy_available = legacy_desktop_control_available();
     println!(
-        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":{},\"provider\":{},\"provider_command\":{},\"legacy_available\":{},\"actions\":[\"status\",\"observe\",\"snapshot\",\"front-window-controls\",\"focused-element\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"installables\":[{{\"id\":\"agent-desktop\",\"license\":\"MIT\",\"kind\":\"first-class-wizardry-installable\",\"recommended\":true}},{{\"id\":\"xa11y\",\"license\":\"MIT\",\"kind\":\"library-foundation\",\"recommended\":true}}],\"legacy_tools\":[\"osascript\",\"cliclick\",\"xdotool\",\"screencapture\",\"gnome-screenshot\",\"grim\"]}}",
+        "{{\"success\":true,\"supported\":{},\"os\":{},\"adapter\":{},\"provider\":{},\"provider_command\":{},\"legacy_available\":{},\"actions\":[\"status\",\"observe\",\"snapshot\",\"front-window-controls\",\"focused-element\",\"open-url\",\"open-app\",\"reveal-path\",\"type-text\",\"set-focused-value\",\"click\",\"click-label\",\"scroll\",\"keystroke\"],\"write_actions\":\"structured-and-audited\",\"permission_checks\":[\"screen-recording\",\"accessibility\",\"automation\"],\"installables\":[{{\"id\":\"agent-desktop\",\"license\":\"Apache-2.0\",\"kind\":\"first-class-wizardry-installable\",\"recommended\":true}},{{\"id\":\"xa11y\",\"license\":\"MIT\",\"kind\":\"library-foundation\",\"recommended\":true}}],\"legacy_tools\":[\"osascript\",\"cliclick\",\"xdotool\",\"screencapture\",\"gnome-screenshot\",\"grim\"]}}",
         json_bool(provider != "none" || legacy_available),
         json_string(os),
-        json_string(if provider != "none" { "agent-desktop-accessibility-provider" } else { "legacy-native-fallback" }),
+        json_string(match provider.as_str() {
+            "agent-desktop" => "agent-desktop-accessibility-provider",
+            "legacy-native" => "legacy-native-fallback",
+            _ => "none",
+        }),
         json_string(&provider),
         json_string(&provider_command),
         json_bool(legacy_available)
