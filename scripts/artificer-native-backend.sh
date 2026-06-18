@@ -1303,7 +1303,57 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def run_projection(conv_dir):
+    current = os.path.join(conv_dir, "run-ledger", "current.json")
+    try:
+        with open(current, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    status = str(record.get("status") or "")
+    run_id = str(record.get("run_id") or "")
+    queue_item_id = str(record.get("queue_item_id") or "")
+    if not run_id:
+        return None
+    pending = 1 if status in ("queued", "dispatching") else 0
+    running = 1 if status in ("running", "finalizing") else 0
+    done = 1 if status == "succeeded" else 0
+    if status not in (
+        "queued",
+        "dispatching",
+        "running",
+        "finalizing",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "awaiting_approval",
+        "awaiting_decision",
+    ):
+        return None
+    return {
+        "queue_pending": str(pending),
+        "queue_running": str(running),
+        "queue_done": str(done),
+        "queue_last_status": status,
+        "queue_first_id": queue_item_id if pending or running else "",
+        "active_run_id": run_id if pending or running else "",
+        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "failure_kind": str(record.get("failure_kind") or ""),
+        "present": True,
+    }
+
 def queue_state(conv_dir):
+    projection = run_projection(conv_dir)
+    if projection:
+        return {
+            "queue_pending": projection["queue_pending"],
+            "queue_running": projection["queue_running"],
+            "queue_done": projection["queue_done"],
+            "queue_last_status": projection["queue_last_status"],
+            "queue_first_id": projection["queue_first_id"],
+            "decision_request": None,
+            "approval_request": None,
+        }
     queue_dir = os.path.join(conv_dir, "queue")
     pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_text(os.path.join(queue_dir, "last_status"), "")
@@ -1456,7 +1506,55 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def run_projection(conv_dir):
+    current = os.path.join(conv_dir, "run-ledger", "current.json")
+    try:
+        with open(current, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    status = str(record.get("status") or "")
+    run_id = str(record.get("run_id") or "")
+    queue_item_id = str(record.get("queue_item_id") or "")
+    if not run_id:
+        return None
+    pending = 1 if status in ("queued", "dispatching") else 0
+    running = 1 if status in ("running", "finalizing") else 0
+    done = 1 if status == "succeeded" else 0
+    if status not in (
+        "queued",
+        "dispatching",
+        "running",
+        "finalizing",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "awaiting_approval",
+        "awaiting_decision",
+    ):
+        return None
+    return {
+        "pending": str(pending),
+        "running": str(running),
+        "done": str(done),
+        "last_status": status,
+        "first_id": queue_item_id if pending or running else "",
+        "active_run_id": run_id if pending or running else "",
+        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "failure_kind": str(record.get("failure_kind") or ""),
+        "present": True,
+    }
+
 def queue_state(conv_dir):
+    projection = run_projection(conv_dir)
+    if projection:
+        return {
+            "pending": projection["pending"],
+            "running": projection["running"],
+            "done": projection["done"],
+            "last_status": projection["last_status"],
+            "first_id": projection["first_id"],
+        }
     queue_dir = os.path.join(conv_dir, "queue")
     pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_text(os.path.join(queue_dir, "last_status"), "")
@@ -1568,7 +1666,55 @@ def read_int(path, default=0):
     except ValueError:
         return default
 
+def run_projection(conv_dir):
+    current = os.path.join(conv_dir, "run-ledger", "current.json")
+    try:
+        with open(current, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    status = str(record.get("status") or "")
+    run_id = str(record.get("run_id") or "")
+    queue_item_id = str(record.get("queue_item_id") or "")
+    if not run_id:
+        return None
+    pending = 1 if status in ("queued", "dispatching") else 0
+    running = 1 if status in ("running", "finalizing") else 0
+    done = 1 if status == "succeeded" else 0
+    if status not in (
+        "queued",
+        "dispatching",
+        "running",
+        "finalizing",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "awaiting_approval",
+        "awaiting_decision",
+    ):
+        return None
+    return {
+        "pending": str(pending),
+        "running": str(running),
+        "done": str(done),
+        "last_status": status,
+        "first_id": queue_item_id if pending or running else "",
+        "active_run_id": run_id if pending or running else "",
+        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "failure_kind": str(record.get("failure_kind") or ""),
+        "present": True,
+    }
+
 def queue_state(conv_dir):
+    projection = run_projection(conv_dir)
+    if projection:
+        return {
+            "pending": projection["pending"],
+            "running": projection["running"],
+            "done": projection["done"],
+            "last_status": projection["last_status"],
+            "first_id": projection["first_id"],
+        }
     queue_dir = os.path.join(conv_dir, "queue")
     pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_trimmed_text(os.path.join(queue_dir, "last_status"), "")
@@ -1651,6 +1797,16 @@ payload = {
         "updated": str(read_int(os.path.join(conversation_dir, "updated"), 0)),
         "draft": read_text(os.path.join(conversation_dir, "draft-message.txt"), ""),
         "queue": queue_state(conversation_dir),
+        "run": run_projection(conversation_dir) or {
+            "queue_pending": 0,
+            "queue_running": 0,
+            "queue_done": 0,
+            "queue_last_status": "",
+            "active_run_id": "",
+            "live_phase_label": "",
+            "failure_kind": "",
+            "present": False,
+        },
         "goal": goal_state(conversation_dir),
         "decision_request": None,
         "approval_request": None,

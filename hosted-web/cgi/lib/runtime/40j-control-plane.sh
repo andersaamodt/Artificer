@@ -231,6 +231,10 @@ control_plane_session_run_finalize_if_stuck() {
 control_plane_queue_json_for_conversation() {
   conv_dir=$1
   queue_info=$(queue_state_for_conversation "$conv_dir")
+  ledger_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
+  if [ -n "$ledger_info" ]; then
+    queue_info=$ledger_info
+  fi
   queue_pending=$(kv_get "pending" "$queue_info")
   queue_running=$(kv_get "running" "$queue_info")
   queue_done=$(kv_get "done" "$queue_info")
@@ -246,6 +250,20 @@ control_plane_queue_json_for_conversation() {
 
 control_plane_queue_summary_json_for_conversation() {
   conv_dir=$1
+  ledger_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
+  if [ -n "$ledger_info" ]; then
+    queue_pending=$(kv_get "pending" "$ledger_info")
+    queue_running=$(kv_get "running" "$ledger_info")
+    queue_done=$(kv_get "done" "$ledger_info")
+    queue_first_id=$(kv_get "first_id" "$ledger_info")
+    queue_last_status=$(kv_get "last_status" "$ledger_info")
+    [ -n "$queue_pending" ] || queue_pending=0
+    [ -n "$queue_running" ] || queue_running=0
+    [ -n "$queue_done" ] || queue_done=0
+    printf '{"pending":%s,"running":%s,"done":%s,"first_id":"%s","last_status":"%s"}' \
+      "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+    return 0
+  fi
   queue_dir=$(conversation_queue_dir_for "$conv_dir")
   queue_last_status=$(read_file_line "$queue_dir/last_status" "")
   queue_first_id=$(read_file_line "$queue_dir/running.id" "")
@@ -331,13 +349,14 @@ control_plane_session_object_json() {
   goal_json=$(conversation_goal_json_for "$conv_dir")
   decision_request_json=$(decision_request_json_for_conversation "$conv_dir")
   approval_request_json=$(approval_request_json_for_conversation "$conv_dir")
+  run_json=$(run_ledger_projection_json_for_conversation "$conv_dir")
   messages_json='[]'
   if [ "$include_messages" = "1" ]; then
     messages_json=$(json_messages "$conv_dir")
   fi
   trace_json=$(control_plane_trace_json_for_conversation "$conv_dir" "$include_events")
 
-  printf '{"id":"%s","workspace_id":"%s","workspace_name":"%s","workspace_path":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","draft":"%s","queue":%s,"goal":%s,"decision_request":%s,"approval_request":%s,"trace":%s,"messages":%s}' \
+  printf '{"id":"%s","workspace_id":"%s","workspace_name":"%s","workspace_path":"%s","title":"%s","model":"%s","created":"%s","updated":"%s","draft":"%s","queue":%s,"run":%s,"goal":%s,"decision_request":%s,"approval_request":%s,"trace":%s,"messages":%s}' \
     "$(json_escape "$conversation_id")" \
     "$(json_escape "$workspace_id")" \
     "$(json_escape "$workspace_name")" \
@@ -348,6 +367,7 @@ control_plane_session_object_json() {
     "$(json_escape "$updated")" \
     "$(json_escape "$draft_text")" \
     "$queue_json" \
+    "$run_json" \
     "$goal_json" \
     "$decision_request_json" \
     "$approval_request_json" \
@@ -472,7 +492,45 @@ def read_line(path, default=""):
     line = line.rstrip("\r\n")
     return line if line != "" else default
 
+def run_projection(conv_dir):
+    current = os.path.join(conv_dir, "run-ledger", "current.json")
+    try:
+        with open(current, "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return None
+    status = str(record.get("status") or "")
+    run_id = str(record.get("run_id") or "")
+    queue_item_id = str(record.get("queue_item_id") or "")
+    if not run_id:
+        return None
+    pending = 1 if status in ("queued", "dispatching") else 0
+    running = 1 if status in ("running", "finalizing") else 0
+    done = 1 if status == "succeeded" else 0
+    if status not in (
+        "queued",
+        "dispatching",
+        "running",
+        "finalizing",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "awaiting_approval",
+        "awaiting_decision",
+    ):
+        return None
+    return {
+        "pending": pending,
+        "running": running,
+        "done": done,
+        "first_id": queue_item_id if pending or running else "",
+        "last_status": status,
+    }
+
 def queue_summary(conv_dir):
+    projection = run_projection(conv_dir)
+    if projection:
+        return projection
     queue_dir = os.path.join(conv_dir, "queue")
     last_status = read_line(os.path.join(queue_dir, "last_status"), "")
     first_id = read_line(os.path.join(queue_dir, "running.id"), "")

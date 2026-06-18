@@ -115,6 +115,9 @@ item_id=$(json_query "$message_json" '(data.get("item_id") or "")')
 [ -n "$item_id" ] || fail "session message should return queued item id"
 [ "$(json_query "$message_json" 'len(((data.get("session") or {}).get("messages") or []))')" = "1" ] || fail "session message should persist user message immediately"
 [ "$(json_query "$message_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "1" ] || fail "session message should queue exactly one pending item"
+[ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("present")')" = "true" ] || fail "session message should expose run ledger projection"
+[ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("queue_pending")')" = "1" ] || fail "session message run projection should be queued"
+[ "$(json_query "$message_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "$item_id" ] || fail "session message run projection should expose active run id"
 
 ledger_current_file="$data_home/artificer-site/workspaces/$workspace_id/conversations/$conversation_id/run-ledger/current.json"
 [ -f "$ledger_current_file" ] || fail "session message should create run ledger current record"
@@ -124,9 +127,11 @@ grep "\"run_id\":\"$item_id\"" "$ledger_current_file" >/dev/null || fail "run le
 
 list_json=$(run_client session list --workspace-id "$workspace_id")
 [ "$(json_query "$list_json" 'len(data.get("sessions") or [])')" = "1" ] || fail "session list should include created session"
+[ "$(json_query "$list_json" '(((data.get("sessions") or [{}])[0]).get("queue") or {}).get("pending")')" = "1" ] || fail "session list should use ledger-backed queued state"
 
 get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id")
 [ "$(json_query "$get_json" '((data.get("session") or {}).get("title") or "")')" = "Headless Smoke" ] || fail "session get should preserve title"
+[ "$(json_query "$get_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "$item_id" ] || fail "session get should expose ledger active run id"
 [ "$(json_query "$get_json" 'len((((data.get("session") or {}).get("trace") or {}).get("events") or []))')" = "0" ] || fail "new queued session should not fabricate run events"
 [ "$(json_query "$get_json" 'len((((data.get("session") or {}).get("trace") or {}).get("tool_hooks") or []))')" = "0" ] || fail "new queued session should expose an empty tool hook trace"
 
