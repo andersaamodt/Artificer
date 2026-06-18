@@ -69,6 +69,7 @@ fn run(args: Vec<String>) -> Result<()> {
         "capabilities" => capabilities(),
         "startup-sidebar" => startup_sidebar(),
         "desktop-snapshot" => desktop_snapshot(),
+        "run-ledger" => run_ledger(&args[2..]),
         "run-context" => run_context(&args[2..]),
         "experimental" => experimental(&args[2..]),
         "desktop-pilot" => desktop_pilot(&args[2..]),
@@ -94,7 +95,7 @@ fn run(args: Vec<String>) -> Result<()> {
 
 fn print_help() {
     println!("artificer-core");
-    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, formal-check, run-interpretability, harness-evolution, model-faculty, artifact-regenerator, memory, image, vision, desktop-control, macos-control, background-agents");
+    println!("commands: status, capabilities, startup-sidebar, desktop-snapshot, run-ledger, run-context, experimental, desktop-pilot, verification, cognitive-workspace, reasoning-policy, memory-evolution, knowledge-ingest, formal-check, run-interpretability, harness-evolution, model-faculty, artifact-regenerator, memory, image, vision, desktop-control, macos-control, background-agents");
 }
 
 fn status() -> Result<()> {
@@ -528,6 +529,59 @@ struct StartupConversationRecord {
     queue_last_status: String,
 }
 
+#[derive(Clone, Debug)]
+struct RunLedgerRecord {
+    run_id: String,
+    workspace_id: String,
+    conversation_id: String,
+    queue_item_id: String,
+    prompt_message_id: String,
+    final_message_id: String,
+    status: String,
+    live_phase_label: String,
+    failure_kind: String,
+    controller_pid: String,
+    created_at: String,
+    updated_at: String,
+}
+
+impl RunLedgerRecord {
+    fn json(&self) -> String {
+        format!(
+            "{{\"schema\":\"artificer.run-ledger/v1\",\"run_id\":{},\"workspace_id\":{},\"conversation_id\":{},\"queue_item_id\":{},\"prompt_message_id\":{},\"final_message_id\":{},\"status\":{},\"live_phase_label\":{},\"failure_kind\":{},\"controller_pid\":{},\"created_at\":{},\"updated_at\":{}}}",
+            json_string(&self.run_id),
+            json_string(&self.workspace_id),
+            json_string(&self.conversation_id),
+            json_string(&self.queue_item_id),
+            json_string(&self.prompt_message_id),
+            json_string(&self.final_message_id),
+            json_string(&self.status),
+            json_string(&self.live_phase_label),
+            json_string(&self.failure_kind),
+            json_string(&self.controller_pid),
+            json_string(&self.created_at),
+            json_string(&self.updated_at)
+        )
+    }
+
+    fn from_json_line(line: &str) -> Option<Self> {
+        Some(Self {
+            run_id: json_field(line, "run_id")?,
+            workspace_id: json_field(line, "workspace_id")?,
+            conversation_id: json_field(line, "conversation_id")?,
+            queue_item_id: json_field(line, "queue_item_id").unwrap_or_default(),
+            prompt_message_id: json_field(line, "prompt_message_id").unwrap_or_default(),
+            final_message_id: json_field(line, "final_message_id").unwrap_or_default(),
+            status: json_field(line, "status")?,
+            live_phase_label: json_field(line, "live_phase_label").unwrap_or_default(),
+            failure_kind: json_field(line, "failure_kind").unwrap_or_default(),
+            controller_pid: json_field(line, "controller_pid").unwrap_or_default(),
+            created_at: json_field(line, "created_at").unwrap_or_default(),
+            updated_at: json_field(line, "updated_at").unwrap_or_default(),
+        })
+    }
+}
+
 impl StartupConversationRecord {
     fn json(&self) -> String {
         format!(
@@ -667,28 +721,106 @@ fn load_startup_conversation_record(
 ) -> Result<StartupConversationRecord> {
     let queue_dir = conversation_dir.join("queue");
     let queue_last_status = read_trimmed_file(&queue_dir.join("last_status")).unwrap_or_default();
-    let queue_running =
-        if queue_dir.join("running.txt").is_file() || queue_dir.join("running.id").is_file() {
+    let (queue_pending, queue_running, queue_done, queue_last_status) = if let Some(projection) =
+        run_ledger_projection_for_conversation(conversation_dir)
+    {
+        (
+            projection.0,
+            projection.1,
+            projection.2,
+            if projection.3.is_empty() {
+                queue_last_status
+            } else {
+                projection.3
+            },
+        )
+    } else {
+        let queue_running =
+            if queue_dir.join("running.txt").is_file() || queue_dir.join("running.id").is_file() {
+                1
+            } else {
+                0
+            };
+        let queue_done = if queue_running == 0 && queue_last_status == "done" {
             1
         } else {
             0
         };
-    let queue_done = if queue_running == 0 && queue_last_status == "done" {
-        1
-    } else {
-        0
+        (0, queue_running, queue_done, queue_last_status)
     };
     Ok(StartupConversationRecord {
         title: read_trimmed_file(&conversation_dir.join("title")).unwrap_or_else(|| id.clone()),
         model: read_trimmed_file(&conversation_dir.join("model")).unwrap_or_default(),
         created: read_i64_file(&conversation_dir.join("created"), 0),
         updated: read_i64_file(&conversation_dir.join("updated"), 0),
-        queue_pending: 0,
+        queue_pending,
         queue_running,
         queue_done,
         queue_last_status,
         id,
     })
+}
+
+fn run_ledger_projection_for_conversation(
+    conversation_dir: &Path,
+) -> Option<(i64, i64, i64, String)> {
+    let record =
+        read_run_ledger_current_at(&conversation_dir.join("run-ledger").join("current.json"))?;
+    let status = normalize_run_status(&record.status).ok()?;
+    let pending = if status == "queued" || status == "dispatching" {
+        1
+    } else {
+        0
+    };
+    let running = if status == "running" || status == "finalizing" {
+        1
+    } else {
+        0
+    };
+    let done = if status == "succeeded" { 1 } else { 0 };
+    Some((pending, running, done, status.to_string()))
+}
+
+fn read_run_ledger_current_at(path: &Path) -> Option<RunLedgerRecord> {
+    let contents = fs::read_to_string(path).ok()?;
+    RunLedgerRecord::from_json_line(contents.trim())
+}
+
+fn normalize_run_status(status: &str) -> Result<&'static str> {
+    match status.trim() {
+        "draft" => Ok("draft"),
+        "queued" => Ok("queued"),
+        "dispatching" => Ok("dispatching"),
+        "running" => Ok("running"),
+        "finalizing" => Ok("finalizing"),
+        "succeeded" => Ok("succeeded"),
+        "failed" => Ok("failed"),
+        "cancelled" => Ok("cancelled"),
+        other => Err(CoreError::new(format!("invalid run ledger status: {other}")).into()),
+    }
+}
+
+fn run_status_is_terminal(status: &str) -> bool {
+    matches!(status, "succeeded" | "failed" | "cancelled")
+}
+
+fn run_status_counts_as_active(status: &str) -> bool {
+    matches!(status, "queued" | "dispatching" | "running" | "finalizing")
+}
+
+fn run_status_transition_allowed(from: &str, to: &str) -> bool {
+    if from == to {
+        return true;
+    }
+    match from {
+        "draft" => matches!(to, "queued" | "cancelled"),
+        "queued" => matches!(to, "dispatching" | "running" | "cancelled" | "failed"),
+        "dispatching" => matches!(to, "running" | "failed" | "cancelled"),
+        "running" => matches!(to, "finalizing" | "succeeded" | "failed" | "cancelled"),
+        "finalizing" => matches!(to, "succeeded" | "failed" | "cancelled"),
+        "succeeded" | "failed" | "cancelled" => false,
+        _ => false,
+    }
 }
 
 fn capability_json(capability: &Capability) -> String {
@@ -721,6 +853,202 @@ fn desktop_snapshot() -> Result<()> {
         agent_count,
         artifact_count
     );
+    Ok(())
+}
+
+fn run_ledger(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str).unwrap_or("projection") {
+        "create" => run_ledger_create(args),
+        "transition" => run_ledger_transition(args),
+        "projection" => run_ledger_projection(args),
+        other => Err(CoreError::new(format!("unsupported run-ledger command: {other}")).into()),
+    }
+}
+
+fn run_ledger_create(args: &[String]) -> Result<()> {
+    let workspace_id = require_arg(args, "--workspace-id")?;
+    let conversation_id = require_arg(args, "--conversation-id")?;
+    let queue_item_id = arg_value(args, "--queue-item-id").unwrap_or_default();
+    let prompt_message_id = arg_value(args, "--prompt-message-id").unwrap_or_default();
+    let run_id = arg_value(args, "--run-id").unwrap_or_else(|| new_id("run"));
+    let requested_status = arg_value(args, "--status").unwrap_or_else(|| "queued".to_string());
+    let status = normalize_run_status(&requested_status)?;
+    if run_status_is_terminal(status) {
+        return Err(
+            CoreError::new("new run ledger records must start in a non-terminal status").into(),
+        );
+    }
+    let now = timestamp_string();
+    let record = RunLedgerRecord {
+        run_id,
+        workspace_id,
+        conversation_id,
+        queue_item_id,
+        prompt_message_id,
+        final_message_id: String::new(),
+        status: status.to_string(),
+        live_phase_label: arg_value(args, "--live-phase-label")
+            .unwrap_or_else(|| "Thinking".to_string()),
+        failure_kind: String::new(),
+        controller_pid: arg_value(args, "--controller-pid").unwrap_or_default(),
+        created_at: now.clone(),
+        updated_at: now,
+    };
+    write_run_ledger_record(&record, "created")?;
+    print_run_ledger_record(&record)
+}
+
+fn run_ledger_transition(args: &[String]) -> Result<()> {
+    let workspace_id = require_arg(args, "--workspace-id")?;
+    let conversation_id = require_arg(args, "--conversation-id")?;
+    let run_id = require_arg(args, "--run-id")?;
+    let requested_status = require_arg(args, "--status")?;
+    let status = normalize_run_status(&requested_status)?;
+    let mut record = read_run_ledger_current(&workspace_id, &conversation_id)?
+        .ok_or_else(|| CoreError::new("missing current run ledger record"))?;
+    if record.run_id != run_id {
+        return Err(
+            CoreError::new("run ledger transition run id does not match current run").into(),
+        );
+    }
+    let from_status = normalize_run_status(&record.status)?;
+    if !run_status_transition_allowed(from_status, status) {
+        return Err(CoreError::new(format!(
+            "invalid run ledger transition: {from_status} -> {status}"
+        ))
+        .into());
+    }
+    record.status = status.to_string();
+    if let Some(value) = arg_value(args, "--live-phase-label") {
+        record.live_phase_label = value;
+    }
+    if let Some(value) = arg_value(args, "--failure-kind") {
+        record.failure_kind = value;
+    }
+    if let Some(value) = arg_value(args, "--final-message-id") {
+        record.final_message_id = value;
+    }
+    if let Some(value) = arg_value(args, "--controller-pid") {
+        record.controller_pid = value;
+    }
+    record.updated_at = timestamp_string();
+    write_run_ledger_record(&record, "transitioned")?;
+    print_run_ledger_record(&record)
+}
+
+fn run_ledger_projection(args: &[String]) -> Result<()> {
+    let workspace_id = require_arg(args, "--workspace-id")?;
+    let conversation_id = require_arg(args, "--conversation-id")?;
+    let record = read_run_ledger_current(&workspace_id, &conversation_id)?;
+    let (pending, running, done, last_status, active_run_id, live_phase_label, failure_kind) =
+        if let Some(record) = record {
+            let status = normalize_run_status(&record.status)?;
+            (
+                if status == "queued" || status == "dispatching" {
+                    1
+                } else {
+                    0
+                },
+                if status == "running" || status == "finalizing" {
+                    1
+                } else {
+                    0
+                },
+                if status == "succeeded" { 1 } else { 0 },
+                status.to_string(),
+                if run_status_counts_as_active(status) {
+                    record.run_id
+                } else {
+                    String::new()
+                },
+                record.live_phase_label,
+                record.failure_kind,
+            )
+        } else {
+            (
+                0,
+                0,
+                0,
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        };
+    println!(
+        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"live_phase_label\":{},\"failure_kind\":{}}}",
+        json_string(&workspace_id),
+        json_string(&conversation_id),
+        pending,
+        running,
+        done,
+        json_string(&last_status),
+        json_string(&active_run_id),
+        json_string(&live_phase_label),
+        json_string(&failure_kind)
+    );
+    Ok(())
+}
+
+fn read_run_ledger_current(
+    workspace_id: &str,
+    conversation_id: &str,
+) -> Result<Option<RunLedgerRecord>> {
+    Ok(read_run_ledger_current_at(&run_ledger_current_file(
+        workspace_id,
+        conversation_id,
+    )?))
+}
+
+fn write_run_ledger_record(record: &RunLedgerRecord, event: &str) -> Result<()> {
+    reject_run_ledger_component_values(record)?;
+    let current_file = run_ledger_current_file(&record.workspace_id, &record.conversation_id)?;
+    if let Some(parent) = current_file.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let line = record.json();
+    fs::write(&current_file, format!("{line}\n"))?;
+    append_jsonl(
+        &run_ledger_events_file(&record.workspace_id, &record.conversation_id)?,
+        &format!("{{\"event\":{},\"record\":{}}}", json_string(event), line),
+    )
+}
+
+fn print_run_ledger_record(record: &RunLedgerRecord) -> Result<()> {
+    println!("{{\"success\":true,\"record\":{}}}", record.json());
+    Ok(())
+}
+
+fn run_ledger_current_file(workspace_id: &str, conversation_id: &str) -> Result<PathBuf> {
+    Ok(run_ledger_dir(workspace_id, conversation_id)?.join("current.json"))
+}
+
+fn run_ledger_events_file(workspace_id: &str, conversation_id: &str) -> Result<PathBuf> {
+    Ok(run_ledger_dir(workspace_id, conversation_id)?.join("events.jsonl"))
+}
+
+fn run_ledger_dir(workspace_id: &str, conversation_id: &str) -> Result<PathBuf> {
+    Ok(app_state_root()
+        .join("workspaces")
+        .join(safe_context_component(workspace_id, "workspace id")?)
+        .join("conversations")
+        .join(safe_context_component(conversation_id, "conversation id")?)
+        .join("run-ledger"))
+}
+
+fn reject_run_ledger_component_values(record: &RunLedgerRecord) -> Result<()> {
+    safe_context_component(&record.workspace_id, "workspace id")?;
+    safe_context_component(&record.conversation_id, "conversation id")?;
+    safe_context_component(&record.run_id, "run id")?;
+    if !record.queue_item_id.is_empty() {
+        safe_context_component(&record.queue_item_id, "queue item id")?;
+    }
+    if !record.prompt_message_id.is_empty() {
+        safe_context_component(&record.prompt_message_id, "prompt message id")?;
+    }
+    if !record.final_message_id.is_empty() {
+        safe_context_component(&record.final_message_id, "final message id")?;
+    }
     Ok(())
 }
 

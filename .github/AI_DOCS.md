@@ -7,6 +7,7 @@
 - Keep Swift/AppKit and Linux native host code as generated platform adapters. Do not replace the wizardry-native generation path with a one-platform app framework.
 - Keep wizardry around Artificer for installation, inspection, repair, release, and compatibility spells.
 - Shell backend actions may remain as compatibility wrappers, but new stateful or latency-sensitive behavior should enter through typed `artificer-core` commands.
+- Run lifecycle state belongs in the compiled core `run-ledger` command surface. Queue marker files may remain compatibility inputs, but UI projections should prefer the typed ledger so a thread cannot be both queued/running/done through competing sources.
 - General reasoning context from the compiled core belongs in typed sidecar files keyed by workspace, conversation, and queue item. Do not mutate the user-visible prompt or transcript to carry internal capability context.
 - General reasoning context should advertise exact mediated core-tool commands when the model may need memory, image generation, resident-agent, or desktop-control actions.
 - Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.
@@ -52,6 +53,7 @@
 - Persistent memory, background agents, image generation, desktop control, command execution, and governed transforms should all be represented as governed capabilities rather than unrelated special cases.
 - Governed capability context should improve the model's general reasoning path without dumping traces or system text into the conversation.
 - Native backend hot paths that only project local state, such as `projects-state-light`, `sessions`, and `session-light`, must stay filesystem-local and must not eagerly resolve the hosted runtime or compiled core first.
+- Native startup/sidebar projections must prefer typed `run-ledger` records over loose queue status files when both exist. Loose queue files are fallback compatibility state, not authoritative lifecycle truth.
 - Compiled-core discovery for native backend health and preference surfaces must stay bounded: probe candidates concurrently, cache short-lived responsiveness results, and preserve still-fresh cache entries when a narrower follow-up probe rewrites the cache.
 - Governed programming fallbacks must be subtype-specific. A source-model expansion prompt may trigger an events/procedures/simulation/deadline transform, and a platform-renderer prompt may trigger Android/iOS skeleton generation, but broad native-mobile prompts must not be hijacked by whichever fallback was added most recently.
 - Native-mobile source-contract transforms should preserve a clean progression: missing scaffold -> expanded source model -> platform renderer -> UI sections/product data -> app-depth source contract -> runtime/storage/build evidence. Each phase needs its own predicate, verification final, stream label, and regression test.
