@@ -3430,13 +3430,27 @@ fn desktop_set_focused_value(text: &str, app_name: Option<&str>) -> Result<()> {
 fn desktop_set_focused_value_apply(text: &str, app_name: Option<&str>) -> Result<bool> {
     reject_control_value(text, "text")?;
     if let Some(command) = desktop_control_provider_command() {
-        let mut args = vec!["type".to_string(), "--text".to_string(), text.to_string()];
         if let Some(app_name) = app_name {
             reject_control_value(app_name, "application name")?;
-            args.push("--app".to_string());
-            args.push(app_name.to_string());
+            return provider_status(
+                &command,
+                [
+                    OsStr::new("interact"),
+                    OsStr::new("--app"),
+                    OsStr::new(app_name),
+                    OsStr::new("--query"),
+                    OsStr::new("text_field"),
+                    OsStr::new("--action"),
+                    OsStr::new("set-value"),
+                    OsStr::new("--value"),
+                    OsStr::new(text),
+                ],
+            );
         }
-        return provider_status_owned(&command, &args);
+        return provider_status(
+            &command,
+            [OsStr::new("type"), OsStr::new("--text"), OsStr::new(text)],
+        );
     }
     let success = if env::consts::OS == "macos" {
         let script = r#"
@@ -3714,7 +3728,10 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    command_status_timeout(program, args, desktop_provider_timeout())
+    Ok(matches!(
+        command_output_timeout(program, args, desktop_provider_timeout())?,
+        TimedCommandOutput::Success(_)
+    ))
 }
 
 fn provider_status_owned(program: &str, args: &[String]) -> Result<bool> {
@@ -3988,14 +4005,15 @@ fn desktop_snapshot_file() -> Result<Option<(PathBuf, &'static str)>> {
     fs::create_dir_all(&dir)?;
     let output = dir.join(format!("{}.png", new_id("screen")));
     if let Some(command) = desktop_control_provider_command() {
-        if provider_status(
-            &command,
-            [
-                OsStr::new("screenshot"),
-                OsStr::new("--output"),
-                output.as_os_str(),
-            ],
-        )? && output.is_file()
+        let args = [
+            OsStr::new("screenshot"),
+            OsStr::new("--output"),
+            output.as_os_str(),
+        ];
+        if matches!(
+            command_output_timeout(&command, args, desktop_provider_timeout())?,
+            TimedCommandOutput::Success(_)
+        ) && output.is_file()
         {
             return Ok(Some((output, "agent-desktop")));
         }
@@ -4378,34 +4396,6 @@ where
         Ok(status) => Ok(status.success()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
-    }
-}
-
-fn command_status_timeout<I, S>(program: &str, args: I, timeout: Duration) -> Result<bool>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    let mut child = match Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .spawn()
-    {
-        Ok(child) => child,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error.into()),
-    };
-    let deadline = SystemTime::now() + timeout;
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(status.success());
-        }
-        if SystemTime::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Ok(false);
-        }
-        std::thread::sleep(Duration::from_millis(25));
     }
 }
 

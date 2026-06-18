@@ -32,6 +32,7 @@ observe)
   printf '{"ok":true,"command":"observe"}\n'
   ;;
 screenshot)
+  printf 'Screenshot saved to noisy-provider-output.png\n'
   output=""
   shift
   while [ "$#" -gt 0 ]; do
@@ -99,6 +100,10 @@ grep '"method":"agent-desktop"' "$tmp_root/snapshot.json" >/dev/null || {
   printf '%s\n' "desktop snapshot did not report provider screenshot method" >&2
   exit 1
 }
+grep 'Screenshot saved' "$tmp_root/snapshot.json" >/dev/null && {
+  printf '%s\n' "desktop snapshot leaked provider stdout before JSON" >&2
+  exit 1
+}
 
 PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control click-label --label Submit --app Browser >/dev/null
 grep 'click --query \[name="Submit"\] --app Browser' "$log_file" >/dev/null || {
@@ -106,9 +111,23 @@ grep 'click --query \[name="Submit"\] --app Browser' "$log_file" >/dev/null || {
   exit 1
 }
 
-PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control type-text --text "hello provider" >/dev/null
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control type-text --text "hello provider" > "$tmp_root/type-text.json"
 grep 'type --text hello provider' "$log_file" >/dev/null || {
   printf '%s\n' "desktop type-text did not use provider type command" >&2
+  exit 1
+}
+grep '^{' "$tmp_root/type-text.json" >/dev/null || {
+  printf '%s\n' "desktop type-text leaked provider stdout before JSON" >&2
+  exit 1
+}
+
+PATH="$stub_dir:/usr/bin:/bin" ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_AGENT_DESKTOP_STUB_LOG="$log_file" "$core" desktop-control set-focused-value --text "structured value" --app TextEdit > "$tmp_root/set-focused-value.json"
+grep 'interact --app TextEdit --query text_field --action set-value --value structured value' "$log_file" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value did not use provider set-value action" >&2
+  exit 1
+}
+grep '^{' "$tmp_root/set-focused-value.json" >/dev/null || {
+  printf '%s\n' "desktop set-focused-value leaked provider stdout before JSON" >&2
   exit 1
 }
 
