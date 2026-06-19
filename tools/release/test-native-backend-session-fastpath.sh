@@ -53,6 +53,7 @@ assert conversation.get("queue_running") in ("0", 0), conversation
 assert conversation.get("queue_done") in ("1", 1), conversation
 assert conversation.get("queue_last_status") == "done", conversation
 assert conversation.get("queue_progress_label") == "Done", conversation
+assert conversation.get("work_owner") == "goal", conversation
 PY
 
 ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" sessions "$workspace_id" > "$tmp_root/sessions.json"

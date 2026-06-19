@@ -1392,6 +1392,7 @@ def queue_state(conv_dir):
             "queue_last_status": legacy_queue_status(projection["queue_last_status"]),
             "queue_progress_label": projection["queue_progress_label"],
             "queue_first_id": projection["queue_first_id"],
+            "work_owner": projection["work_owner"],
             "decision_request": None,
             "approval_request": None,
         }
@@ -1419,6 +1420,7 @@ def queue_state(conv_dir):
         "queue_last_status": last_status,
         "queue_progress_label": queue_progress_label(last_status),
         "queue_first_id": "",
+        "work_owner": "queue",
         "decision_request": None,
         "approval_request": None,
     }
