@@ -1810,6 +1810,16 @@ $depth_output
         if [ -n "$(trim "$repaired_chat_output")" ]; then
           assistant_output=$repaired_chat_output
         fi
+      elif { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && \
+           command -v chat_output_leaks_internal_scaffolding >/dev/null 2>&1 && \
+           chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output"; then
+        stream_emit_line "$stream_output_file" "Repairing conversational output surface."
+        repaired_chat_output=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
+        if [ -n "$(trim "$repaired_chat_output")" ] && ! chat_output_leaks_internal_scaffolding "$user_message_text" "$repaired_chat_output"; then
+          assistant_output=$repaired_chat_output
+        elif command -v humane_chat_surface_fallback_response >/dev/null 2>&1; then
+          assistant_output=$(humane_chat_surface_fallback_response "$user_message_text")
+        fi
       fi
       if [ "$general_chat_prompt" = "1" ] && {
         command -v assistant_output_is_compact_reasoning_contract >/dev/null 2>&1 && assistant_output_is_compact_reasoning_contract "$assistant_output";
@@ -1854,6 +1864,13 @@ $depth_output
             fi
           fi
         fi
+      fi
+
+      if { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && \
+         command -v chat_output_leaks_internal_scaffolding >/dev/null 2>&1 && \
+         chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output" && \
+         command -v humane_chat_surface_fallback_response >/dev/null 2>&1; then
+        assistant_output=$(humane_chat_surface_fallback_response "$user_message_text")
       fi
 
       if [ "$compact_reasoning_prompt" = "1" ]; then

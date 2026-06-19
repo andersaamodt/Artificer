@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+
+. "$repo_root/hosted-web/cgi/lib/reasoning/30a-core-budget-normalization.sh"
+. "$repo_root/hosted-web/cgi/lib/reasoning/30d-task-specializations.sh"
+. "$repo_root/hosted-web/cgi/lib/reasoning/30e-model-adapters-salvage.sh"
+
+bad_output=$(cat <<'EOF'
+Outcome: Delivered a cross-domain integrated reasoning decision synthesis for reply with one friendly sentence explaining what you are.
+Decision: Selected a defensible primary route with explicit tradeoffs around reply with one friendly sentence explaining what you are.
+Fallback Path: If leading indicators regress, switch to the lower-risk alternative path.
+Disconfirming Evidence: Trigger a pivot when evidence around reply with one friendly sentence explaining what you are invalidates a core assumption.
+Trap and Counterevidence Check: Challenge plausible but deceptive assumptions before finalizing.
+Near-Miss Guard: Do not borrow a nearby pattern when the hidden constraint changes the real cost.
+EOF
+)
+
+if ! chat_output_leaks_internal_scaffolding "Reply with one friendly sentence explaining what you are." "$bad_output"; then
+  printf '%s\n' "ordinary one-sentence chat must reject audit-heavy internal scaffolding" >&2
+  exit 1
+fi
+
+requested_contract=$(cat <<'EOF'
+Outcome: Keep the reversible option.
+Verification Evidence: The reversible option has a bounded rollback path.
+Risks: It is slower.
+Next Improvement: Recheck after one user cohort.
+EOF
+)
+if chat_output_leaks_internal_scaffolding "In short labeled sections, give Outcome, Verification Evidence, Risks, and Next Improvement." "$requested_contract"; then
+  printf '%s\n' "explicitly requested labeled reasoning sections should remain allowed" >&2
+  exit 1
+fi
+
+fallback=$(humane_chat_surface_fallback_response "Reply with one friendly sentence explaining what you are.")
+case "$fallback" in
+  *Outcome:*|*Decision:*|*Fallback\ Path:*|*Verification\ Evidence:*|*governed\ reasoning\ acceptance\ gate*)
+    printf '%s\n' "humane chat fallback leaked internal scaffold: $fallback" >&2
+    exit 1
+    ;;
+esac
+printf '%s\n' "$fallback" | grep -Eq 'Artificer|local AI workspace companion' || {
+  printf '%s\n' "identity fallback should explain Artificer concisely: $fallback" >&2
+  exit 1
+}
+
+quick_route="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/00-quick-and-routing.sh"
+grep -F 'chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output"' "$quick_route" >/dev/null || {
+  printf '%s\n' "quick route must guard ordinary chat before appending assistant output" >&2
+  exit 1
+}
+grep -F 'humane_chat_surface_fallback_response "$user_message_text"' "$quick_route" >/dev/null || {
+  printf '%s\n' "quick route must have a deterministic humane fallback when repair still leaks scaffolding" >&2
+  exit 1
+}
+
+printf '%s\n' "ok chat output surface contract: ordinary chat rejects internal scaffolding and keeps explicit contracts allowed"

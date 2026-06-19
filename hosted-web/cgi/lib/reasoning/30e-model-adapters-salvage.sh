@@ -69,6 +69,61 @@ chat_output_looks_off_topic() {
   return 1
 }
 
+chat_output_leaks_internal_scaffolding() {
+  user_prompt_raw=$1
+  assistant_raw=$2
+  prompt_lower=$(printf '%s' "$user_prompt_raw" | tr '[:upper:]' '[:lower:]')
+  assistant_lower=$(printf '%s' "$assistant_raw" | tr '[:upper:]' '[:lower:]')
+
+  [ -n "$(trim "$assistant_lower")" ] || return 0
+
+  if printf '%s' "$prompt_lower" | grep -Eq 'outcome:|verification evidence:|risks:|next improvement:|decision:|fallback path:|disconfirming evidence:|labeled sections.*(outcome|verification evidence|risks|next improvement|decision|fallback path|disconfirming evidence)|short labeled sections'; then
+    return 1
+  fi
+
+  scaffold_hits=$(printf '%s\n' "$assistant_raw" | awk '
+    BEGIN { count = 0 }
+    /^[[:space:]]*(Outcome|Decision|Fallback Path|Verification Evidence|Assumptions and Alternatives|Contradiction Check|Recovery and Self-Correction|Risks|Next Improvement|Priority Order|Trap and Counterevidence Check|False Premise Challenge|Premise Validation|Adversarial Probe|Disconfirming Threshold|Cross-Domain Integration|Domain Anchor|Domain Linkage|Architecture Lens|Product\/UX Lens|Security\/Compliance Lens|Metrics\/Causality Lens|Incident\/Ops Lens|Tradeoff Ledger|Rejected Alternative|Stakeholder Impact Map|Self-Correction Evidence|Evidence Anchors|Claim-to-Evidence Map|Quantified Thresholds|Evidence Caveats|Scenario-Specific Check|Near-Miss Guard|Assumption Register|Uncertainty Range):/ { count += 1 }
+    END { print count + 0 }
+  ')
+  case "$scaffold_hits" in
+    ""|*[!0-9]*) scaffold_hits=0 ;;
+  esac
+  if [ "$scaffold_hits" -ge 3 ]; then
+    return 0
+  fi
+
+  if printf '%s' "$assistant_lower" | grep -Eq 'internal controller|governed scaffolding|governed reasoning acceptance gate|typed reasoning record|cross-domain integrated reasoning decision synthesis'; then
+    return 0
+  fi
+
+  if printf '%s' "$prompt_lower" | grep -Eq 'one[[:space:]-]+(friendly[[:space:]-]+)?sentence|single[[:space:]-]+sentence'; then
+    line_count=$(printf '%s\n' "$assistant_raw" | awk 'NF { count += 1 } END { print count + 0 }')
+    word_count=$(printf '%s\n' "$assistant_raw" | awk '{ total += NF } END { print total + 0 }')
+    case "$line_count" in ""|*[!0-9]*) line_count=0 ;; esac
+    case "$word_count" in ""|*[!0-9]*) word_count=0 ;; esac
+    if [ "$line_count" -gt 2 ] || [ "$word_count" -gt 50 ]; then
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
+humane_chat_surface_fallback_response() {
+  user_prompt=$1
+  prompt_lower=$(printf '%s' "$user_prompt" | tr '[:upper:]' '[:lower:]')
+  if command -v prompt_prefers_identity_summary >/dev/null 2>&1 && prompt_prefers_identity_summary "$user_prompt"; then
+    identity_summary_response_for_prompt "$user_prompt"
+    return 0
+  fi
+  if printf '%s' "$prompt_lower" | grep -Eq '\bwhat[[:space:]]+are[[:space:]]+you\b|\bwhat[[:space:]]+can[[:space:]]+you[[:space:]]+do\b|\bexplain(ing)?[[:space:]]+what[[:space:]]+you[[:space:]]+are\b'; then
+    printf '%s' "I'm Artificer, a local AI workspace companion for conversation, coding, planning, creative work, and careful computer automation when you ask for it."
+    return 0
+  fi
+  printf '%s' "I couldn't produce a clean answer in this run; the details are preserved under Thinking, and the safest next step is to try again with a fresh pass."
+}
+
 salvage_direct_response() {
   model_name=$1
   user_prompt=$2
