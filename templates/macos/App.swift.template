@@ -3793,7 +3793,7 @@ private struct ComposerView: View {
             .accessibilityIdentifier("artificer.composer.prompt")
 
           if model.prompt.isEmpty {
-            Text(model.activeDraftProjectID == nil ? "Ask Artificer, attach files, or queue work for the selected session." : "Write the first message for this new thread.")
+            Text(model.activeDraftProjectID == nil ? "Ask Artificer, attach files, or queue work for the selected thread." : "Write the first message for this new thread.")
               .foregroundStyle(.tertiary)
               .padding(.horizontal, 16)
               .padding(.vertical, 15)
@@ -10106,7 +10106,7 @@ private final class ArtificerModel: ObservableObject {
     activeDraftProjectID = nil
     selectedProjectID = projectID
     expandedProjectIDs.insert(projectID)
-    let title = "Native session \(DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short))"
+    let title = "New thread \(DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short))"
     let modelName = health?.defaultModel ?? ""
     let temporarySession = SessionSummary(
       id: "creating-\(UUID().uuidString)",

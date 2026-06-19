@@ -11,6 +11,8 @@ for required in \
   '"title": "New Thread"' \
   'Button("New Thread")' \
   'EmptyStateView(title: "No Thread Selected", systemImage: "message", detail: "Select or create a thread.")' \
+  'Ask Artificer, attach files, or queue work for the selected thread.' \
+  'let title = "New thread \(DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short))"' \
   'status nextStatus: String? = "Thread loaded."' \
   'statusMessage = "Thread created."'
 do
@@ -26,6 +28,8 @@ for banned in \
   'Button("New Session")' \
   'No Session Selected' \
   'Select or create a session.' \
+  'queue work for the selected session.' \
+  'let title = "Native session \(DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .short))"' \
   'status nextStatus: String? = "Session loaded."' \
   'statusMessage = "Session created."'
 do
