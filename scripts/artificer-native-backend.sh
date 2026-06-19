@@ -1549,7 +1549,8 @@ workspaces_dir = sys.argv[1]
 workspace_id = sys.argv[2]
 workspace_dir = os.path.join(workspaces_dir, workspace_id)
 if not os.path.isdir(workspace_dir):
-    raise SystemExit(1)
+    print(json.dumps({"success": True, "api_version": "v1", "sessions": []}, separators=(",", ":")))
+    raise SystemExit(0)
 
 $(emit_light_state_python_prelude)
 
