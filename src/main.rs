@@ -814,8 +814,9 @@ fn load_startup_conversation_record(
 fn run_ledger_projection_for_conversation(
     conversation_dir: &Path,
 ) -> Option<RunLedgerQueueProjection> {
-    let record =
+    let mut record =
         read_run_ledger_current_at(&conversation_dir.join("run-ledger").join("current.json"))?;
+    recover_stale_run_ledger_record_if_needed(&mut record).ok()?;
     let status = normalize_run_status(&record.status).ok()?;
     let pending = if status == "queued" || status == "dispatching" {
         1
@@ -846,6 +847,39 @@ fn run_ledger_projection_for_conversation(
 fn read_run_ledger_current_at(path: &Path) -> Option<RunLedgerRecord> {
     let contents = fs::read_to_string(path).ok()?;
     RunLedgerRecord::from_json_line(contents.trim())
+}
+
+fn recover_stale_run_ledger_record_if_needed(record: &mut RunLedgerRecord) -> Result<bool> {
+    let status = normalize_run_status(&record.status)?;
+    if !matches!(status, "running" | "finalizing") {
+        return Ok(false);
+    }
+    if !run_ledger_record_is_stale(record) {
+        return Ok(false);
+    }
+    record.status = "failed".to_string();
+    record.failure_kind = "stale-state".to_string();
+    record.live_phase_label = "Recovered stale run state".to_string();
+    record.updated_at = timestamp_string();
+    write_run_ledger_record(record, "recovered-stale")?;
+    Ok(true)
+}
+
+fn run_ledger_record_is_stale(record: &RunLedgerRecord) -> bool {
+    let updated_at = record.updated_at.trim().parse::<u128>().ok().unwrap_or(0);
+    if updated_at == 0 {
+        return true;
+    }
+    timestamp_millis().saturating_sub(updated_at) > run_ledger_stale_timeout_millis()
+}
+
+fn run_ledger_stale_timeout_millis() -> u128 {
+    env::var("ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC")
+        .ok()
+        .and_then(|value| value.trim().parse::<u128>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(172_800)
+        .saturating_mul(1000)
 }
 
 fn normalize_run_status(status: &str) -> Result<&'static str> {
@@ -1095,7 +1129,10 @@ fn run_ledger_transition(args: &[String]) -> Result<()> {
 fn run_ledger_projection(args: &[String]) -> Result<()> {
     let workspace_id = require_arg(args, "--workspace-id")?;
     let conversation_id = require_arg(args, "--conversation-id")?;
-    let record = read_run_ledger_current(&workspace_id, &conversation_id)?;
+    let mut record = read_run_ledger_current(&workspace_id, &conversation_id)?;
+    if let Some(current) = record.as_mut() {
+        recover_stale_run_ledger_record_if_needed(current)?;
+    }
     let (
         pending,
         running,

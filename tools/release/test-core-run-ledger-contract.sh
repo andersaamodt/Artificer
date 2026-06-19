@@ -162,6 +162,132 @@ grep '"queue_first_id":""' "$tmp_root/sidebar-succeeded.json" >/dev/null || {
   exit 1
 }
 
+stale_conversation_id="conversation-stale"
+stale_conversation_dir="$tmp_root/state/workspaces/$workspace_id/conversations/$stale_conversation_id"
+mkdir -p "$stale_conversation_dir/queue"
+printf '%s\n' "Stale Ledger Thread" > "$stale_conversation_dir/title"
+printf '%s\n' "333" > "$stale_conversation_dir/created"
+printf '%s\n' "444" > "$stale_conversation_dir/updated"
+printf '%s\n' "running" > "$stale_conversation_dir/queue/last_status"
+
+ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger create \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$stale_conversation_id" \
+  --queue-item-id "queue-stale" \
+  --work-owner "queue" \
+  --run-id "run-stale" \
+  --status running > "$tmp_root/stale-create.json"
+
+python3 - "$stale_conversation_dir/run-ledger/current.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+record = json.load(open(path, encoding="utf-8"))
+record["updated_at"] = "1"
+open(path, "w", encoding="utf-8").write(json.dumps(record, separators=(",", ":")) + "\n")
+PY
+
+ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC=1 "$core" run-ledger projection \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$stale_conversation_id" > "$tmp_root/projection-stale.json"
+
+grep '"status":"failed"' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale running run ledger did not recover to failed status" >&2
+  exit 1
+}
+grep '"queue_running":0' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale recovered run still projected running" >&2
+  exit 1
+}
+grep '"queue_last_status":"error"' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale recovered run did not expose legacy error status" >&2
+  exit 1
+}
+grep '"progress_label":"Error"' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale recovered run did not expose semantic error progress" >&2
+  exit 1
+}
+grep '"failure_kind":"stale-state"' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale recovered run did not record stale-state failure kind" >&2
+  exit 1
+}
+
+startup_stale_conversation_id="conversation-startup-stale"
+startup_stale_conversation_dir="$tmp_root/state/workspaces/$workspace_id/conversations/$startup_stale_conversation_id"
+mkdir -p "$startup_stale_conversation_dir/queue"
+printf '%s\n' "Startup Stale Ledger Thread" > "$startup_stale_conversation_dir/title"
+printf '%s\n' "334" > "$startup_stale_conversation_dir/created"
+printf '%s\n' "445" > "$startup_stale_conversation_dir/updated"
+printf '%s\n' "running" > "$startup_stale_conversation_dir/queue/last_status"
+
+ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger create \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$startup_stale_conversation_id" \
+  --queue-item-id "queue-startup-stale" \
+  --work-owner "goal" \
+  --run-id "run-startup-stale" \
+  --status running > "$tmp_root/startup-stale-create.json"
+
+python3 - "$startup_stale_conversation_dir/run-ledger/current.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+record = json.load(open(path, encoding="utf-8"))
+record["updated_at"] = "1"
+open(path, "w", encoding="utf-8").write(json.dumps(record, separators=(",", ":")) + "\n")
+PY
+
+ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC=1 "$core" startup-sidebar > "$tmp_root/sidebar-stale.json"
+python3 - "$tmp_root/sidebar-stale.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+for workspace in payload.get("workspaces", []):
+    for conversation in workspace.get("conversations", []):
+        if conversation.get("id") == "conversation-stale":
+            assert conversation.get("queue_running") in (0, "0"), conversation
+            assert conversation.get("queue_pending") in (0, "0"), conversation
+            assert conversation.get("queue_last_status") == "error", conversation
+            assert conversation.get("queue_progress_label") == "Error", conversation
+            break
+    else:
+        continue
+    break
+else:
+    raise SystemExit("startup sidebar omitted stale recovery conversation")
+PY
+python3 - "$tmp_root/sidebar-stale.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+for workspace in payload.get("workspaces", []):
+    for conversation in workspace.get("conversations", []):
+        if conversation.get("id") == "conversation-startup-stale":
+            assert conversation.get("queue_running") in (0, "0"), conversation
+            assert conversation.get("queue_pending") in (0, "0"), conversation
+            assert conversation.get("queue_last_status") == "error", conversation
+            assert conversation.get("queue_progress_label") == "Error", conversation
+            assert conversation.get("work_owner") == "goal", conversation
+            break
+    else:
+        continue
+    break
+else:
+    raise SystemExit("startup sidebar omitted cold stale recovery conversation")
+PY
+grep '"event":"recovered-stale"' "$stale_conversation_dir/run-ledger/events.jsonl" >/dev/null || {
+  printf '%s\n' "stale recovery did not append a run ledger event" >&2
+  exit 1
+}
+grep '"event":"recovered-stale"' "$startup_stale_conversation_dir/run-ledger/events.jsonl" >/dev/null || {
+  printf '%s\n' "startup stale recovery did not append a run ledger event" >&2
+  exit 1
+}
+
 if ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger transition \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \
