@@ -29,9 +29,14 @@ printf '%s' "$trace_detector" | grep -F 'auditHeadingCount >= 3' >/dev/null || {
   exit 1
 }
 
+surface_block=$(sed -n '/function assistantMessageSurface(msg)/,/^  }/p' "$ui_module")
+printf '%s' "$surface_block" | grep -F "assistantLooksLikeTrace(content)" >/dev/null || {
+  printf '%s\n' "assistant message surface must classify trace-looking content before rendering" >&2
+  exit 1
+}
 render_block=$(sed -n '/function renderMessageAt(index)/,/^    }/p' "$repo_root/hosted-web/static/artificer-app-modules/04b-dictation-wave-tail.js")
-printf '%s' "$render_block" | grep -F "assistantLooksLikeTrace(msg.content || \"\")" >/dev/null || {
-  printf '%s\n' "assistant messages that look like traces must render through the collapsed Thinking surface" >&2
+printf '%s' "$render_block" | grep -F "assistantMessageSurface(msg)" >/dev/null || {
+  printf '%s\n' "assistant messages must pass through the collapsed Thinking surface classifier" >&2
   exit 1
 }
 
