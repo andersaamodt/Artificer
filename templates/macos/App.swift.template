@@ -13665,6 +13665,11 @@ private struct QueueState: Decodable, Hashable {
     case progressLabel = "queue_progress_label"
   }
 
+  enum CanonicalTopLevelCodingKeys: String, CodingKey {
+    case workOwner = "work_owner"
+    case progressLabel = "progress_label"
+  }
+
   init(pending: Int = 0, running: Int = 0, done: Int = 0, firstID: String = "", lastStatus: String = "", workOwner: String = "", progressLabel: String = "") {
     self.pending = pending
     self.running = running
@@ -13680,14 +13685,17 @@ private struct QueueState: Decodable, Hashable {
       self.init()
       return
     }
+    let canonicalContainer = try? decoder.container(keyedBy: CanonicalTopLevelCodingKeys.self)
     self.init(
       pending: container.decodeFlexibleInt(forKey: .pending),
       running: container.decodeFlexibleInt(forKey: .running),
       done: container.decodeFlexibleInt(forKey: .done),
       firstID: (try? container.decode(String.self, forKey: .firstID)) ?? "",
       lastStatus: (try? container.decode(String.self, forKey: .lastStatus)) ?? "",
-      workOwner: (try? container.decode(String.self, forKey: .workOwner)) ?? "",
-      progressLabel: (try? container.decode(String.self, forKey: .progressLabel)) ?? ""
+      workOwner: (try? container.decode(String.self, forKey: .workOwner)) ??
+        (try? canonicalContainer?.decode(String.self, forKey: .workOwner)) ?? "",
+      progressLabel: (try? container.decode(String.self, forKey: .progressLabel)) ??
+        (try? canonicalContainer?.decode(String.self, forKey: .progressLabel)) ?? ""
     )
   }
 

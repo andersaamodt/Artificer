@@ -21,6 +21,11 @@ required_template_fragments = [
     'case queueProgressLabel = "queue_progress_label"',
     'progressLabel: response.queueProgressLabel',
     'case queueWorkOwner = "queue_work_owner"',
+    'enum CanonicalTopLevelCodingKeys: String, CodingKey',
+    'case workOwner = "work_owner"',
+    'case progressLabel = "progress_label"',
+    'canonicalContainer?.decode(String.self, forKey: .workOwner)',
+    'canonicalContainer?.decode(String.self, forKey: .progressLabel)',
 ]
 
 for fragment in required_template_fragments:
