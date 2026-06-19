@@ -2427,18 +2427,21 @@ run_ledger_projection_json_for_conversation() {
   queue_running=$(kv_get "running" "$projection_info")
   queue_done=$(kv_get "done" "$projection_info")
   queue_last_status=$(kv_get "last_status" "$projection_info")
+  queue_legacy_last_status=$(kv_get "legacy_last_status" "$projection_info")
   active_run_id=$(kv_get "active_run_id" "$projection_info")
   work_owner=$(kv_get "work_owner" "$projection_info")
   progress_label=$(kv_get "progress_label" "$projection_info")
   live_phase_label=$(kv_get "live_phase_label" "$projection_info")
   failure_kind=$(kv_get "failure_kind" "$projection_info")
+  queue_typed_status=$queue_last_status
+  [ -n "$queue_legacy_last_status" ] && queue_last_status=$queue_legacy_last_status
   [ -n "$work_owner" ] || work_owner="queue"
-  [ -n "$progress_label" ] || progress_label=$(run_ledger_semantic_progress_label "$queue_last_status" "$work_owner")
+  [ -n "$progress_label" ] || progress_label=$(run_ledger_semantic_progress_label "$queue_typed_status" "$work_owner")
   [ -n "$queue_pending" ] || queue_pending=0
   [ -n "$queue_running" ] || queue_running=0
   [ -n "$queue_done" ] || queue_done=0
   printf '{"schema":"artificer.run-projection/v1","status":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_last_status":"%s","active_run_id":"%s","work_owner":"%s","progress_label":"%s","live_phase_label":"%s","failure_kind":"%s","present":true}' \
-    "$(json_escape "$queue_last_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$progress_label")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
+    "$(json_escape "$queue_typed_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$progress_label")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
 }
 
 run_ledger_write_record_for_conversation() {

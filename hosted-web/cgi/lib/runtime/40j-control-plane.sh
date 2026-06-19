@@ -532,12 +532,24 @@ def run_projection(conv_dir):
         "awaiting_decision",
     ):
         return None
+    legacy_status = {
+        "queued": "queued",
+        "dispatching": "queued",
+        "running": "running",
+        "finalizing": "running",
+        "succeeded": "done",
+        "failed": "error",
+        "cancelled": "cancelled",
+        "awaiting_approval": "awaiting_approval",
+        "awaiting_decision": "awaiting_decision",
+    }.get(status, status)
     return {
         "pending": pending,
         "running": running,
         "done": done,
         "first_id": queue_item_id if pending or running else "",
-        "last_status": status,
+        "last_status": legacy_status,
+        "status": status,
     }
 
 def queue_summary(conv_dir):

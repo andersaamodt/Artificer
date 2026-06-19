@@ -113,6 +113,14 @@ grep '"queue_done":1' "$tmp_root/projection-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded run did not project done" >&2
   exit 1
 }
+grep '"status":"succeeded"' "$tmp_root/projection-succeeded.json" >/dev/null || {
+  printf '%s\n' "succeeded run projection should preserve typed status" >&2
+  exit 1
+}
+grep '"queue_last_status":"done"' "$tmp_root/projection-succeeded.json" >/dev/null || {
+  printf '%s\n' "succeeded run projection should expose legacy queue status done" >&2
+  exit 1
+}
 grep '"active_run_id":""' "$tmp_root/projection-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded run should not remain active" >&2
   exit 1

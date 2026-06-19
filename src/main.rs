@@ -786,7 +786,12 @@ fn run_ledger_projection_for_conversation(
         0
     };
     let done = if status == "succeeded" { 1 } else { 0 };
-    Some((pending, running, done, status.to_string()))
+    Some((
+        pending,
+        running,
+        done,
+        queue_status_from_run_status(status).to_string(),
+    ))
 }
 
 fn read_run_ledger_current_at(path: &Path) -> Option<RunLedgerRecord> {
@@ -1046,12 +1051,13 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
         pending,
         running,
         done,
-        last_status,
+        queue_last_status,
         active_run_id,
         progress_label,
         live_phase_label,
         failure_kind,
         work_owner,
+        typed_status,
     ) = if let Some(record) = record {
         let status = normalize_run_status(&record.status)?;
         (
@@ -1066,7 +1072,7 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
                 0
             },
             if status == "succeeded" { 1 } else { 0 },
-            status.to_string(),
+            queue_status_from_run_status(status).to_string(),
             if run_status_counts_as_active(status) {
                 record.run_id
             } else {
@@ -1076,6 +1082,7 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
             record.live_phase_label,
             record.failure_kind,
             record.work_owner,
+            status.to_string(),
         )
     } else {
         (
@@ -1088,16 +1095,18 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
             String::new(),
             String::new(),
             String::new(),
+            String::new(),
         )
     };
     println!(
-        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"progress_label\":{},\"live_phase_label\":{},\"failure_kind\":{},\"work_owner\":{}}}",
+        "{{\"success\":true,\"schema\":\"artificer.run-projection/v1\",\"workspace_id\":{},\"conversation_id\":{},\"status\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"active_run_id\":{},\"progress_label\":{},\"live_phase_label\":{},\"failure_kind\":{},\"work_owner\":{}}}",
         json_string(&workspace_id),
         json_string(&conversation_id),
+        json_string(&typed_status),
         pending,
         running,
         done,
-        json_string(&last_status),
+        json_string(&queue_last_status),
         json_string(&active_run_id),
         json_string(&progress_label),
         json_string(&live_phase_label),
@@ -1128,6 +1137,20 @@ fn semantic_progress_label(status: &str, work_owner: &str) -> &'static str {
         "succeeded" => "Done",
         "failed" => "Error",
         "cancelled" => "Cancelled",
+        _ => "",
+    }
+}
+
+fn queue_status_from_run_status(status: &str) -> &'static str {
+    match status {
+        "queued" | "dispatching" => "queued",
+        "running" | "finalizing" => "running",
+        "awaiting_approval" => "awaiting_approval",
+        "awaiting_decision" => "awaiting_decision",
+        "succeeded" => "done",
+        "failed" => "error",
+        "cancelled" => "cancelled",
+        "draft" => "",
         _ => "",
     }
 }
