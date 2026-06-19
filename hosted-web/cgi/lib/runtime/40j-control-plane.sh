@@ -523,6 +523,7 @@ control_plane_sessions_list_array_json() {
 import json
 import os
 import sys
+import time
 
 workspaces_dir = sys.argv[1]
 workspace_filter = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -540,6 +541,92 @@ def read_line(path, default=""):
     line = line.rstrip("\r\n")
     return line if line != "" else default
 
+def legacy_queue_status(status):
+    return {
+        "succeeded": "done",
+        "failed": "error",
+        "cancelled": "cancelled",
+        "awaiting_approval": "awaiting_approval",
+        "awaiting_decision": "awaiting_decision",
+        "running": "running",
+        "finalizing": "running",
+        "queued": "queued",
+        "dispatching": "queued",
+    }.get(status, status)
+
+def progress_label(status, work_owner="queue"):
+    if status in ("queued", "dispatching"):
+        return "Goal queued" if work_owner == "goal" else "Queued"
+    if status in ("running", "finalizing"):
+        return "Pursuing goal" if work_owner == "goal" else "Thinking"
+    if status == "awaiting_approval":
+        return "Waiting for approval"
+    if status == "awaiting_decision":
+        return "Waiting for decision"
+    if status in ("succeeded", "done"):
+        return "Done"
+    if status in ("failed", "error", "timeout"):
+        return "Error"
+    if status == "cancelled":
+        return "Cancelled"
+    return ""
+
+def stale_timeout_seconds():
+    try:
+        value = int(os.environ.get("ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC", "900"))
+    except ValueError:
+        value = 900
+    return max(value, 1)
+
+def ledger_updated_at_seconds(value):
+    try:
+        parsed = int(str(value or "").strip())
+    except ValueError:
+        return None
+    if parsed <= 0:
+        return 0
+    if parsed < 10_000_000_000:
+        return parsed
+    return parsed / 1000.0
+
+def ledger_file_is_stale(path):
+    try:
+        modified_at = os.path.getmtime(path)
+    except OSError:
+        return True
+    return time.time() - modified_at > stale_timeout_seconds()
+
+def ledger_record_is_stale(record, path):
+    updated_at = ledger_updated_at_seconds(record.get("updated_at"))
+    if updated_at is not None:
+        return time.time() - updated_at > stale_timeout_seconds()
+    return ledger_file_is_stale(path)
+
+def recover_stale_ledger_if_needed(record, path):
+    status = str(record.get("status") or "")
+    if status not in ("running", "finalizing"):
+        return record
+    if not ledger_record_is_stale(record, path):
+        return record
+    recovered = dict(record)
+    recovered["status"] = "failed"
+    recovered["failure_kind"] = "stale-state"
+    recovered["live_phase_label"] = ""
+    recovered["updated_at"] = str(int(time.time() * 1000))
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(recovered, handle, separators=(",", ":"))
+            handle.write("\n")
+        events_path = os.path.join(os.path.dirname(path), "events.jsonl")
+        event = dict(recovered)
+        event["event"] = "recovered-stale"
+        with open(events_path, "a", encoding="utf-8") as handle:
+            json.dump(event, handle, separators=(",", ":"))
+            handle.write("\n")
+    except OSError:
+        pass
+    return recovered
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -550,8 +637,12 @@ def run_projection(conv_dir):
     status = str(record.get("status") or "")
     run_id = str(record.get("run_id") or "")
     queue_item_id = str(record.get("queue_item_id") or "")
+    work_owner = str(record.get("work_owner") or "queue")
     if not run_id:
         return None
+    record = recover_stale_ledger_if_needed(record, current)
+    status = str(record.get("status") or "")
+    work_owner = str(record.get("work_owner") or work_owner or "queue")
     pending = 1 if status in ("queued", "dispatching") else 0
     running = 1 if status in ("running", "finalizing") else 0
     done = 1 if status == "succeeded" else 0
@@ -567,24 +658,20 @@ def run_projection(conv_dir):
         "awaiting_decision",
     ):
         return None
-    legacy_status = {
-        "queued": "queued",
-        "dispatching": "queued",
-        "running": "running",
-        "finalizing": "running",
-        "succeeded": "done",
-        "failed": "error",
-        "cancelled": "cancelled",
-        "awaiting_approval": "awaiting_approval",
-        "awaiting_decision": "awaiting_decision",
-    }.get(status, status)
+    label = progress_label(status, work_owner)
     return {
         "pending": pending,
         "running": running,
         "done": done,
         "first_id": queue_item_id if pending or running else "",
-        "last_status": legacy_status,
+        "last_status": legacy_queue_status(status),
         "status": status,
+        "work_owner": work_owner,
+        "progress_label": label,
+        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "failure_kind": str(record.get("failure_kind") or ""),
+        "active_run_id": run_id if pending or running else "",
+        "present": True,
     }
 
 def queue_summary(conv_dir):
@@ -608,6 +695,8 @@ def queue_summary(conv_dir):
         "done": done,
         "first_id": first_id,
         "last_status": last_status,
+        "work_owner": "queue",
+        "progress_label": progress_label(last_status),
     }
 
 sessions = []

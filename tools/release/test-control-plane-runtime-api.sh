@@ -145,6 +145,8 @@ grep '"work_owner":"queue"' "$ledger_current_file" >/dev/null || fail "run ledge
 list_json=$(run_client session list --workspace-id "$workspace_id")
 [ "$(json_query "$list_json" 'len(data.get("sessions") or [])')" = "1" ] || fail "session list should include created session"
 [ "$(json_query "$list_json" '(((data.get("sessions") or [{}])[0]).get("queue") or {}).get("pending")')" = "1" ] || fail "session list should use ledger-backed queued state"
+[ "$(json_query "$list_json" '(((data.get("sessions") or [{}])[0]).get("queue") or {}).get("work_owner")')" = "queue" ] || fail "session list should expose ledger ownership"
+[ "$(json_query "$list_json" '(((data.get("sessions") or [{}])[0]).get("queue") or {}).get("progress_label")')" = "Queued" ] || fail "session list should expose semantic progress label"
 
 get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$conversation_id")
 [ "$(json_query "$get_json" '((data.get("session") or {}).get("title") or "")')" = "Headless Smoke" ] || fail "session get should preserve title"
