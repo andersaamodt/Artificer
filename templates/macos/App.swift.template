@@ -8261,7 +8261,7 @@ private final class ArtificerModel: ObservableObject {
   private func shouldPreserveLiveTrace(from existing: SessionDetail, over incoming: SessionDetail) -> Bool {
     guard existing.workspaceID == incoming.workspaceID, existing.id == incoming.id else { return false }
     guard existing.hasLiveTraceState else { return false }
-    guard incoming.hasLiveTraceState else { return false }
+    guard incoming.hasActiveQueueState else { return false }
     if incoming.trace.hasVisibleLiveState {
       return false
     }
@@ -8585,9 +8585,10 @@ private final class ArtificerModel: ObservableObject {
 
   private var selectedSessionNeedsPolling: Bool {
     guard let selectedSession else { return false }
-    if selectedSession.queue.running > 0 || selectedSession.queue.lastStatus == "running" {
+    if selectedSession.hasActiveQueueState {
       return true
     }
+    guard selectedSession.queue.pending > 0 else { return false }
     if !selectedSession.trace.activeStreamSession.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return true
     }
@@ -13608,9 +13609,15 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
   }
 
   var hasLiveTraceState: Bool {
+    hasActiveQueueState ||
+      trace.hasVisibleLiveState
+  }
+
+  var hasActiveQueueState: Bool {
     queue.running > 0 ||
       queue.lastStatus == "running" ||
-      trace.hasVisibleLiveState
+      queue.lastStatus == "awaiting_approval" ||
+      queue.lastStatus == "awaiting_decision"
   }
 
   init(from decoder: Decoder) throws {
