@@ -5723,13 +5723,7 @@ EOF
         fi
         queue_status_from_run="error"
         state_set "$state_file" "blocking" "$governed_final_gate_reason"
-        assistant_output=$(cat <<EOF
-Outcome: I did not finalize the response because the governed reasoning acceptance gate failed.
-Verification Evidence: Governed gate reason: $governed_final_gate_reason.
-Risks: Returning the prior output would bypass the required typed reasoning record.
-Next Improvement: Rerun with a narrower prompt or a model that can produce a complete governed reasoning transform.
-EOF
-)
+        assistant_output="I couldn't finish a reliable answer in this run. The details are preserved under Thinking, and the safest next step is to try again with a fresh pass."
       elif command -v governed_work_append_check >/dev/null 2>&1; then
         governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "final-acceptance-gate" "ok" "Controller-loop reasoning record satisfied governed acceptance requirements."
       fi

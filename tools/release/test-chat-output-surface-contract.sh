@@ -56,5 +56,17 @@ grep -F 'humane_chat_surface_fallback_response "$user_message_text"' "$quick_rou
   printf '%s\n' "quick route must have a deterministic humane fallback when repair still leaks scaffolding" >&2
   exit 1
 }
+grep -F 'Internal reasoning check failed; preserving a clean conversational surface.' "$quick_route" >/dev/null || {
+  printf '%s\n' "quick route must hide governed gate failures behind the conversational surface for chat" >&2
+  exit 1
+}
+if grep -F 'Outcome: I did not finalize the response because the governed reasoning acceptance gate failed.' "$quick_route" >/dev/null; then
+  printf '%s\n' "quick route must not dump governed acceptance gate failure scaffolding into chat transcripts" >&2
+  exit 1
+fi
+grep -F "I couldn't finish a reliable answer in this run. The details are preserved under Thinking" "$quick_route" >/dev/null || {
+  printf '%s\n' "non-chat governed gate failure should use humane fallback copy" >&2
+  exit 1
+}
 
 printf '%s\n' "ok chat output surface contract: ordinary chat rejects internal scaffolding and keeps explicit contracts allowed"

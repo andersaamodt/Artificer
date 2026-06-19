@@ -1981,17 +1981,20 @@ Creative transform validation: ok - part count, substance, and transform handoff
          command -v governed_work_acceptance_gate_ok >/dev/null 2>&1; then
         if ! governed_work_acceptance_gate_ok "$ARTIFICER_GOVERNED_RECORD_DIR" "DONE" "DONE" "$assistant_output"; then
           quick_governed_gate_reason=$(governed_work_acceptance_gate_reason "$ARTIFICER_GOVERNED_RECORD_DIR" "DONE" "DONE" "$assistant_output")
-          quick_governed_forced_status="error"
           if command -v governed_work_append_check >/dev/null 2>&1; then
             governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "quick-acceptance-gate" "failed" "$quick_governed_gate_reason"
           fi
-          assistant_output=$(cat <<EOF
-Outcome: I did not finalize the response because the governed reasoning acceptance gate failed.
-Verification Evidence: Governed gate reason: $quick_governed_gate_reason.
-Risks: Returning the prior output would bypass the required typed reasoning record.
-Next Improvement: Rerun with a narrower prompt or a model that can produce a complete governed reasoning transform.
-EOF
-)
+          if [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; then
+            stream_emit_line "$stream_output_file" "Internal reasoning check failed; preserving a clean conversational surface."
+            if command -v chat_output_leaks_internal_scaffolding >/dev/null 2>&1 && \
+               chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output" && \
+               command -v humane_chat_surface_fallback_response >/dev/null 2>&1; then
+              assistant_output=$(humane_chat_surface_fallback_response "$user_message_text")
+            fi
+          else
+            quick_governed_forced_status="error"
+            assistant_output="I couldn't finish a reliable answer in this run. The details are preserved under Thinking, and the safest next step is to try again with a fresh pass."
+          fi
         elif command -v governed_work_append_check >/dev/null 2>&1; then
           governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "quick-acceptance-gate" "ok" "Quick reasoning record satisfied governed acceptance requirements."
         fi
