@@ -1178,6 +1178,15 @@
       });
   }
 
+  function chatLogShowsLiveWorkPlaceholder() {
+    if (!el.chatLog) {
+      return false;
+    }
+    return !!el.chatLog.querySelector(
+      ".run-line.running, .run-finalizing-line, .run-line-only, .msg-pending-line"
+    );
+  }
+
   function startRunEventHealLoop() {
     if (runEventHealTimer) {
       clearInterval(runEventHealTimer);
@@ -1197,9 +1206,14 @@
         var activeWorkspace = getWorkspaceById(state.activeWorkspaceId);
         var activeSummary = getConversationById(activeWorkspace, state.activeConversationId);
         var queueStatus = String(activeSummary && activeSummary.queue_last_status || "");
+        var activeQueueStats = activeConversationQueueStats();
         var hasDecisionRequest = !!conversationDecisionRequest(state.activeConversation) || !!conversationDecisionRequest(activeSummary);
         var hasApprovalRequest = !!conversationApprovalRequest(state.activeConversation) || !!conversationApprovalRequest(activeSummary);
         if (
+          queueStatus === "queued" ||
+          queueStatus === "running" ||
+          activeQueueStats.pending > 0 ||
+          activeQueueStats.running ||
           queueStatus === "awaiting_decision" ||
           queueStatus === "awaiting_approval" ||
           hasDecisionRequest ||
@@ -1208,8 +1222,8 @@
           activeConversationNeedsLifecycleSync = true;
         }
       }
-      var domShowsRunning = !!(el.chatLog && el.chatLog.querySelector(".run-line.running"));
-      if (!state.busy && !hasAnyRunningRunEvent() && !domShowsRunning && !activeConversationNeedsLifecycleSync) {
+      var domShowsLiveWork = chatLogShowsLiveWorkPlaceholder();
+      if (!state.busy && !hasAnyRunningRunEvent() && !domShowsLiveWork && !activeConversationNeedsLifecycleSync) {
         return;
       }
       runEventHealBusy = true;
