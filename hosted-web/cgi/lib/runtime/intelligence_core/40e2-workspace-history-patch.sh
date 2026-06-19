@@ -83,6 +83,9 @@ conversation_history() {
         printf 'User:\n%s\n\n' "$content"
         ;;
       assistant)
+        if conversation_assistant_message_is_operational_trace "$content"; then
+          continue
+        fi
         printf 'Assistant:\n%s\n\n' "$content"
         ;;
       *)
@@ -92,6 +95,30 @@ conversation_history() {
   done <"$temp_list"
 
   rm -f "$temp_list"
+}
+
+conversation_assistant_message_is_operational_trace() {
+  text_raw=${1-}
+  text_lower=$(printf '%s' "$text_raw" | tr '[:upper:]' '[:lower:]')
+  if [ -z "$(printf '%s' "$text_lower" | tr -d '[:space:]')" ]; then
+    return 1
+  fi
+
+  if printf '%s' "$text_lower" | grep -Eq 'internal controller|governed scaffolding|governed reasoning acceptance gate|typed reasoning record|cross-domain integrated reasoning decision synthesis|produced a defensible intermediate result'; then
+    return 0
+  fi
+
+  audit_heading_count=$(printf '%s\n' "$text_raw" | awk '
+    BEGIN { count = 0 }
+    /^[[:space:]]*(Outcome|Decision|Fallback Path|Verification Evidence|Assumptions and Alternatives|Contradiction Check|Recovery and Self-Correction|Risks|Next Improvement|Priority Order|Trap and Counterevidence Check|False Premise Challenge|Premise Validation|Adversarial Probe|Disconfirming Threshold|Cross-Domain Integration|Domain Anchor|Domain Linkage|Architecture Lens|Product\/UX Lens|Security\/Compliance Lens|Metrics\/Causality Lens|Incident\/Ops Lens|Tradeoff Ledger|Rejected Alternative|Stakeholder Impact Map|Self-Correction Evidence|Evidence Anchors|Claim-to-Evidence Map|Quantified Thresholds|Evidence Caveats|Scenario-Specific Check|Near-Miss Guard|Assumption Register|Uncertainty Range|Source Quality Ranking|Source Conflict Resolution):/ { count += 1 }
+    END { print count + 0 }
+  ')
+  case "$audit_heading_count" in
+    ""|*[!0-9]*)
+      audit_heading_count=0
+      ;;
+  esac
+  [ "$audit_heading_count" -ge 8 ]
 }
 
 recent_user_turns_for_conversation() {

@@ -61,6 +61,18 @@ printf '%s\n' "$fallback" | grep -Eq 'Artificer|local AI workspace companion' ||
   exit 1
 }
 
+chat_output_is_model_transport_error "timed out while waiting for ollama /api/generate" || {
+  printf '%s\n' "chat surface must recognize raw ollama timeout transport errors" >&2
+  exit 1
+}
+transport_fallback=$(humane_chat_model_failure_response)
+case "$transport_fallback" in
+  *"/api/generate"*|*ollama*)
+    printf '%s\n' "chat model failure fallback leaked transport detail: $transport_fallback" >&2
+    exit 1
+    ;;
+esac
+
 quick_route="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/00-quick-and-routing.sh"
 grep -F 'chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output"' "$quick_route" >/dev/null || {
   printf '%s\n' "quick route must guard ordinary chat before appending assistant output" >&2
@@ -80,6 +92,10 @@ if grep -F 'Outcome: I did not finalize the response because the governed reason
 fi
 grep -F "I couldn't finish a reliable answer in this run. The details are preserved under Thinking" "$quick_route" >/dev/null || {
   printf '%s\n' "non-chat governed gate failure should use humane fallback copy" >&2
+  exit 1
+}
+grep -F 'chat_output_is_model_transport_error "$assistant_output"' "$quick_route" >/dev/null || {
+  printf '%s\n' "quick route must sanitize raw model transport errors before appending chat output" >&2
   exit 1
 }
 

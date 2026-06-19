@@ -110,6 +110,29 @@ chat_output_leaks_internal_scaffolding() {
   return 1
 }
 
+chat_output_is_model_transport_error() {
+  assistant_raw=${1-}
+  assistant_trimmed=$(printf '%s' "$assistant_raw" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  assistant_lower=$(printf '%s' "$assistant_trimmed" | tr '[:upper:]' '[:lower:]')
+  case "$assistant_lower" in
+    "timed out while waiting for ollama /api/generate"|\
+    "model timed out"*|\
+    "curl: ("*|\
+    "empty response from model"*|\
+    "controller returned empty output"*)
+      return 0
+      ;;
+  esac
+  if printf '%s\n' "$assistant_lower" | grep -Eq '^(timed out while waiting for ollama /api/generate|curl: \([0-9]+\)|model timed out|empty response from model|controller returned empty output)([[:space:]]|$)'; then
+    return 0
+  fi
+  return 1
+}
+
+humane_chat_model_failure_response() {
+  printf '%s' "I couldn't finish that reply before the local model timed out. Please run it again."
+}
+
 humane_chat_surface_fallback_response() {
   user_prompt=$1
   prompt_lower=$(printf '%s' "$user_prompt" | tr '[:upper:]' '[:lower:]')

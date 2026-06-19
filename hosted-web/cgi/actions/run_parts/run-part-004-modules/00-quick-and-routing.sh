@@ -1734,11 +1734,16 @@ Failed to rewrite service/config.env in place.
             set -e
             unset RUN_TIMEOUT_SEC 2>/dev/null || true
             timeout_repair_output=$(trim "$timeout_repair_output")
-            if [ "$timeout_repair_rc" -eq 0 ] && [ -n "$timeout_repair_output" ]; then
+            if [ "$timeout_repair_rc" -eq 0 ] && [ -n "$timeout_repair_output" ] && \
+               { ! command -v chat_output_is_model_transport_error >/dev/null 2>&1 || ! chat_output_is_model_transport_error "$timeout_repair_output"; }; then
               assistant_output=$timeout_repair_output
               model_rc=0
             else
-              assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
+              if command -v humane_chat_model_failure_response >/dev/null 2>&1; then
+                assistant_output=$(humane_chat_model_failure_response)
+              else
+                assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
+              fi
             fi
           else
             assistant_output="The local model timed out after ${quick_timeout_sec}s. Please run it again or choose a faster model."
@@ -1997,6 +2002,16 @@ Creative transform validation: ok - part count, substance, and transform handoff
           fi
         elif command -v governed_work_append_check >/dev/null 2>&1; then
           governed_work_append_check "$ARTIFICER_GOVERNED_RECORD_DIR" "quick-acceptance-gate" "ok" "Quick reasoning record satisfied governed acceptance requirements."
+        fi
+      fi
+
+      if { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && \
+         command -v chat_output_is_model_transport_error >/dev/null 2>&1 && \
+         chat_output_is_model_transport_error "$assistant_output"; then
+        if command -v humane_chat_model_failure_response >/dev/null 2>&1; then
+          assistant_output=$(humane_chat_model_failure_response)
+        else
+          assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
         fi
       fi
 
