@@ -438,6 +438,9 @@
   function refreshThinkingSummaryLabelText(existingLabel, durationLabel) {
     var base = "Thinking " + (durationLabel || "0s");
     var existing = String(existingLabel || "");
+    if (/^Live steps\b/.test(existing)) {
+      return existing || "Live steps";
+    }
     var marker = " \u00b7 ";
     var markerIndex = existing.indexOf(marker);
     if (markerIndex < 0) {
@@ -1209,10 +1212,10 @@
     var openAttr = isOpen ? " open" : "";
     var startedAttr = isRunning ? " data-started-at='" + escAttr(event.started_at || "") + "'" : "";
     var detailsClass = "run-details " + (isRunning ? "run-thinking" : "run-rollup");
-    var summaryLabel = isRunning ? runTraceSummaryLabel(event, true) : "Thinking";
+    var summaryLabel = isRunning ? "Live steps" : "Thinking";
     var summaryInner = "";
     if (isRunning) {
-      summaryInner = "<span class='run-spinner' aria-hidden='true'></span><span class='run-summary-label meta-glimmer'>" + escHtml(summaryLabel) + "</span>";
+      summaryInner = "<span class='run-summary-label'>" + escHtml(summaryLabel) + "</span>";
     } else {
       summaryInner = "<span class='run-summary-label'>" + escHtml(summaryLabel) + "</span>";
     }
