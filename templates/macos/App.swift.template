@@ -5994,44 +5994,67 @@ private struct RuntimePreferencesTab: View {
                   .font(.caption.weight(.semibold))
                   .foregroundStyle(.secondary)
                 ForEach(group.capabilities) { capability in
-              VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                  Label(capability.name, systemImage: capability.governed ? "checkmark.seal" : "circle")
-                  Spacer(minLength: 12)
-                  Text(capability.status)
-                    .foregroundStyle(.secondary)
-                  if capability.promotionCandidate {
-                    Text("candidate \(capability.promotionPriority)")
-                      .foregroundStyle(.tertiary)
-                  }
-                }
-                HStack(spacing: 8) {
-                  if !capability.implementation.isEmpty {
-                    Text(capability.implementation)
-                  }
-                  if !capability.kind.isEmpty {
-                    Text(capability.kind)
-                  }
-                  if !capability.scope.isEmpty {
-                    Text(capability.scope)
-                  }
-                  if !capability.health.isEmpty {
-                    Text(capability.health)
-                  }
-                }
-                .foregroundStyle(.tertiary)
-                if !capability.description.isEmpty {
-                  Text(capability.description)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                if !capability.promotionTarget.isEmpty {
-                  Text(capability.promotionTarget)
+                  VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                      Label(capability.name, systemImage: capability.governed ? "checkmark.seal" : "circle")
+                      Spacer(minLength: 12)
+                      Text(capability.status)
+                        .foregroundStyle(.secondary)
+                      if capability.promotionCandidate {
+                        Text("candidate \(capability.promotionPriority)")
+                          .foregroundStyle(.tertiary)
+                      }
+                    }
+                    HStack(spacing: 8) {
+                      if !capability.implementation.isEmpty {
+                        Text(capability.implementation)
+                      }
+                      if !capability.kind.isEmpty {
+                        Text(capability.kind)
+                      }
+                      if !capability.scope.isEmpty {
+                        Text(capability.scope)
+                      }
+                      if !capability.health.isEmpty {
+                        Text(capability.health)
+                      }
+                    }
                     .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-              }
-              .font(.caption)
+                    if !capability.description.isEmpty {
+                      Text(capability.description)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !capability.contract.activation.isEmpty || !capability.contract.evidence.isEmpty || !capability.contract.userSurface.isEmpty {
+                      VStack(alignment: .leading, spacing: 2) {
+                        if !capability.contract.activation.isEmpty {
+                          Text("Activation: \(capability.contract.activation)")
+                        }
+                        if !capability.contract.evidence.isEmpty {
+                          Text("Evidence: \(capability.contract.evidence)")
+                        }
+                        if !capability.contract.userSurface.isEmpty {
+                          Text("Surface: \(capability.contract.userSurface)")
+                        }
+                        HStack(spacing: 8) {
+                          if capability.contract.localOnly {
+                            Text("local")
+                          }
+                          if capability.contract.inspectable {
+                            Text("inspectable")
+                          }
+                        }
+                      }
+                      .foregroundStyle(.tertiary)
+                      .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !capability.promotionTarget.isEmpty {
+                      Text(capability.promotionTarget)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                  }
+                  .font(.caption)
                 }
               }
             }
@@ -11867,6 +11890,48 @@ private struct CoreCapabilityGroup: Identifiable, Hashable {
   let capabilities: [CoreCapability]
 }
 
+private struct CoreCapabilityContract: Decodable, Hashable {
+  let schema: String
+  let activation: String
+  let evidence: String
+  let userSurface: String
+  let localOnly: Bool
+  let inspectable: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case schema, activation, evidence
+    case userSurface = "user_surface"
+    case localOnly = "local_only"
+    case inspectable
+  }
+
+  init(
+    schema: String = "",
+    activation: String = "",
+    evidence: String = "",
+    userSurface: String = "",
+    localOnly: Bool = false,
+    inspectable: Bool = false
+  ) {
+    self.schema = schema
+    self.activation = activation
+    self.evidence = evidence
+    self.userSurface = userSurface
+    self.localOnly = localOnly
+    self.inspectable = inspectable
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    schema = (try? container.decode(String.self, forKey: .schema)) ?? ""
+    activation = (try? container.decode(String.self, forKey: .activation)) ?? ""
+    evidence = (try? container.decode(String.self, forKey: .evidence)) ?? ""
+    userSurface = (try? container.decode(String.self, forKey: .userSurface)) ?? ""
+    localOnly = container.decodeFlexibleBool(forKey: .localOnly)
+    inspectable = container.decodeFlexibleBool(forKey: .inspectable)
+  }
+}
+
 private struct CoreCapability: Identifiable, Decodable, Hashable {
   let id: String
   let name: String
@@ -11880,9 +11945,10 @@ private struct CoreCapability: Identifiable, Decodable, Hashable {
   let promotionTarget: String
   let health: String
   let description: String
+  let contract: CoreCapabilityContract
 
   enum CodingKeys: String, CodingKey {
-    case id, name, status, scope, governed, kind, implementation, health, description
+    case id, name, status, scope, governed, kind, implementation, health, description, contract
     case promotionCandidate = "promotion_candidate"
     case promotionPriority = "promotion_priority"
     case promotionTarget = "promotion_target"
@@ -11902,6 +11968,7 @@ private struct CoreCapability: Identifiable, Decodable, Hashable {
     promotionTarget = (try? container.decode(String.self, forKey: .promotionTarget)) ?? ""
     health = (try? container.decode(String.self, forKey: .health)) ?? ""
     description = (try? container.decode(String.self, forKey: .description)) ?? ""
+    contract = (try? container.decode(CoreCapabilityContract.self, forKey: .contract)) ?? CoreCapabilityContract()
   }
 }
 
