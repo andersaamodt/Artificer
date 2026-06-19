@@ -70,15 +70,19 @@
     queue_done=$(kv_get "done" "$queue_info")
     queue_first_id=$(kv_get "first_id" "$queue_info")
     queue_last_status=$(kv_get "last_status" "$queue_info")
+    queue_work_owner=$(kv_get "work_owner" "$queue_info")
+    queue_progress_label=$(kv_get "progress_label" "$queue_info")
     [ -n "$queue_pending" ] || queue_pending=0
     [ -n "$queue_running" ] || queue_running=0
     [ -n "$queue_done" ] || queue_done=0
 
-    printf '{"success":true,"goal":%s,"queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s"}\n' \
+    printf '{"success":true,"goal":%s,"queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","queue_work_owner":"%s","queue_progress_label":"%s"}\n' \
       "$(conversation_goal_json_for "$conv_dir")" \
       "$queue_pending" \
       "$queue_running" \
       "$queue_done" \
       "$(json_escape "$queue_first_id")" \
-      "$(json_escape "$queue_last_status")"
+      "$(json_escape "$queue_last_status")" \
+      "$(json_escape "$queue_work_owner")" \
+      "$(json_escape "$queue_progress_label")"
     exit 0

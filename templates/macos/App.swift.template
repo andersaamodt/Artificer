@@ -1554,7 +1554,8 @@ private struct SessionStatusPill: View {
   }
 
   private var statusLabel: String? {
-    if session.queue.running > 0 { return "Running" }
+    if !session.queue.progressLabel.isEmpty { return session.queue.progressLabel }
+    if session.queue.running > 0 { return "Thinking" }
     if session.queue.pending > 0 { return session.queue.pending == 1 ? "Queued" : "\(session.queue.pending) queued" }
     if session.queue.lastStatus == "awaiting_approval" { return "Approval" }
     if session.queue.lastStatus == "awaiting_decision" { return "Decision" }
@@ -2306,9 +2307,15 @@ private struct QueueInlineBar: View {
   }
 
   private var queueLabel: String {
+    if !session.queue.progressLabel.isEmpty {
+      if session.queue.pending > 1 && session.queue.progressLabel == "Queued" {
+        return "\(session.queue.pending) queued"
+      }
+      return session.queue.progressLabel
+    }
     var parts: [String] = []
     if session.queue.pending > 0 { parts.append("\(session.queue.pending) queued") }
-    if session.queue.running > 0 { parts.append("\(session.queue.running) running") }
+    if session.queue.running > 0 { parts.append("Thinking") }
     if !session.queue.lastStatus.isEmpty { parts.append(session.queue.lastStatus.replacingOccurrences(of: "_", with: " ")) }
     return parts.isEmpty ? "Queue" : parts.joined(separator: " · ")
   }
@@ -10319,7 +10326,10 @@ private final class ArtificerModel: ObservableObject {
         pending: response.queuePending,
         running: response.queueRunning,
         done: response.queueDone,
-        lastStatus: response.queueLastStatus
+        firstID: response.queueFirstID,
+        lastStatus: response.queueLastStatus,
+        workOwner: response.queueWorkOwner,
+        progressLabel: response.queueProgressLabel
       ))
     }
     if var list = sessionsByProject[projectID], let index = list.firstIndex(where: { $0.id == sessionID }) {
@@ -10328,7 +10338,10 @@ private final class ArtificerModel: ObservableObject {
         pending: response.queuePending,
         running: response.queueRunning,
         done: response.queueDone,
-        lastStatus: response.queueLastStatus
+        firstID: response.queueFirstID,
+        lastStatus: response.queueLastStatus,
+        workOwner: response.queueWorkOwner,
+        progressLabel: response.queueProgressLabel
       ))
       sessionsByProject[projectID] = list
       if selectedProjectID == projectID {
@@ -12463,6 +12476,9 @@ private struct StartupConversationSnapshot: Decodable {
   let queueRunning: Int
   let queueDone: Int
   let queueLastStatus: String
+  let queueProgressLabel: String
+  let queueFirstID: String
+  let queueWorkOwner: String
   let goal: SessionGoal
 
   func sessionSummary(workspaceID: String) -> SessionSummary {
@@ -12477,7 +12493,10 @@ private struct StartupConversationSnapshot: Decodable {
         pending: queuePending,
         running: queueRunning,
         done: queueDone,
-        lastStatus: queueLastStatus
+        firstID: queueFirstID,
+        lastStatus: queueLastStatus,
+        workOwner: queueWorkOwner,
+        progressLabel: queueProgressLabel
       ),
       goal: goal
     )
@@ -12489,6 +12508,9 @@ private struct StartupConversationSnapshot: Decodable {
     case queueRunning = "queue_running"
     case queueDone = "queue_done"
     case queueLastStatus = "queue_last_status"
+    case queueProgressLabel = "queue_progress_label"
+    case queueFirstID = "queue_first_id"
+    case queueWorkOwner = "work_owner"
     case goal
   }
 
@@ -12502,6 +12524,9 @@ private struct StartupConversationSnapshot: Decodable {
     queueRunning: Int,
     queueDone: Int,
     queueLastStatus: String,
+    queueProgressLabel: String = "",
+    queueFirstID: String = "",
+    queueWorkOwner: String = "",
     goal: SessionGoal = SessionGoal()
   ) {
     self.id = id
@@ -12513,6 +12538,9 @@ private struct StartupConversationSnapshot: Decodable {
     self.queueRunning = queueRunning
     self.queueDone = queueDone
     self.queueLastStatus = queueLastStatus
+    self.queueProgressLabel = queueProgressLabel
+    self.queueFirstID = queueFirstID
+    self.queueWorkOwner = queueWorkOwner
     self.goal = goal
   }
 
@@ -12527,6 +12555,9 @@ private struct StartupConversationSnapshot: Decodable {
     queueRunning = container.decodeFlexibleInt(forKey: .queueRunning)
     queueDone = container.decodeFlexibleInt(forKey: .queueDone)
     queueLastStatus = (try? container.decode(String.self, forKey: .queueLastStatus)) ?? ""
+    queueProgressLabel = (try? container.decode(String.self, forKey: .queueProgressLabel)) ?? ""
+    queueFirstID = (try? container.decode(String.self, forKey: .queueFirstID)) ?? ""
+    queueWorkOwner = (try? container.decode(String.self, forKey: .queueWorkOwner)) ?? ""
     goal = (try? container.decode(SessionGoal.self, forKey: .goal)) ?? SessionGoal()
   }
 }
@@ -12547,6 +12578,8 @@ private struct SessionGoalResponse: Decodable {
   let queueDone: Int
   let queueFirstID: String
   let queueLastStatus: String
+  let queueWorkOwner: String
+  let queueProgressLabel: String
 
   enum CodingKeys: String, CodingKey {
     case success, goal
@@ -12555,6 +12588,8 @@ private struct SessionGoalResponse: Decodable {
     case queueDone = "queue_done"
     case queueFirstID = "queue_first_id"
     case queueLastStatus = "queue_last_status"
+    case queueWorkOwner = "queue_work_owner"
+    case queueProgressLabel = "queue_progress_label"
   }
 
   init(from decoder: Decoder) throws {
@@ -12566,6 +12601,8 @@ private struct SessionGoalResponse: Decodable {
     queueDone = container.decodeFlexibleInt(forKey: .queueDone)
     queueFirstID = (try? container.decode(String.self, forKey: .queueFirstID)) ?? ""
     queueLastStatus = (try? container.decode(String.self, forKey: .queueLastStatus)) ?? ""
+    queueWorkOwner = (try? container.decode(String.self, forKey: .queueWorkOwner)) ?? ""
+    queueProgressLabel = (try? container.decode(String.self, forKey: .queueProgressLabel)) ?? ""
   }
 }
 
@@ -13409,18 +13446,27 @@ private struct QueueState: Decodable, Hashable {
   let pending: Int
   let running: Int
   let done: Int
+  let firstID: String
   let lastStatus: String
+  let workOwner: String
+  let progressLabel: String
 
   enum CodingKeys: String, CodingKey {
     case pending, running, done
+    case firstID = "first_id"
     case lastStatus = "last_status"
+    case workOwner = "work_owner"
+    case progressLabel = "progress_label"
   }
 
-  init(pending: Int = 0, running: Int = 0, done: Int = 0, lastStatus: String = "") {
+  init(pending: Int = 0, running: Int = 0, done: Int = 0, firstID: String = "", lastStatus: String = "", workOwner: String = "", progressLabel: String = "") {
     self.pending = pending
     self.running = running
     self.done = done
+    self.firstID = firstID
     self.lastStatus = lastStatus
+    self.workOwner = workOwner
+    self.progressLabel = progressLabel
   }
 
   init(from decoder: Decoder) throws {
@@ -13428,7 +13474,10 @@ private struct QueueState: Decodable, Hashable {
     pending = container.decodeFlexibleInt(forKey: .pending)
     running = container.decodeFlexibleInt(forKey: .running)
     done = container.decodeFlexibleInt(forKey: .done)
+    firstID = (try? container.decode(String.self, forKey: .firstID)) ?? ""
     lastStatus = (try? container.decode(String.self, forKey: .lastStatus)) ?? ""
+    workOwner = (try? container.decode(String.self, forKey: .workOwner)) ?? ""
+    progressLabel = (try? container.decode(String.self, forKey: .progressLabel)) ?? ""
   }
 }
 
