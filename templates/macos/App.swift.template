@@ -4152,6 +4152,16 @@ private struct ComposerModelPopover: View {
     return modelDisplayName(selectedModel)
   }
 
+  private var expandedPopoverMinHeight: CGFloat {
+    if !isModelListExpanded {
+      return 0
+    }
+    if installedModelDescriptions.isEmpty {
+      return 248
+    }
+    return 388
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 10) {
@@ -4246,6 +4256,8 @@ private struct ComposerModelPopover: View {
       .padding(.vertical, 9)
     }
     .frame(width: 364)
+    .frame(minHeight: expandedPopoverMinHeight, alignment: .top)
+    .fixedSize(horizontal: false, vertical: true)
     .task {
       if model.installedModels.isEmpty || model.modelCatalog.isEmpty {
         await model.loadModelData()
