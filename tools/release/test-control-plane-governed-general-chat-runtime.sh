@@ -263,6 +263,13 @@ run_prompt_case \
   "Next Improvement:" \
   "bookstore-auto"
 
+run_prompt_case \
+  "One Sentence Identity Prompt" \
+  "Reply with one friendly sentence explaining what you are." \
+  "Artificer" \
+  "Decision:" \
+  "identity-one-sentence-auto"
+
 followup_workspace_root="$workspace_root/story-followup"
 mkdir -p "$followup_workspace_root"
 project_json_file=$(mktemp)

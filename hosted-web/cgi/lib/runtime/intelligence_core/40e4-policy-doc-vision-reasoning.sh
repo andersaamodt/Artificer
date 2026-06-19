@@ -2229,6 +2229,14 @@ prompt_prefers_general_chat_completion() {
   if prompt_prefers_gui_screenshot_layout_triage_task "$prompt_primary"; then
     return 1
   fi
+  if printf '%s' "$prompt_primary" | grep -Eq '^(reply|answer|respond)\b' && \
+     printf '%s' "$prompt_primary" | grep -Eq '\bone[[:space:]-]+(friendly[[:space:]-]+)?sentence\b|\bsingle[[:space:]-]+sentence\b|\bwhat[[:space:]]+(you|it)[[:space:]]+are\b'; then
+    return 0
+  fi
+  if printf '%s' "$prompt_primary" | grep -Eq '\bone[[:space:]-]+(friendly[[:space:]-]+)?sentence\b|\bsingle[[:space:]-]+sentence\b' && \
+     ! printf '%s' "$prompt_primary" | grep -Eq 'decision|fallback|verification evidence|risk register|audit|contract|sections?|headings?'; then
+    return 0
+  fi
   if prompt_prefers_reasoning_completion "$prompt_primary"; then
     return 1
   fi

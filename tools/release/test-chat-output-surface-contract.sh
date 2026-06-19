@@ -21,6 +21,16 @@ grep -F '^(tell me|write|invent|brainstorm|draft|name|give me|explain|describe|s
   printf '%s\n' "general chat classifier must include ordinary explanatory prompts" >&2
   exit 1
 }
+direct_reply_line=$(grep -nF "^(reply|answer|respond)" "$policy_file" | cut -d: -f1 | sed -n '1p')
+reasoning_completion_line=$(grep -nF 'if prompt_prefers_reasoning_completion "$prompt_primary"' "$policy_file" | cut -d: -f1 | sed -n '1p')
+if [ -z "$direct_reply_line" ] || [ -z "$reasoning_completion_line" ]; then
+  direct_reply_line=0
+  reasoning_completion_line=0
+fi
+if [ "$direct_reply_line" -le 0 ] || [ "$reasoning_completion_line" -le 0 ] || [ "$direct_reply_line" -ge "$reasoning_completion_line" ]; then
+  printf '%s\n' "short direct reply prompts must be classified as chat before rich reasoning contracts" >&2
+  exit 1
+fi
 
 bad_output=$(cat <<'EOF'
 Outcome: Delivered a cross-domain integrated reasoning decision synthesis for reply with one friendly sentence explaining what you are.
@@ -93,6 +103,14 @@ esac
 quick_route="$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/00-quick-and-routing.sh"
 grep -F 'chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output"' "$quick_route" >/dev/null || {
   printf '%s\n' "quick route must guard ordinary chat before appending assistant output" >&2
+  exit 1
+}
+grep -F 'Final conversational surface guard replaced internal scaffolding.' "$quick_route" >/dev/null || {
+  printf '%s\n' "quick route must have a final append-time conversational surface guard" >&2
+  exit 1
+}
+grep -F '[ "$rich_reasoning_prompt" = "1" ] && [ "${identity_summary_prompt:-0}" != "1" ] && [ "$run_mode" != "chat" ] && [ "$general_chat_prompt" != "1" ]' "$quick_route" >/dev/null || {
+  printf '%s\n' "rich reasoning normalizers must not rewrite user-facing general chat output" >&2
   exit 1
 }
 grep -F 'humane_chat_surface_fallback_response "$user_message_text"' "$quick_route" >/dev/null || {

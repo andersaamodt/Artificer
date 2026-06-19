@@ -1902,7 +1902,7 @@ $depth_output
         assistant_output=$(normalize_reasoning_freeform_frame_response "$assistant_output" "$freeform_frame_context_text")
       elif [ "$freeform_reasoning_prompt" = "1" ]; then
         assistant_output=$(normalize_reasoning_freeform_memo "$assistant_output" "$rich_reasoning_context_text")
-      elif [ "$rich_reasoning_prompt" = "1" ] && [ "${identity_summary_prompt:-0}" != "1" ]; then
+      elif [ "$rich_reasoning_prompt" = "1" ] && [ "${identity_summary_prompt:-0}" != "1" ] && [ "$run_mode" != "chat" ] && [ "$general_chat_prompt" != "1" ]; then
         assistant_output=$(normalize_reasoning_section_labels "$assistant_output")
         assistant_output=$(normalize_adversarial_final_contract "$assistant_output" "$rich_reasoning_context_text")
         assistant_output=$(normalize_decision_final_contract "$assistant_output" "$rich_reasoning_context_text")
@@ -2012,6 +2012,17 @@ Creative transform validation: ok - part count, substance, and transform handoff
           assistant_output=$(humane_chat_model_failure_response)
         else
           assistant_output="I couldn't finish a reliable answer before the local model timed out. You can retry from here."
+        fi
+      fi
+      if { [ "$run_mode" = "chat" ] || [ "$general_chat_prompt" = "1" ]; } && \
+         command -v chat_output_leaks_internal_scaffolding >/dev/null 2>&1 && \
+         chat_output_leaks_internal_scaffolding "$user_message_text" "$assistant_output"; then
+        stream_emit_line "$stream_output_file" "Final conversational surface guard replaced internal scaffolding."
+        final_surface_repair=$(salvage_chat_response "$run_model_name" "$user_message_text" "$chat_history_text")
+        if [ -n "$(trim "$final_surface_repair")" ] && ! chat_output_leaks_internal_scaffolding "$user_message_text" "$final_surface_repair"; then
+          assistant_output=$final_surface_repair
+        elif command -v humane_chat_surface_fallback_response >/dev/null 2>&1; then
+          assistant_output=$(humane_chat_surface_fallback_response "$user_message_text")
         fi
       fi
 
