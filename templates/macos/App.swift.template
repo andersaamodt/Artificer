@@ -7909,6 +7909,7 @@ private final class ArtificerModel: ObservableObject {
     let result = await runBackend("queue-list", [projectID, sessionID, "40"], trackBusy: false)
     if let response = decode(QueueItemsResponse.self, from: result) {
       queueItems = response.items
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
     }
   }
 
@@ -7968,8 +7969,9 @@ private final class ArtificerModel: ObservableObject {
   func updateQueueItem(_ itemID: String, prompt: String) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
     let result = await runBackend("queue-update", projectID, sessionID, itemID, prompt)
-    if let response = decode(GenericSuccessResponse.self, from: result), response.success {
+    if let response = decode(QueueMutationResponse.self, from: result), response.success {
       statusMessage = "Queued item updated."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     }
@@ -7980,6 +7982,7 @@ private final class ArtificerModel: ObservableObject {
     let result = await runBackend("queue-cancel", projectID, sessionID, itemID)
     if let response = decode(QueueCancelResponse.self, from: result), response.success {
       statusMessage = response.cancelled ? "Queued item cancelled." : "Queued item was already gone."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     }
@@ -7998,8 +8001,9 @@ private final class ArtificerModel: ObservableObject {
 
     let itemIDs = reorderedItems.map(\.id).joined(separator: ",")
     let result = await runBackend("queue-reorder", projectID, sessionID, itemIDs)
-    if let response = decode(GenericSuccessResponse.self, from: result), response.success {
+    if let response = decode(QueueMutationResponse.self, from: result), response.success {
       statusMessage = "Queue reordered."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     } else {
@@ -8042,8 +8046,9 @@ private final class ArtificerModel: ObservableObject {
     queueItems = reorderedItems
     let itemIDs = reorderedItems.map(\.id).joined(separator: ",")
     let result = await runBackend("queue-reorder", projectID, sessionID, itemIDs)
-    if let response = decode(GenericSuccessResponse.self, from: result), response.success {
+    if let response = decode(QueueMutationResponse.self, from: result), response.success {
       statusMessage = "Queue reordered."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     } else {
@@ -8054,8 +8059,9 @@ private final class ArtificerModel: ObservableObject {
   func steerQueueItem(_ itemID: String) async {
     guard let projectID = selectedProjectID, let sessionID = selectedSessionID else { return }
     let result = await runBackend("queue-steer", projectID, sessionID, itemID)
-    if let response = decode(GenericSuccessResponse.self, from: result), response.success {
+    if let response = decode(QueueMutationResponse.self, from: result), response.success {
       statusMessage = "Queued item steered to the front."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     }
@@ -8066,6 +8072,7 @@ private final class ArtificerModel: ObservableObject {
     let result = await runBackend("queue-stop", projectID, sessionID)
     if let response = decode(QueueStopResponse.self, from: result), response.success {
       statusMessage = response.stopped ? "Run stopped." : "No active run to stop."
+      applyQueueState(response.queueState, projectID: projectID, sessionID: sessionID)
       await loadQueueItems()
       await loadSelectedSession(status: nil, trackBusy: false)
     }
@@ -10428,6 +10435,19 @@ private final class ArtificerModel: ObservableObject {
         workOwner: response.queueWorkOwner,
         progressLabel: response.queueProgressLabel
       ))
+      sessionsByProject[projectID] = list
+      if selectedProjectID == projectID {
+        sessions = list
+      }
+    }
+  }
+
+  private func applyQueueState(_ queueState: QueueState, projectID: String, sessionID: String) {
+    if let detail = selectedSession, detail.id == sessionID {
+      selectedSession = detail.withQueue(queueState)
+    }
+    if var list = sessionsByProject[projectID], let index = list.firstIndex(where: { $0.id == sessionID }) {
+      list[index] = list[index].withQueue(queueState)
       sessionsByProject[projectID] = list
       if selectedProjectID == projectID {
         sessions = list
@@ -12846,6 +12866,18 @@ private struct GitBranchMutationResponse: Decodable {
 private struct QueueItemsResponse: Decodable {
   let success: Bool
   let items: [QueueItem]
+  let queueState: QueueState
+
+  enum CodingKeys: String, CodingKey {
+    case success, items
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    items = (try? container.decode([QueueItem].self, forKey: .items)) ?? []
+    queueState = QueueState(topLevelQueueResponseFrom: decoder)
+  }
 }
 
 private struct CommandRulesResponse: Decodable {
@@ -12945,15 +12977,56 @@ private struct QueueItem: Identifiable, Decodable, Hashable {
   }
 }
 
+private struct QueueMutationResponse: Decodable {
+  let success: Bool
+  let queueState: QueueState
+
+  enum CodingKeys: String, CodingKey {
+    case success
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    queueState = QueueState(topLevelQueueResponseFrom: decoder)
+  }
+}
+
 private struct QueueCancelResponse: Decodable {
   let success: Bool
   let cancelled: Bool
+
+  let queueState: QueueState
+
+  enum CodingKeys: String, CodingKey {
+    case success, cancelled
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    cancelled = container.decodeFlexibleBool(forKey: .cancelled)
+    queueState = QueueState(topLevelQueueResponseFrom: decoder)
+  }
 }
 
 private struct QueueStopResponse: Decodable {
   let success: Bool
   let stopped: Bool
   let forced: Bool
+  let queueState: QueueState
+
+  enum CodingKeys: String, CodingKey {
+    case success, stopped, forced
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    success = (try? container.decode(Bool.self, forKey: .success)) ?? true
+    stopped = container.decodeFlexibleBool(forKey: .stopped)
+    forced = container.decodeFlexibleBool(forKey: .forced)
+    queueState = QueueState(topLevelQueueResponseFrom: decoder)
+  }
 }
 
 private struct TerminalSessionResponse: Decodable {
@@ -13402,6 +13475,19 @@ private struct SessionSummary: Identifiable, Decodable, Hashable {
     )
   }
 
+  func withQueue(_ nextQueue: QueueState) -> SessionSummary {
+    SessionSummary(
+      id: id,
+      workspaceID: workspaceID,
+      title: title,
+      model: model,
+      created: created,
+      updated: updated,
+      queue: nextQueue,
+      goal: goal
+    )
+  }
+
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(String.self, forKey: .id)
@@ -13493,6 +13579,24 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
     )
   }
 
+  func withQueue(_ nextQueue: QueueState) -> SessionDetail {
+    SessionDetail(
+      id: id,
+      workspaceID: workspaceID,
+      title: title,
+      model: model,
+      created: created,
+      updated: updated,
+      queue: nextQueue,
+      goal: goal,
+      decisionRequest: decisionRequest,
+      approvalRequest: approvalRequest,
+      trace: trace,
+      messages: messages,
+      draft: draft
+    )
+  }
+
   var hasAttention: Bool {
     decisionRequest != nil || approvalRequest != nil
   }
@@ -13544,6 +13648,16 @@ private struct QueueState: Decodable, Hashable {
     case progressLabel = "progress_label"
   }
 
+  enum TopLevelCodingKeys: String, CodingKey {
+    case pending = "queue_pending"
+    case running = "queue_running"
+    case done = "queue_done"
+    case firstID = "queue_first_id"
+    case lastStatus = "queue_last_status"
+    case workOwner = "queue_work_owner"
+    case progressLabel = "queue_progress_label"
+  }
+
   init(pending: Int = 0, running: Int = 0, done: Int = 0, firstID: String = "", lastStatus: String = "", workOwner: String = "", progressLabel: String = "") {
     self.pending = pending
     self.running = running
@@ -13552,6 +13666,22 @@ private struct QueueState: Decodable, Hashable {
     self.lastStatus = lastStatus
     self.workOwner = workOwner
     self.progressLabel = progressLabel
+  }
+
+  init(topLevelQueueResponseFrom decoder: Decoder) {
+    guard let container = try? decoder.container(keyedBy: TopLevelCodingKeys.self) else {
+      self.init()
+      return
+    }
+    self.init(
+      pending: container.decodeFlexibleInt(forKey: .pending),
+      running: container.decodeFlexibleInt(forKey: .running),
+      done: container.decodeFlexibleInt(forKey: .done),
+      firstID: (try? container.decode(String.self, forKey: .firstID)) ?? "",
+      lastStatus: (try? container.decode(String.self, forKey: .lastStatus)) ?? "",
+      workOwner: (try? container.decode(String.self, forKey: .workOwner)) ?? "",
+      progressLabel: (try? container.decode(String.self, forKey: .progressLabel)) ?? ""
+    )
   }
 
   init(from decoder: Decoder) throws {

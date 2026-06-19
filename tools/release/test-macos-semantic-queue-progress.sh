@@ -31,9 +31,8 @@ if 'if session.queue.running > 0 { return "Running" }' in template:
     raise SystemExit("sidebar status pill should not regress to generic Running over semantic progress labels")
 
 required_goal_fragments = [
-    'queue_work_owner=$(kv_get "work_owner" "$queue_info")',
-    'queue_progress_label=$(kv_get "progress_label" "$queue_info")',
-    '"queue_work_owner":"%s","queue_progress_label":"%s"',
+    'queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")',
+    'printf \'{"success":true,"goal":%s,%s}\\n\'',
 ]
 
 for fragment in required_goal_fragments:
