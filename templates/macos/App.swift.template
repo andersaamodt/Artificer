@@ -9996,7 +9996,12 @@ private final class ArtificerModel: ObservableObject {
     if shouldShowOverlay, loadingSessionKey == key {
       loadingSessionKey = ""
     }
-    guard let response = decode(SessionResponse.self, from: result) else { return }
+    guard let response = decode(SessionResponse.self, from: result) else {
+      if apiError(from: result)?.error == "session not found" {
+        handleMissingSelectedSession(projectID: projectID, sessionID: sessionID)
+      }
+      return
+    }
     guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
     let mergedSession = preserveLiveTraceIfNeeded(response.session)
     cacheSessionDetail(mergedSession)
@@ -10016,6 +10021,24 @@ private final class ArtificerModel: ObservableObject {
       statusMessage = nextStatus
     }
     hydrateSessionTrace(projectID: projectID, sessionID: sessionID)
+  }
+
+  private func handleMissingSelectedSession(projectID: String, sessionID: String) {
+    guard selectedProjectID == projectID, selectedSessionID == sessionID else { return }
+    let key = archiveKey(projectID: projectID, sessionID: sessionID)
+    sessionDetailsByKey.removeValue(forKey: key)
+    pendingPromptMessagesBySessionKey.removeValue(forKey: key)
+    pendingPromptStatusBySessionKey.removeValue(forKey: key)
+    if var loadedSessions = sessionsByProject[projectID] {
+      loadedSessions.removeAll { $0.id == sessionID }
+      sessionsByProject[projectID] = loadedSessions
+    }
+    sessions.removeAll { $0.id == sessionID }
+    selectedSessionID = nil
+    selectedSession = nil
+    cancelSelectedSessionPolling()
+    seedSelectedSessionFromLoadedSummaries()
+    statusMessage = "Thread no longer exists."
   }
 
   func startWorkspaceDraft(in projectID: String?) async {
@@ -11653,6 +11676,14 @@ private final class ArtificerModel: ObservableObject {
       lastError = "Could not parse backend response: \(error.localizedDescription)"
       return nil
     }
+  }
+
+  private func apiError(from result: CommandResult) -> APIErrorResponse? {
+    guard result.exitCode == 0, let data = result.stdout.data(using: .utf8) else { return nil }
+    guard let apiError = try? JSONDecoder().decode(APIErrorResponse.self, from: data), !apiError.success else {
+      return nil
+    }
+    return apiError
   }
 }
 
