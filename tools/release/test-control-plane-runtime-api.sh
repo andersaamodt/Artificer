@@ -160,4 +160,19 @@ events_json=$(run_client session events --workspace-id "$workspace_id" --convers
 [ "$(json_query "$events_json" 'data.get("session_id")')" = "$conversation_id" ] || fail "session events should preserve session id"
 [ "$(json_query "$events_json" 'len(((data.get("trace") or {}).get("events") or []))')" = "0" ] || fail "fresh queued session events should be empty"
 
+cancel_session_json=$(run_client session create --workspace-id "$workspace_id" --title "Cancel Smoke")
+cancel_conversation_id=$(json_query "$cancel_session_json" '((data.get("session") or {}).get("id") or "")')
+[ -n "$cancel_conversation_id" ] || fail "cancel session create missing conversation id"
+cancel_message_json=$(run_client session message --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id" --prompt "Queue this and cancel it." --run-mode programming --compute-budget quick)
+cancel_item_id=$(json_query "$cancel_message_json" '(data.get("item_id") or "")')
+[ -n "$cancel_item_id" ] || fail "cancel session message missing item id"
+cancel_json=$(run_api_get "action=queue_cancel&workspace_id=$workspace_id&conversation_id=$cancel_conversation_id&item_id=$cancel_item_id")
+[ "$(json_query "$cancel_json" 'data.get("cancelled")')" = "true" ] || fail "queue_cancel should cancel the queued item"
+cancel_get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id")
+[ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "0" ] || fail "cancelled session should have no pending queue item"
+[ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "cancelled" ] || fail "cancelled session queue should expose cancelled last_status"
+[ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("run") or {}).get("status")')" = "cancelled" ] || fail "cancelled session run projection should preserve typed cancelled status"
+[ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "" ] || fail "cancelled session run projection should not remain active"
+grep '"status":"cancelled"' "$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/run-ledger/current.json" >/dev/null || fail "queue_cancel should cancel the run ledger record"
+
 printf '%s\n' "ok control-plane runtime api: describe/health/project/session create-message-get-list all succeed in isolated runtime"

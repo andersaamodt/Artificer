@@ -44,6 +44,16 @@
       cancelled=1
       printf '%s\n' "cancelled" > "$queue_dir/last_status"
       date +%s > "$queue_dir/last_done"
+      ledger_run_id=$(run_ledger_current_field_for_conversation "$conv_dir" "run_id")
+      ledger_queue_item_id=$(run_ledger_current_field_for_conversation "$conv_dir" "queue_item_id")
+      ledger_status=$(run_ledger_current_field_for_conversation "$conv_dir" "status")
+      case "$ledger_status" in
+        queued|dispatching)
+          if { [ "$ledger_run_id" = "$item_id" ] || [ "$ledger_queue_item_id" = "$item_id" ]; } && valid_id "$ledger_run_id"; then
+            run_ledger_mark_finished_for_conversation "$conv_dir" "$ledger_run_id" "cancelled" "Queued item cancelled."
+          fi
+          ;;
+      esac
     fi
 
     queue_info=$(queue_state_for_conversation "$conv_dir")
