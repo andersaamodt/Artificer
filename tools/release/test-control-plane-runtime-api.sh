@@ -177,4 +177,16 @@ cancel_get_json=$(run_client session get --workspace-id "$workspace_id" --conver
 [ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "" ] || fail "cancelled session run projection should not remain active"
 grep '"status":"cancelled"' "$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/run-ledger/current.json" >/dev/null || fail "queue_cancel should cancel the run ledger record"
 
+cancel_queue_dir="$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/queue"
+mkdir -p "$cancel_queue_dir"
+printf '%s\n' "stale-stream-session" > "$cancel_queue_dir/running.stream_session"
+printf '%s\n' "stale-running-event" > "$cancel_queue_dir/running.event_id"
+printf '%s\n' "2026-01-01T00:00:00Z" > "$cancel_queue_dir/running.started_iso"
+stale_trace_json=$(run_client session events --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id")
+[ "$(json_query "$stale_trace_json" '((data.get("trace") or {}).get("active_stream_session") or "")')" = "" ] || fail "terminal ledger state must suppress stale active stream session"
+[ "$(json_query "$stale_trace_json" '((data.get("trace") or {}).get("running_event_id") or "")')" = "" ] || fail "terminal ledger state must suppress stale running event id"
+[ "$(json_query "$stale_trace_json" 'len([event for event in (((data.get("trace") or {}).get("events") or [])) if event.get("status") == "running"])')" = "0" ] || fail "terminal ledger state must not synthesize stale running events"
+stale_get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id")
+[ "$(json_query "$stale_get_json" '(((data.get("session") or {}).get("trace") or {}).get("active_stream_session") or "")')" = "" ] || fail "session get must suppress stale active stream session after terminal ledger state"
+
 printf '%s\n' "ok control-plane runtime api: describe/health/project/session create-message-get-list all succeed in isolated runtime"

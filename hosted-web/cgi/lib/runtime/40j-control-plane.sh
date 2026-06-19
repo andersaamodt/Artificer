@@ -292,18 +292,53 @@ control_plane_queue_summary_json_for_conversation() {
     "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")" "$(json_escape "$queue_progress_label")"
 }
 
+control_plane_trace_liveness_kv_for_conversation() {
+  conv_dir=$1
+  ledger_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
+  if [ -n "$ledger_info" ]; then
+    trace_running=$(kv_get "running" "$ledger_info")
+    trace_status=$(kv_get "last_status" "$ledger_info")
+    [ -n "$trace_running" ] || trace_running=0
+    printf 'running=%s\n' "$trace_running"
+    printf 'status=%s\n' "$trace_status"
+    return 0
+  fi
+
+  queue_info=$(queue_state_for_conversation "$conv_dir")
+  trace_running=$(kv_get "running" "$queue_info")
+  trace_status=$(kv_get "last_status" "$queue_info")
+  [ -n "$trace_running" ] || trace_running=0
+  printf 'running=%s\n' "$trace_running"
+  printf 'status=%s\n' "$trace_status"
+}
+
 control_plane_trace_json_for_conversation() {
   conv_dir=$1
   include_events=${2:-1}
-  active_stream_session=$(trim "$(read_file_line "$(queue_running_stream_session_file_for "$conv_dir")" "")")
-  running_event_id=$(trim "$(read_file_line "$(queue_running_event_id_file_for "$conv_dir")" "")")
-  running_started_at=$(trim "$(read_file_line "$(queue_running_started_iso_file_for "$conv_dir")" "")")
+  trace_liveness_info=$(control_plane_trace_liveness_kv_for_conversation "$conv_dir")
+  trace_running=$(kv_get "running" "$trace_liveness_info")
+  trace_status=$(kv_get "status" "$trace_liveness_info")
+  [ -n "$trace_running" ] || trace_running=0
+  [ -n "$trace_status" ] || trace_status="done"
+  active_stream_session=""
+  running_event_id=""
+  running_started_at=""
+  if [ "$trace_running" = "1" ]; then
+    active_stream_session=$(trim "$(read_file_line "$(queue_running_stream_session_file_for "$conv_dir")" "")")
+    running_event_id=$(trim "$(read_file_line "$(queue_running_event_id_file_for "$conv_dir")" "")")
+    running_started_at=$(trim "$(read_file_line "$(queue_running_started_iso_file_for "$conv_dir")" "")")
+    trace_status="running"
+  fi
   state_preview=$(sed -n '1,60p' "$conv_dir/agent/.state" 2>/dev/null || true)
-  task_status_json=$(task_status_json_from_tasks_dir "$(tasks_dir_for_conversation "$conv_dir")" "running" "$state_preview")
+  task_status_json=$(task_status_json_from_tasks_dir "$(tasks_dir_for_conversation "$conv_dir")" "$trace_status" "$state_preview")
   events_json='[]'
   tool_hooks_json='[]'
   if [ "$include_events" = "1" ]; then
-    events_json=$(json_run_events_with_active "$conv_dir")
+    if [ "$trace_running" = "1" ]; then
+      events_json=$(json_run_events_with_active "$conv_dir")
+    else
+      events_json=$(json_run_events "$conv_dir")
+    fi
     tool_hook_log="$conv_dir/agent/.tool-hooks.jsonl"
     if [ -f "$tool_hook_log" ]; then
       tool_hooks_json=$(awk '
