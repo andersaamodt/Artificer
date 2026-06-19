@@ -2520,7 +2520,14 @@ run_ledger_write_record_for_conversation() {
   now=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null || date +%s)
   created_at=$(run_ledger_existing_created_at_for_conversation "$conv_dir")
   [ -n "$created_at" ] || created_at=$now
-  [ -n "$live_phase_label" ] || live_phase_label="Thinking"
+  case "$status_value" in
+    queued|dispatching|running|finalizing)
+      [ -n "$live_phase_label" ] || live_phase_label="Thinking"
+      ;;
+    *)
+      live_phase_label=""
+      ;;
+  esac
   [ -n "$work_owner" ] || work_owner="queue"
 
   run_id_json=$(json_escape "$run_id")

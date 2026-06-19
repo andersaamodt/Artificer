@@ -17,6 +17,8 @@ required_helper = [
     "run_ledger_projection_kv_for_conversation",
     '"queue_work_owner":"%s"',
     '"queue_progress_label":"%s"',
+    'queued|dispatching|running|finalizing)',
+    'live_phase_label=""',
 ]
 for fragment in required_helper:
     if fragment not in helper:

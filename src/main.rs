@@ -862,7 +862,7 @@ fn recover_stale_run_ledger_record_if_needed(
     }
     record.status = "failed".to_string();
     record.failure_kind = "stale-state".to_string();
-    record.live_phase_label = "Recovered stale run state".to_string();
+    record.live_phase_label.clear();
     record.updated_at = timestamp_string();
     write_run_ledger_record(record, "recovered-stale")?;
     Ok(true)
@@ -1136,6 +1136,8 @@ fn run_ledger_transition(args: &[String]) -> Result<()> {
     record.status = status.to_string();
     if let Some(value) = arg_value(args, "--live-phase-label") {
         record.live_phase_label = value;
+    } else if run_status_is_terminal(status) {
+        record.live_phase_label.clear();
     }
     if let Some(value) = arg_value(args, "--failure-kind") {
         record.failure_kind = value;

@@ -185,6 +185,10 @@ grep '"active_run_id":""' "$tmp_root/projection-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded run should not remain active" >&2
   exit 1
 }
+grep '"live_phase_label":""' "$tmp_root/projection-succeeded.json" >/dev/null || {
+  printf '%s\n' "succeeded run should clear stale live phase labels" >&2
+  exit 1
+}
 grep '"queue_first_id":""' "$tmp_root/sidebar-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded startup sidebar should clear active queue item id" >&2
   exit 1
@@ -238,6 +242,10 @@ grep '"progress_label":"Error"' "$tmp_root/projection-stale.json" >/dev/null || 
 }
 grep '"failure_kind":"stale-state"' "$tmp_root/projection-stale.json" >/dev/null || {
   printf '%s\n' "stale recovered run did not record stale-state failure kind" >&2
+  exit 1
+}
+grep '"live_phase_label":""' "$tmp_root/projection-stale.json" >/dev/null || {
+  printf '%s\n' "stale recovered run should clear stale live phase labels" >&2
   exit 1
 }
 
