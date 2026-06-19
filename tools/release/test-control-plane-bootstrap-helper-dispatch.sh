@@ -48,8 +48,17 @@ printf '%s' "$describe_json" | grep '"api_version":"v1"' >/dev/null || {
   exit 1
 }
 
-grep -q 'data_root=${ARTIFICER_DATA_ROOT:-$(run_path_command_compat get-site-data-dir "artificer")}' "$repo_root/hosted-web/cgi/lib/00-bootstrap.sh" || {
-  printf '%s\n' "bootstrap must route get-site-data-dir through run_path_command_compat" >&2
+python3 - "$repo_root/hosted-web/cgi/lib/00-bootstrap.sh" <<'PY' || {
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+override_pos = text.find('if [ -n "${ARTIFICER_DATA_ROOT-}" ]; then')
+helper_pos = text.find('elif data_root=$(run_path_command_compat get-site-data-dir "artificer" 2>/dev/null); then')
+fallback_pos = text.find('data_root=${ARTIFICER_STATE_ROOT:-$(default_artificer_data_root)}')
+if override_pos < 0 or helper_pos < 0 or fallback_pos < 0 or not (override_pos < helper_pos < fallback_pos):
+    raise SystemExit(1)
+PY
+  printf '%s\n' "bootstrap must route get-site-data-dir through run_path_command_compat before fallback" >&2
   exit 1
 }
 
