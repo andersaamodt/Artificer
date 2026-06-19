@@ -2331,10 +2331,10 @@ run_ledger_semantic_progress_label() {
     awaiting_decision)
       printf '%s' "Waiting for decision"
       ;;
-    succeeded)
+    succeeded|done)
       printf '%s' "Done"
       ;;
-    failed)
+    failed|error|timeout)
       printf '%s' "Error"
       ;;
     cancelled)

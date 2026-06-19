@@ -1316,6 +1316,23 @@ def legacy_queue_status(status):
         "dispatching": "queued",
     }.get(status, status)
 
+def queue_progress_label(status, work_owner="queue"):
+    if status in ("queued", "dispatching"):
+        return "Goal queued" if work_owner == "goal" else "Queued"
+    if status in ("running", "finalizing"):
+        return "Pursuing goal" if work_owner == "goal" else "Thinking"
+    if status == "awaiting_approval":
+        return "Waiting for approval"
+    if status == "awaiting_decision":
+        return "Waiting for decision"
+    if status in ("succeeded", "done"):
+        return "Done"
+    if status in ("failed", "error", "timeout"):
+        return "Error"
+    if status == "cancelled":
+        return "Cancelled"
+    return ""
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1326,6 +1343,7 @@ def run_projection(conv_dir):
     status = str(record.get("status") or "")
     run_id = str(record.get("run_id") or "")
     queue_item_id = str(record.get("queue_item_id") or "")
+    work_owner = str(record.get("work_owner") or "queue")
     if not run_id:
         return None
     pending = 1 if status in ("queued", "dispatching") else 0
@@ -1348,7 +1366,9 @@ def run_projection(conv_dir):
         "queue_running": str(running),
         "queue_done": str(done),
         "queue_last_status": status,
+        "queue_progress_label": queue_progress_label(status, work_owner),
         "status": status,
+        "work_owner": work_owner,
         "queue_first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1364,6 +1384,7 @@ def queue_state(conv_dir):
             "queue_running": projection["queue_running"],
             "queue_done": projection["queue_done"],
             "queue_last_status": legacy_queue_status(projection["queue_last_status"]),
+            "queue_progress_label": projection["queue_progress_label"],
             "queue_first_id": projection["queue_first_id"],
             "decision_request": None,
             "approval_request": None,
@@ -1390,6 +1411,7 @@ def queue_state(conv_dir):
         "queue_running": str(running),
         "queue_done": str(done),
         "queue_last_status": last_status,
+        "queue_progress_label": queue_progress_label(last_status),
         "queue_first_id": "",
         "decision_request": None,
         "approval_request": None,
@@ -1533,6 +1555,23 @@ def legacy_queue_status(status):
         "dispatching": "queued",
     }.get(status, status)
 
+def queue_progress_label(status, work_owner="queue"):
+    if status in ("queued", "dispatching"):
+        return "Goal queued" if work_owner == "goal" else "Queued"
+    if status in ("running", "finalizing"):
+        return "Pursuing goal" if work_owner == "goal" else "Thinking"
+    if status == "awaiting_approval":
+        return "Waiting for approval"
+    if status == "awaiting_decision":
+        return "Waiting for decision"
+    if status in ("succeeded", "done"):
+        return "Done"
+    if status in ("failed", "error", "timeout"):
+        return "Error"
+    if status == "cancelled":
+        return "Cancelled"
+    return ""
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1543,6 +1582,7 @@ def run_projection(conv_dir):
     status = str(record.get("status") or "")
     run_id = str(record.get("run_id") or "")
     queue_item_id = str(record.get("queue_item_id") or "")
+    work_owner = str(record.get("work_owner") or "queue")
     if not run_id:
         return None
     pending = 1 if status in ("queued", "dispatching") else 0
@@ -1565,7 +1605,9 @@ def run_projection(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": status,
+        "progress_label": queue_progress_label(status, work_owner),
         "status": status,
+        "work_owner": work_owner,
         "first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1581,6 +1623,7 @@ def queue_state(conv_dir):
             "running": projection["running"],
             "done": projection["done"],
             "last_status": legacy_queue_status(projection["last_status"]),
+            "progress_label": projection["progress_label"],
             "first_id": projection["first_id"],
         }
     queue_dir = os.path.join(conv_dir, "queue")
@@ -1605,6 +1648,7 @@ def queue_state(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": last_status,
+        "progress_label": queue_progress_label(last_status),
     }
 
 def goal_state(conv_dir):
@@ -1707,6 +1751,23 @@ def legacy_queue_status(status):
         "dispatching": "queued",
     }.get(status, status)
 
+def queue_progress_label(status, work_owner="queue"):
+    if status in ("queued", "dispatching"):
+        return "Goal queued" if work_owner == "goal" else "Queued"
+    if status in ("running", "finalizing"):
+        return "Pursuing goal" if work_owner == "goal" else "Thinking"
+    if status == "awaiting_approval":
+        return "Waiting for approval"
+    if status == "awaiting_decision":
+        return "Waiting for decision"
+    if status in ("succeeded", "done"):
+        return "Done"
+    if status in ("failed", "error", "timeout"):
+        return "Error"
+    if status == "cancelled":
+        return "Cancelled"
+    return ""
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1717,6 +1778,7 @@ def run_projection(conv_dir):
     status = str(record.get("status") or "")
     run_id = str(record.get("run_id") or "")
     queue_item_id = str(record.get("queue_item_id") or "")
+    work_owner = str(record.get("work_owner") or "queue")
     if not run_id:
         return None
     pending = 1 if status in ("queued", "dispatching") else 0
@@ -1739,7 +1801,9 @@ def run_projection(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": status,
+        "progress_label": queue_progress_label(status, work_owner),
         "status": status,
+        "work_owner": work_owner,
         "first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
         "live_phase_label": str(record.get("live_phase_label") or ""),
@@ -1755,6 +1819,7 @@ def queue_state(conv_dir):
             "running": projection["running"],
             "done": projection["done"],
             "last_status": legacy_queue_status(projection["last_status"]),
+            "progress_label": projection["progress_label"],
             "first_id": projection["first_id"],
         }
     queue_dir = os.path.join(conv_dir, "queue")
@@ -1779,6 +1844,7 @@ def queue_state(conv_dir):
         "running": str(running),
         "done": str(done),
         "last_status": last_status,
+        "progress_label": queue_progress_label(last_status),
     }
 
 def goal_state(conv_dir):

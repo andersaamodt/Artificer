@@ -49,6 +49,7 @@ assert session.get("title") == "Fast Conversation", session
 queue = session.get("queue") or {}
 assert queue.get("done") in ("1", 1), queue
 assert queue.get("last_status") == "done", queue
+assert queue.get("progress_label") == "Done", queue
 goal = session.get("goal") or {}
 assert goal.get("text") == "Finish Good Citizen device evidence honestly", goal
 assert goal.get("status") == "paused", goal
@@ -68,6 +69,7 @@ assert session.get("title") == "Fast Conversation", session
 queue = session.get("queue") or {}
 assert queue.get("pending") in ("2", 2), queue
 assert queue.get("done") in ("1", 1), queue
+assert queue.get("progress_label") == "Done", queue
 goal = session.get("goal") or {}
 assert goal.get("text") == "Finish Good Citizen device evidence honestly", goal
 assert goal.get("status") == "paused", goal
