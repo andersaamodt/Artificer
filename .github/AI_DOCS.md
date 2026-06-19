@@ -10,6 +10,8 @@
 - Run lifecycle state belongs in the compiled core `run-ledger` command surface. Queue marker files may remain compatibility inputs, but UI projections should prefer the typed ledger so a thread cannot be both queued/running/done through competing sources.
 - Run ownership is part of the run ledger contract. Use `work_owner` values such as `queue`, `goal`, and later `automation` to distinguish ordinary queued user work from internal goal continuations; do not infer ownership from prompt text or transient UI state.
 - User-facing run progress should come from semantic projection fields such as `progress_label`, derived from typed status and ownership. Do not render raw logs, controller traces, or prompt text as the primary progress surface.
+- Platform adapters must preserve those semantic projection fields in typed UI models. Do not decode `progress_label`, `work_owner`, or active queue ids and then fall back to generic labels such as `Running` unless no semantic label exists.
+- Direct filesystem fallbacks in native adapters must follow the same authority order as backend projections: read `run-ledger/current.json` first, then loose queue marker files only when no valid ledger record exists.
 - General reasoning context from the compiled core belongs in typed sidecar files keyed by workspace, conversation, and queue item. Do not mutate the user-visible prompt or transcript to carry internal capability context.
 - General reasoning context should advertise exact mediated core-tool commands when the model may need memory, image generation, resident-agent, or desktop-control actions.
 - Resident background agent ticks belong in the existing automation daemon path; do not add a second background scheduler for the same lifecycle.
@@ -19,6 +21,7 @@
 - Release artifacts must include the compiled core in `bin/artificer-core` for both portable/Linux bundles and macOS app bundles.
 - Linux releases must include a native desktop artifact, not only the portable runtime bundle. The GTK host should resolve the staged runtime relative to its executable, not the source checkout.
 - The macOS app executable should stay one native compiled desktop executable; background daemons and helpers may be separate compiled executables when they have independent lifecycle needs.
+- macOS installs must surface duplicate running Artificer bundle paths because same-bundle-id apps from `/Applications` and `~/Applications` can confuse launch routing, accessibility, and GUI automation. Warn rather than killing or deleting user-running apps.
 
 ## Converting A Project To Theurgy
 
