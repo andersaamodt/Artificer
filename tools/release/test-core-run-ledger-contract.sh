@@ -124,6 +124,34 @@ if grep '"queue_pending":1' "$tmp_root/projection-running.json" >/dev/null; then
   exit 1
 fi
 
+iso_conversation_id="conversation-iso-running"
+iso_conversation_dir="$tmp_root/state/workspaces/$workspace_id/conversations/$iso_conversation_id"
+mkdir -p "$iso_conversation_dir/queue" "$iso_conversation_dir/run-ledger"
+printf '%s\n' "ISO Running Ledger Thread" > "$iso_conversation_dir/title"
+printf '%s\n' "222" > "$iso_conversation_dir/created"
+printf '%s\n' "333" > "$iso_conversation_dir/updated"
+printf '%s\n' "running" > "$iso_conversation_dir/queue/last_status"
+cat > "$iso_conversation_dir/run-ledger/current.json" <<'EOF_JSON'
+{"schema":"artificer.run-ledger/v1","run_id":"run-iso","workspace_id":"workspace-one","conversation_id":"conversation-iso-running","queue_item_id":"queue-iso","work_owner":"queue","prompt_message_id":"","final_message_id":"","status":"running","live_phase_label":"Thinking","failure_kind":"","controller_pid":"","created_at":"2026-06-19T00:00:00Z","updated_at":"2026-06-19T00:00:00Z"}
+EOF_JSON
+
+ARTIFICER_STATE_ROOT="$tmp_root/state" ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC=60 "$core" run-ledger projection \
+  --workspace-id "$workspace_id" \
+  --conversation-id "$iso_conversation_id" > "$tmp_root/projection-iso-running.json"
+
+grep '"status":"running"' "$tmp_root/projection-iso-running.json" >/dev/null || {
+  printf '%s\n' "fresh ISO timestamp run ledger should remain running" >&2
+  exit 1
+}
+grep '"queue_running":1' "$tmp_root/projection-iso-running.json" >/dev/null || {
+  printf '%s\n' "fresh ISO timestamp run ledger did not project running" >&2
+  exit 1
+}
+grep '"failure_kind":""' "$tmp_root/projection-iso-running.json" >/dev/null || {
+  printf '%s\n' "fresh ISO timestamp run ledger was incorrectly marked failed" >&2
+  exit 1
+}
+
 ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger transition \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" \

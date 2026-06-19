@@ -814,9 +814,9 @@ fn load_startup_conversation_record(
 fn run_ledger_projection_for_conversation(
     conversation_dir: &Path,
 ) -> Option<RunLedgerQueueProjection> {
-    let mut record =
-        read_run_ledger_current_at(&conversation_dir.join("run-ledger").join("current.json"))?;
-    recover_stale_run_ledger_record_if_needed(&mut record).ok()?;
+    let current_file = conversation_dir.join("run-ledger").join("current.json");
+    let mut record = read_run_ledger_current_at(&current_file)?;
+    recover_stale_run_ledger_record_if_needed(&mut record, &current_file).ok()?;
     let status = normalize_run_status(&record.status).ok()?;
     let pending = if status == "queued" || status == "dispatching" {
         1
@@ -849,12 +849,15 @@ fn read_run_ledger_current_at(path: &Path) -> Option<RunLedgerRecord> {
     RunLedgerRecord::from_json_line(contents.trim())
 }
 
-fn recover_stale_run_ledger_record_if_needed(record: &mut RunLedgerRecord) -> Result<bool> {
+fn recover_stale_run_ledger_record_if_needed(
+    record: &mut RunLedgerRecord,
+    current_file: &Path,
+) -> Result<bool> {
     let status = normalize_run_status(&record.status)?;
     if !matches!(status, "running" | "finalizing") {
         return Ok(false);
     }
-    if !run_ledger_record_is_stale(record) {
+    if !run_ledger_record_is_stale(record, current_file) {
         return Ok(false);
     }
     record.status = "failed".to_string();
@@ -865,12 +868,34 @@ fn recover_stale_run_ledger_record_if_needed(record: &mut RunLedgerRecord) -> Re
     Ok(true)
 }
 
-fn run_ledger_record_is_stale(record: &RunLedgerRecord) -> bool {
-    let updated_at = record.updated_at.trim().parse::<u128>().ok().unwrap_or(0);
-    if updated_at == 0 {
-        return true;
+fn run_ledger_record_is_stale(record: &RunLedgerRecord, current_file: &Path) -> bool {
+    if let Some(updated_at) = run_ledger_updated_at_millis(&record.updated_at) {
+        return timestamp_millis().saturating_sub(updated_at) > run_ledger_stale_timeout_millis();
     }
-    timestamp_millis().saturating_sub(updated_at) > run_ledger_stale_timeout_millis()
+    run_ledger_file_mtime_is_stale(current_file)
+}
+
+fn run_ledger_updated_at_millis(value: &str) -> Option<u128> {
+    let parsed = value.trim().parse::<u128>().ok()?;
+    if parsed == 0 {
+        return Some(0);
+    }
+    if parsed < 10_000_000_000 {
+        Some(parsed.saturating_mul(1000))
+    } else {
+        Some(parsed)
+    }
+}
+
+fn run_ledger_file_mtime_is_stale(path: &Path) -> bool {
+    let modified = fs::metadata(path).and_then(|metadata| metadata.modified());
+    let Ok(modified) = modified else {
+        return true;
+    };
+    let age = SystemTime::now()
+        .duration_since(modified)
+        .unwrap_or_else(|_| Duration::from_secs(0));
+    u128::from(age.as_millis()) > run_ledger_stale_timeout_millis()
 }
 
 fn run_ledger_stale_timeout_millis() -> u128 {
@@ -1131,7 +1156,8 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
     let conversation_id = require_arg(args, "--conversation-id")?;
     let mut record = read_run_ledger_current(&workspace_id, &conversation_id)?;
     if let Some(current) = record.as_mut() {
-        recover_stale_run_ledger_record_if_needed(current)?;
+        let current_file = run_ledger_current_file(&workspace_id, &conversation_id)?;
+        recover_stale_run_ledger_record_if_needed(current, &current_file)?;
     }
     let (
         pending,
