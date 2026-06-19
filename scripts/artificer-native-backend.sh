@@ -1606,7 +1606,8 @@ conversation_id = sys.argv[3]
 workspace_dir = os.path.join(workspaces_dir, workspace_id)
 conversation_dir = os.path.join(workspace_dir, "conversations", conversation_id)
 if not os.path.isdir(conversation_dir):
-    raise SystemExit(1)
+    print(json.dumps({"success": False, "error": "session not found"}, separators=(",", ":")))
+    raise SystemExit(0)
 
 $(emit_light_state_python_prelude)
 

@@ -110,6 +110,16 @@ assert payload.get("success") is True, payload
 assert payload.get("sessions") == [], payload
 PY
 
+ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" session-light "$workspace_id" "missing-session" > "$tmp_root/session-light-missing.json"
+python3 - "$tmp_root/session-light-missing.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is False, payload
+assert payload.get("error") == "session not found", payload
+PY
+
 ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" session-light "$workspace_id" "$conversation_id" > "$tmp_root/session-light.json"
 python3 - "$tmp_root/session-light.json" <<'PY'
 import json
