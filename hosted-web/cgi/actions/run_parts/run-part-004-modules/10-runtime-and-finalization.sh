@@ -2321,7 +2321,7 @@ EOF
       if [ "$run_mode" = "assistant" ] && printf '%s' "$prompt_lower_compliance" | grep -Eq 'business|launch|sales|marketing|customer|pricing|operations|company'; then
         gate_check="required"
         compliance_status="caution"
-        compliance_findings="Assistant-mode project appears to involve real-world business operations."
+        compliance_findings="Artificer project mode appears to involve real-world business operations."
         compliance_gate="Require explicit user approval before irreversible external actions."
         compliance_next="Prepare options and request user confirmation before external execution."
       fi
