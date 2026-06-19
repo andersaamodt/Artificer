@@ -63,17 +63,8 @@
       if valid_id "$denied_run_id"; then
         run_ledger_mark_finished_for_conversation "$conv_dir" "$denied_run_id" "cancelled" "Command approval denied."
       fi
-      queue_info=$(queue_state_for_conversation "$conv_dir")
-      queue_pending=$(kv_get "pending" "$queue_info")
-      queue_running=$(kv_get "running" "$queue_info")
-      queue_done=$(kv_get "done" "$queue_info")
-      queue_first_id=$(kv_get "first_id" "$queue_info")
-      queue_last_status=$(kv_get "last_status" "$queue_info")
-      [ -n "$queue_pending" ] || queue_pending=0
-      [ -n "$queue_running" ] || queue_running=0
-      [ -n "$queue_done" ] || queue_done=0
-      printf '{"success":true,"item_id":"","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","approval_request":null}\n' \
-        "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+      queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
+      printf '{"success":true,"item_id":"",%s,"approval_request":null}\n' "$queue_fields_json"
       exit 0
     fi
 
@@ -146,16 +137,7 @@ EOF
     date +%s > "$queue_dir/last_done"
     run_ledger_create_queued_for_conversation "$conv_dir" "$item_id" "queue"
 
-    queue_info=$(queue_state_for_conversation "$conv_dir")
-    queue_pending=$(kv_get "pending" "$queue_info")
-    queue_running=$(kv_get "running" "$queue_info")
-    queue_done=$(kv_get "done" "$queue_info")
-    queue_first_id=$(kv_get "first_id" "$queue_info")
-    queue_last_status=$(kv_get "last_status" "$queue_info")
-    [ -n "$queue_pending" ] || queue_pending=0
-    [ -n "$queue_running" ] || queue_running=0
-    [ -n "$queue_done" ] || queue_done=0
-
-    printf '{"success":true,"item_id":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","approval_request":null}\n' \
-      "$(json_escape "$item_id")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_first_id")" "$(json_escape "$queue_last_status")"
+    queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
+    printf '{"success":true,"item_id":"%s",%s,"approval_request":null}\n' \
+      "$(json_escape "$item_id")" "$queue_fields_json"
     exit 0

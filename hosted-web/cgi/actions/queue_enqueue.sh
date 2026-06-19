@@ -126,19 +126,9 @@ EOF
 
     rm -f "$incoming_ids_file" "$validated_ids_file" "$incoming_skill_ids_file" "$validated_skill_ids_file"
 
-    queue_info=$(queue_state_for_conversation "$conv_dir")
-    queue_pending=$(kv_get "pending" "$queue_info")
-    queue_running=$(kv_get "running" "$queue_info")
-    queue_done=$(kv_get "done" "$queue_info")
-    queue_first_id=$(kv_get "first_id" "$queue_info")
-
-    [ -n "$queue_pending" ] || queue_pending=0
-    [ -n "$queue_running" ] || queue_running=0
-    [ -n "$queue_done" ] || queue_done=0
-
     item_id_json=$(json_escape "$item_id")
-    queue_first_id_json=$(json_escape "$queue_first_id")
+    queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
 
-    printf '{"success":true,"item_id":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s"}\n' \
-      "$item_id_json" "$queue_pending" "$queue_running" "$queue_done" "$queue_first_id_json"
+    printf '{"success":true,"item_id":"%s",%s}\n' \
+      "$item_id_json" "$queue_fields_json"
     exit 0

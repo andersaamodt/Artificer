@@ -85,22 +85,10 @@
       fi
     fi
 
-    queue_info=$(queue_state_for_conversation "$conv_dir")
-    queue_pending=$(kv_get "pending" "$queue_info")
-    queue_running=$(kv_get "running" "$queue_info")
-    queue_done=$(kv_get "done" "$queue_info")
-    queue_first_id=$(kv_get "first_id" "$queue_info")
-    queue_last_status=$(kv_get "last_status" "$queue_info")
-
-    [ -n "$queue_pending" ] || queue_pending=0
-    [ -n "$queue_running" ] || queue_running=0
-    [ -n "$queue_done" ] || queue_done=0
-
-    queue_first_id_json=$(json_escape "$queue_first_id")
-    queue_last_status_json=$(json_escape "$queue_last_status")
     item_id_json=$(json_escape "$item_id")
     goal_json=$(conversation_goal_json_for "$conv_dir")
+    queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
 
-    printf '{"success":true,"item_id":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","goal":%s}\n' \
-      "$item_id_json" "$queue_pending" "$queue_running" "$queue_done" "$queue_first_id_json" "$queue_last_status_json" "$goal_json"
+    printf '{"success":true,"item_id":"%s",%s,"goal":%s}\n' \
+      "$item_id_json" "$queue_fields_json" "$goal_json"
     exit 0

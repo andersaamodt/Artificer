@@ -168,6 +168,8 @@ cancel_item_id=$(json_query "$cancel_message_json" '(data.get("item_id") or "")'
 [ -n "$cancel_item_id" ] || fail "cancel session message missing item id"
 cancel_json=$(run_api_get "action=queue_cancel&workspace_id=$workspace_id&conversation_id=$cancel_conversation_id&item_id=$cancel_item_id")
 [ "$(json_query "$cancel_json" 'data.get("cancelled")')" = "true" ] || fail "queue_cancel should cancel the queued item"
+[ "$(json_query "$cancel_json" 'data.get("queue_work_owner")')" = "queue" ] || fail "queue_cancel response should expose queue ownership"
+[ "$(json_query "$cancel_json" 'data.get("queue_progress_label")')" = "Cancelled" ] || fail "queue_cancel response should expose semantic cancelled progress"
 cancel_get_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id")
 [ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("queue") or {}).get("pending")')" = "0" ] || fail "cancelled session should have no pending queue item"
 [ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("queue") or {}).get("last_status")')" = "cancelled" ] || fail "cancelled session queue should expose cancelled last_status"

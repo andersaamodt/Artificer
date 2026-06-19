@@ -80,16 +80,10 @@
         date +%s > "$queue_dir/last_done"
       else
       running_id=$(read_file_line "$running_id_file" "")
-      queue_info=$(queue_state_for_conversation "$conv_dir")
-      queue_pending=$(kv_get "pending" "$queue_info")
-      queue_first_id=$(kv_get "first_id" "$queue_info")
-      queue_last_status=$(kv_get "last_status" "$queue_info")
-      [ -n "$queue_pending" ] || queue_pending=0
       running_id_json=$(json_escape "$running_id")
-      queue_first_id_json=$(json_escape "$queue_first_id")
-      queue_last_status_json=$(json_escape "$queue_last_status")
-      printf '{"success":true,"busy":true,"has_item":false,"running_item_id":"%s","queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"%s"}\n' \
-        "$running_id_json" "$queue_pending" "$queue_first_id_json" "$queue_last_status_json"
+      queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
+      printf '{"success":true,"busy":true,"has_item":false,"running_item_id":"%s",%s}\n' \
+        "$running_id_json" "$queue_fields_json"
       exit 0
       fi
     fi
@@ -115,35 +109,22 @@
       printf '%s\n' "running" > "$queue_dir/last_status"
       run_ledger_mark_running_for_conversation "$conv_dir" "$item_id" "goal"
 
-      queue_info=$(queue_state_for_conversation "$conv_dir")
-      queue_pending=$(kv_get "pending" "$queue_info")
-      queue_first_id=$(kv_get "first_id" "$queue_info")
-      [ -n "$queue_pending" ] || queue_pending=0
-
       item_id_json=$(json_escape "$item_id")
       prompt_json=$(json_escape "$prompt_text")
-      queue_first_id_json=$(json_escape "$queue_first_id")
       goal_command_exec_mode_json=$(json_escape "$goal_command_exec_mode")
       goal_json=$(conversation_goal_json_for "$conv_dir")
+      queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
 
-      printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":[],"run_mode":"auto","assistant_mode_id":"","compute_budget":"until-complete","reasoning_effort":"high","command_exec_mode":"%s","permission_mode":"","reflexive_knowledge":"1","self_actuation":"1","programmer_review":"0","programmer_review_rounds":"0","explicit_skill_ids":[],"internal_kind":"goal","goal":%s},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
-        "$item_id_json" "$prompt_json" "$goal_command_exec_mode_json" "$goal_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
+      printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":[],"run_mode":"auto","assistant_mode_id":"","compute_budget":"until-complete","reasoning_effort":"high","command_exec_mode":"%s","permission_mode":"","reflexive_knowledge":"1","self_actuation":"1","programmer_review":"0","programmer_review_rounds":"0","explicit_skill_ids":[],"internal_kind":"goal","goal":%s},%s,"goal":%s}\n' \
+        "$item_id_json" "$prompt_json" "$goal_command_exec_mode_json" "$goal_json" "$queue_fields_json" "$goal_json"
       exit 0
     fi
 
     if [ -z "$first_pending_path" ] || [ ! -f "$first_pending_path" ]; then
-      queue_info=$(queue_state_for_conversation "$conv_dir")
-      queue_pending=$(kv_get "pending" "$queue_info")
-      queue_done=$(kv_get "done" "$queue_info")
-      queue_first_id=$(kv_get "first_id" "$queue_info")
-      queue_last_status=$(kv_get "last_status" "$queue_info")
       goal_json=$(conversation_goal_json_for "$conv_dir")
-      [ -n "$queue_pending" ] || queue_pending=0
-      [ -n "$queue_done" ] || queue_done=0
-      queue_first_id_json=$(json_escape "$queue_first_id")
-      queue_last_status_json=$(json_escape "$queue_last_status")
-      printf '{"success":true,"busy":false,"has_item":false,"queue_pending":%s,"queue_running":0,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","goal":%s}\n' \
-        "$queue_pending" "$queue_done" "$queue_first_id_json" "$queue_last_status_json" "$goal_json"
+      queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
+      printf '{"success":true,"busy":false,"has_item":false,%s,"goal":%s}\n' \
+        "$queue_fields_json" "$goal_json"
       exit 0
     fi
 
@@ -162,14 +143,8 @@
     printf '%s\n' "running" > "$queue_dir/last_status"
     run_ledger_mark_running_for_conversation "$conv_dir" "$item_id"
 
-    queue_info=$(queue_state_for_conversation "$conv_dir")
-    queue_pending=$(kv_get "pending" "$queue_info")
-    queue_first_id=$(kv_get "first_id" "$queue_info")
-    [ -n "$queue_pending" ] || queue_pending=0
-
     item_id_json=$(json_escape "$item_id")
     prompt_json=$(json_escape "$prompt_text")
-    queue_first_id_json=$(json_escape "$queue_first_id")
     running_attachments_file=$(mktemp)
     running_skills_file=$(mktemp)
     queue_meta_attachment_ids_to_file "$running_meta_file" "$running_attachments_file"
@@ -200,7 +175,8 @@
     item_programmer_review_rounds_json=$(json_escape "$item_programmer_review_rounds")
     item_internal_kind_json=$(json_escape "$item_internal_kind")
     goal_json=$(conversation_goal_json_for "$conv_dir")
+    queue_fields_json=$(queue_response_fields_for_conversation "$conv_dir")
 
-    printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":%s,"run_mode":"%s","assistant_mode_id":"%s","compute_budget":"%s","reasoning_effort":"%s","command_exec_mode":"%s","permission_mode":"%s","reflexive_knowledge":"%s","self_actuation":"%s","programmer_review":"%s","programmer_review_rounds":"%s","explicit_skill_ids":%s,"internal_kind":"%s"},"queue_pending":%s,"queue_running":1,"queue_done":0,"queue_first_id":"%s","queue_last_status":"running","goal":%s}\n' \
-      "$item_id_json" "$prompt_json" "$attachments_json" "$item_run_mode_json" "$item_assistant_mode_json" "$item_compute_budget_json" "$item_reasoning_effort_json" "$item_command_exec_mode_json" "$item_permission_mode_json" "$item_reflexive_knowledge_json" "$item_self_actuation_json" "$item_programmer_review_json" "$item_programmer_review_rounds_json" "$explicit_skills_json" "$item_internal_kind_json" "$queue_pending" "$queue_first_id_json" "$goal_json"
+    printf '{"success":true,"busy":false,"has_item":true,"item":{"id":"%s","prompt":"%s","attachments":%s,"run_mode":"%s","assistant_mode_id":"%s","compute_budget":"%s","reasoning_effort":"%s","command_exec_mode":"%s","permission_mode":"%s","reflexive_knowledge":"%s","self_actuation":"%s","programmer_review":"%s","programmer_review_rounds":"%s","explicit_skill_ids":%s,"internal_kind":"%s"},%s,"goal":%s}\n' \
+      "$item_id_json" "$prompt_json" "$attachments_json" "$item_run_mode_json" "$item_assistant_mode_json" "$item_compute_budget_json" "$item_reasoning_effort_json" "$item_command_exec_mode_json" "$item_permission_mode_json" "$item_reflexive_knowledge_json" "$item_self_actuation_json" "$item_programmer_review_json" "$item_programmer_review_rounds_json" "$explicit_skills_json" "$item_internal_kind_json" "$queue_fields_json" "$goal_json"
     exit 0

@@ -2444,6 +2444,52 @@ run_ledger_projection_json_for_conversation() {
     "$(json_escape "$queue_typed_status")" "$queue_pending" "$queue_running" "$queue_done" "$(json_escape "$queue_last_status")" "$(json_escape "$active_run_id")" "$(json_escape "$work_owner")" "$(json_escape "$progress_label")" "$(json_escape "$live_phase_label")" "$(json_escape "$failure_kind")"
 }
 
+queue_response_fields_for_conversation() {
+  conv_dir=$1
+  queue_info=$(queue_state_for_conversation "$conv_dir")
+  ledger_info=$(run_ledger_projection_kv_for_conversation "$conv_dir" 2>/dev/null || true)
+  queue_pending=$(kv_get "pending" "$queue_info")
+  queue_running=$(kv_get "running" "$queue_info")
+  queue_done=$(kv_get "done" "$queue_info")
+  queue_first_id=$(kv_get "first_id" "$queue_info")
+  queue_last_status=$(kv_get "last_status" "$queue_info")
+  queue_work_owner="queue"
+  queue_progress_label=""
+
+  if [ -n "$ledger_info" ]; then
+    ledger_running=$(kv_get "running" "$ledger_info")
+    ledger_done=$(kv_get "done" "$ledger_info")
+    ledger_first_id=$(kv_get "first_id" "$ledger_info")
+    ledger_last_status=$(kv_get "last_status" "$ledger_info")
+    ledger_legacy_last_status=$(kv_get "legacy_last_status" "$ledger_info")
+    ledger_work_owner=$(kv_get "work_owner" "$ledger_info")
+    ledger_progress_label=$(kv_get "progress_label" "$ledger_info")
+    [ -n "$ledger_running" ] && queue_running=$ledger_running
+    if [ "${queue_pending:-0}" = "0" ] && [ "${queue_running:-0}" = "0" ] && [ -n "$ledger_done" ]; then
+      queue_done=$ledger_done
+    fi
+    [ -n "$ledger_legacy_last_status" ] && queue_last_status=$ledger_legacy_last_status
+    [ -z "$ledger_legacy_last_status" ] && [ -n "$ledger_last_status" ] && queue_last_status=$ledger_last_status
+    [ -n "$ledger_first_id" ] && queue_first_id=$ledger_first_id
+    [ -n "$ledger_work_owner" ] && queue_work_owner=$ledger_work_owner
+    [ -n "$ledger_progress_label" ] && queue_progress_label=$ledger_progress_label
+  fi
+
+  [ -n "$queue_pending" ] || queue_pending=0
+  [ -n "$queue_running" ] || queue_running=0
+  [ -n "$queue_done" ] || queue_done=0
+  [ -n "$queue_work_owner" ] || queue_work_owner="queue"
+  [ -n "$queue_progress_label" ] || queue_progress_label=$(run_ledger_semantic_progress_label "$queue_last_status" "$queue_work_owner")
+  printf '"queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","queue_work_owner":"%s","queue_progress_label":"%s"' \
+    "$queue_pending" \
+    "$queue_running" \
+    "$queue_done" \
+    "$(json_escape "$queue_first_id")" \
+    "$(json_escape "$queue_last_status")" \
+    "$(json_escape "$queue_work_owner")" \
+    "$(json_escape "$queue_progress_label")"
+}
+
 run_ledger_write_record_for_conversation() {
   conv_dir=$1
   event_name=$2

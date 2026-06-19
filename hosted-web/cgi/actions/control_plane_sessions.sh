@@ -292,6 +292,8 @@
             running_item_id=$(control_plane_json_extract_scalar "$take_json" 'data.get("running_item_id", "")')
             queue_first_id=$(control_plane_json_extract_scalar "$take_json" 'data.get("queue_first_id", "")')
             queue_last_status=$(control_plane_json_extract_scalar "$take_json" 'data.get("queue_last_status", "")')
+            queue_work_owner=$(control_plane_json_extract_scalar "$take_json" 'data.get("queue_work_owner", "")')
+            queue_progress_label=$(control_plane_json_extract_scalar "$take_json" 'data.get("queue_progress_label", "")')
             session_json=$(control_plane_session_object_json "$workspace_id" "$conversation_id" 1 1 || true)
             if [ "$take_busy_json" = "true" ]; then
               running_stream_session=$(trim "$(read_file_line "$(queue_running_stream_session_file_for "$conv_dir")" "")")
@@ -301,7 +303,7 @@
                 effective_stream_session=""
               fi
             fi
-            printf '{"success":true,"api_version":"%s","busy":%s,"has_item":false,"item_id":"","running_item_id":"%s","stream_session":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","session":%s}\n' \
+            printf '{"success":true,"api_version":"%s","busy":%s,"has_item":false,"item_id":"","running_item_id":"%s","stream_session":"%s","queue_pending":%s,"queue_running":%s,"queue_done":%s,"queue_first_id":"%s","queue_last_status":"%s","queue_work_owner":"%s","queue_progress_label":"%s","session":%s}\n' \
               "$(json_escape "$(control_plane_api_version)")" \
               "$take_busy_json" \
               "$(json_escape "$running_item_id")" \
@@ -311,6 +313,8 @@
               "$queue_done" \
               "$(json_escape "$queue_first_id")" \
               "$(json_escape "$queue_last_status")" \
+              "$(json_escape "$queue_work_owner")" \
+              "$(json_escape "$queue_progress_label")" \
               "$session_json"
             ;;
         esac
