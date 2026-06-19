@@ -4562,7 +4562,7 @@ Recovered controller output cannot complete the run; requesting one clean struct
           fi
           if [ -z "$(trim "$assistant_output")" ] || [ "$assistant_output" = "NONE" ]; then
             if [ "${general_chat_prompt:-0}" = "1" ]; then
-              assistant_output="I couldn't get a clean answer out in this pass. Please run it again."
+              assistant_output="I couldn't get a clean answer out in this pass. You can retry from here."
             else
               assistant_output=$(structured_incomplete_run_message \
                 "$state_mode" \

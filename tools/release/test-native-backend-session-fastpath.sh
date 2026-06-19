@@ -35,6 +35,7 @@ printf '%s\n' "0" > "$conversation_dir/goal/completed"
 printf '%s\n' "waiting for simulator availability" > "$conversation_dir/goal/pause_reason"
 printf '%s\n' "hello from user" > "$conversation_dir/messages/0001-user.txt"
 printf '%s\n' "hello from artificer" > "$conversation_dir/messages/0002-assistant.txt"
+printf '%s\n' "timed out while waiting for ollama /api/generate" > "$conversation_dir/messages/0003-assistant.txt"
 
 ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" projects-state-light > "$tmp_root/projects-state-light.json"
 python3 - "$tmp_root/projects-state-light.json" <<'PY'
@@ -109,7 +110,13 @@ assert goal.get("text") == "Finish Good Citizen device evidence honestly", goal
 assert goal.get("status") == "paused", goal
 assert goal.get("pause_reason") == "waiting for simulator availability", goal
 messages = session.get("messages") or []
-assert [message.get("role") for message in messages] == ["user", "assistant"], messages
+assert [message.get("role") for message in messages] == ["user", "assistant", "assistant"], messages
+transport_message = messages[2]
+assert transport_message.get("surface") == "model_transport_error", transport_message
+assert transport_message.get("failure_kind") == "model_timeout", transport_message
+assert "/api/generate" not in transport_message.get("content", ""), transport_message
+assert "retry" in transport_message.get("content", "").lower(), transport_message
+assert "timed out while waiting for ollama /api/generate" in transport_message.get("inspect_content", ""), transport_message
 assert len((session.get("trace") or {}).get("events") or []) == 0, session
 PY
 

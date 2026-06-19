@@ -1,7 +1,19 @@
+prompt_should_skip_self_improve_plugin_prefix() {
+  prompt_raw=${1-}
+  prompt_lower=$(printf '%s' "$prompt_raw" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$prompt_lower" | grep -Eq 'you are a high-quality conversational assistant|you are writing the final user-facing creative artifact|return only assistant reply text|begin creative artifacts immediately'; then
+    return 0
+  fi
+  return 1
+}
+
 adapt_prompt_for_model() {
   model_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   original_prompt=$2
-  plugin_guidance=$(active_self_improve_plugin_guidance)
+  plugin_guidance=""
+  if ! prompt_should_skip_self_improve_plugin_prefix "$original_prompt"; then
+    plugin_guidance=$(active_self_improve_plugin_guidance)
+  fi
   plugin_prefix=""
   if [ -n "$(trim "$plugin_guidance")" ]; then
     plugin_prefix=$(printf '%s\n%s\n\n' \
@@ -130,7 +142,7 @@ chat_output_is_model_transport_error() {
 }
 
 humane_chat_model_failure_response() {
-  printf '%s' "I couldn't finish that reply before the local model timed out. Please run it again."
+  printf '%s' "I couldn't finish a reliable answer before the local model timed out. You can retry from here."
 }
 
 humane_chat_surface_fallback_response() {

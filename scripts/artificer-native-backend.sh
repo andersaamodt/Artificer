@@ -1893,6 +1893,24 @@ except OSError:
     message_files = []
 message_files.sort()
 messages = []
+
+def assistant_transport_failure_kind(content):
+    normalized = " ".join(str(content or "").strip().lower().split())
+    if not normalized:
+        return ""
+    if "timed out while waiting for ollama /api/generate" in normalized:
+        return "model_timeout"
+    if normalized in ("empty response from model", "controller returned empty output"):
+        return "empty_model_response"
+    return ""
+
+def humane_assistant_failure_message(failure_kind):
+    if failure_kind == "model_timeout":
+        return "I couldn't finish a reliable answer before the local model timed out. You can retry from here."
+    if failure_kind == "empty_model_response":
+        return "I couldn't get a usable answer from the local model. You can retry from here."
+    return "I couldn't finish a reliable answer in this run. You can retry from here."
+
 for name in message_files:
     content = read_text(os.path.join(messages_dir, name), "")
     if not content.strip():
@@ -1906,7 +1924,18 @@ for name in message_files:
         role = "system"
     else:
         role = "assistant"
-    messages.append({"role": role, "content": content})
+    message = {"role": role, "content": content}
+    if role == "assistant":
+        failure_kind = assistant_transport_failure_kind(content)
+        if failure_kind:
+            message = {
+                "role": "assistant",
+                "content": humane_assistant_failure_message(failure_kind),
+                "surface": "model_transport_error",
+                "failure_kind": failure_kind,
+                "inspect_content": content,
+            }
+    messages.append(message)
 
 workspace_name = read_trimmed_text(os.path.join(workspace_dir, "name"), workspace_id)
 workspace_path = read_trimmed_text(os.path.join(workspace_dir, "path"), "")

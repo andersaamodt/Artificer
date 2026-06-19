@@ -215,10 +215,14 @@
         html += "<div class='msg-body'>" + escHtml(msg.content || "") + "</div>";
         html += "</article>";
       } else {
-        if (assistantLooksLikeTrace(msg.content || "")) {
-          html += "<details class='run-details run-rollup assistant-trace-message'><summary><span class='run-summary-label'>Thinking</span></summary><div class='run-trace-block'><pre class='run-code-block'>" + escHtml(msg.content || "") + "</pre></div></details>";
+        var assistantSurface = assistantMessageSurface(msg);
+        if (assistantSurface.type === "trace") {
+          html += "<details class='run-details run-rollup assistant-trace-message'><summary><span class='run-summary-label'>Thinking</span></summary><div class='run-trace-block'><pre class='run-code-block'>" + escHtml(assistantSurface.inspectContent || msg.content || "") + "</pre></div></details>";
         } else {
-          html += "<article class='msg assistant'><div class='msg-body'>" + escHtml(msg.content || "") + "</div></article>";
+          html += "<article class='msg assistant'><div class='msg-body'>" + escHtml(assistantSurface.content || "") + "</div></article>";
+          if (assistantSurface.type === "model_transport_error" && trim(String(assistantSurface.inspectContent || ""))) {
+            html += "<details class='run-details run-rollup assistant-trace-message assistant-failure-inspection'><summary><span class='run-summary-label'>Thinking</span></summary><div class='run-trace-block'><pre class='run-code-block'>" + escHtml(assistantSurface.inspectContent || "") + "</pre></div></details>";
+          }
         }
       }
     }

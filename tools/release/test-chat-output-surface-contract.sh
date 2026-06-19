@@ -65,9 +65,26 @@ chat_output_is_model_transport_error "timed out while waiting for ollama /api/ge
   printf '%s\n' "chat surface must recognize raw ollama timeout transport errors" >&2
   exit 1
 }
+prompt_should_skip_self_improve_plugin_prefix "You are a high-quality conversational assistant.
+Return only assistant reply text." || {
+  printf '%s\n' "ordinary chat prompts must skip self-improvement plugin inventory prefix" >&2
+  exit 1
+}
+prompt_should_skip_self_improve_plugin_prefix "You are writing the final user-facing creative artifact, not analysis." || {
+  printf '%s\n' "creative repair prompts must skip self-improvement plugin inventory prefix" >&2
+  exit 1
+}
+chat_adapted=$(adapt_prompt_for_model "qwen3.5:9b" "You are a high-quality conversational assistant.
+Return only assistant reply text.")
+case "$chat_adapted" in
+  *"Additional Artificer self-improvement plugins"*)
+    printf '%s\n' "chat model prompt should not include self-improvement plugin inventory" >&2
+    exit 1
+    ;;
+esac
 transport_fallback=$(humane_chat_model_failure_response)
 case "$transport_fallback" in
-  *"/api/generate"*|*ollama*)
+  *"/api/generate"*|*ollama*|*"Please run it again"*)
     printf '%s\n' "chat model failure fallback leaked transport detail: $transport_fallback" >&2
     exit 1
     ;;
@@ -96,6 +113,34 @@ grep -F "I couldn't finish a reliable answer in this run. The details are preser
 }
 grep -F 'chat_output_is_model_transport_error "$assistant_output"' "$quick_route" >/dev/null || {
   printf '%s\n' "quick route must sanitize raw model transport errors before appending chat output" >&2
+  exit 1
+}
+if grep -F "Please run it again" "$quick_route" "$repo_root/hosted-web/cgi/lib/reasoning/30e-model-adapters-salvage.sh" "$repo_root/hosted-web/cgi/actions/run_parts/run-part-004-modules/10-runtime-and-finalization.sh" >/dev/null; then
+  printf '%s\n' "timeout fallbacks should use humane retry copy, not imperative run-again copy" >&2
+  exit 1
+fi
+
+frontend_surface="$repo_root/hosted-web/static/artificer-app-modules/03-ui-and-rendering.js"
+grep -F 'function assistantMessageSurface(msg)' "$frontend_surface" >/dev/null || {
+  printf '%s\n' "frontend must classify assistant message surfaces before rendering" >&2
+  exit 1
+}
+grep -F 'timed out while waiting for ollama /api/generate' "$frontend_surface" >/dev/null || {
+  printf '%s\n' "frontend must recognize historical raw model transport failures" >&2
+  exit 1
+}
+grep -F 'I couldn'\''t finish a reliable answer before the local model timed out. You can retry from here.' "$frontend_surface" >/dev/null || {
+  printf '%s\n' "frontend must have humane local-model timeout copy" >&2
+  exit 1
+}
+
+frontend_render="$repo_root/hosted-web/static/artificer-app-modules/04b-dictation-wave-tail.js"
+grep -F 'assistantMessageSurface(msg)' "$frontend_render" >/dev/null || {
+  printf '%s\n' "chat renderer must use classified assistant message surfaces" >&2
+  exit 1
+}
+grep -F 'assistant-failure-inspection' "$frontend_render" >/dev/null || {
+  printf '%s\n' "chat renderer must keep sanitized transport details inspectable but collapsed" >&2
   exit 1
 }
 

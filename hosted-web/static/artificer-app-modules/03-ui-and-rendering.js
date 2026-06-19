@@ -1283,6 +1283,65 @@
     return hasControlScaffold && hasAgentModeMarkers;
   }
 
+  function assistantTransportFailureKind(text) {
+    var normalized = trim(String(text || "")).toLowerCase().replace(/\s+/g, " ");
+    if (!normalized) {
+      return "";
+    }
+    if (normalized.indexOf("timed out while waiting for ollama /api/generate") !== -1) {
+      return "model_timeout";
+    }
+    if (normalized === "empty response from model" || normalized === "controller returned empty output") {
+      return "empty_model_response";
+    }
+    return "";
+  }
+
+  function humaneAssistantFailureMessage(kind) {
+    if (kind === "model_timeout") {
+      return "I couldn't finish a reliable answer before the local model timed out. You can retry from here.";
+    }
+    if (kind === "empty_model_response") {
+      return "I couldn't get a usable answer from the local model. You can retry from here.";
+    }
+    return "I couldn't finish a reliable answer in this run. You can retry from here.";
+  }
+
+  function assistantMessageSurface(msg) {
+    var message = msg || {};
+    var content = String(message.content || "");
+    var surface = trim(String(message.surface || ""));
+    var inspectContent = trim(String(message.inspect_content || ""));
+    var failureKind = trim(String(message.failure_kind || ""));
+    if (surface === "model_transport_error") {
+      return {
+        type: "model_transport_error",
+        content: content || humaneAssistantFailureMessage(failureKind),
+        inspectContent: inspectContent
+      };
+    }
+    failureKind = assistantTransportFailureKind(content);
+    if (failureKind) {
+      return {
+        type: "model_transport_error",
+        content: humaneAssistantFailureMessage(failureKind),
+        inspectContent: content
+      };
+    }
+    if (assistantLooksLikeTrace(content)) {
+      return {
+        type: "trace",
+        content: "Thinking",
+        inspectContent: content
+      };
+    }
+    return {
+      type: "normal",
+      content: content,
+      inspectContent: ""
+    };
+  }
+
   function renderRunEvent(event, workspaceId, conversationId) {
     if (!event) {
       return "";

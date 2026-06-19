@@ -1742,11 +1742,11 @@ Failed to rewrite service/config.env in place.
               if command -v humane_chat_model_failure_response >/dev/null 2>&1; then
                 assistant_output=$(humane_chat_model_failure_response)
               else
-                assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
+                assistant_output="I couldn't finish a reliable answer before the local model timed out. You can retry from here."
               fi
             fi
           else
-            assistant_output="The local model timed out after ${quick_timeout_sec}s. Please run it again or choose a faster model."
+            assistant_output="I couldn't finish a reliable answer before the local model timed out after ${quick_timeout_sec}s. You can retry from here or choose a faster model."
           fi
         elif [ -z "$assistant_output" ]; then
           assistant_output="Model request failed (exit $model_rc)."
@@ -2011,7 +2011,7 @@ Creative transform validation: ok - part count, substance, and transform handoff
         if command -v humane_chat_model_failure_response >/dev/null 2>&1; then
           assistant_output=$(humane_chat_model_failure_response)
         else
-          assistant_output="I couldn't finish that reply before the local model timed out. Please run it again."
+          assistant_output="I couldn't finish a reliable answer before the local model timed out. You can retry from here."
         fi
       fi
 
