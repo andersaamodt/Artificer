@@ -27,6 +27,7 @@ decision_answer_queue_resume	Decision answers in the GUI immediately arm the sha
 control_plane_governed_general_chat_runtime	General chat runs route through governed reasoning without leaking internal trace text or degrading ordinary conversational output.	test-control-plane-governed-general-chat-runtime.sh
 chat_output_surface_contract	Ordinary chat rejects audit-heavy internal scaffolding before transcript append, while explicitly requested labeled reasoning sections remain allowed.	test-chat-output-surface-contract.sh
 humane_output_fallbacks	Frontend, deterministic reasoning, and non-code backend fallbacks avoid audit-style headings while preserving Thinking as the inspection surface.	test-humane-output-fallbacks.sh
+assistant_trace_collapse	Audit-dense leaked assistant scaffolding renders behind collapsed Thinking instead of as a giant visible chat bubble.	test-assistant-trace-collapse-contract.sh
 identity_summary_fast_path	Simple identity and capability prompts use a deterministic concise surface and record as humane governed reasoning instead of invoking audit-heavy controllers.	test-identity-summary-fast-path.sh
 control_plane_governed_general_reasoning_runtime	General reasoning runs engage governed transform structure and preserve humane final output through the control plane runtime.	test-control-plane-governed-general-reasoning-runtime.sh
 governed_kernel_health_timeout	Health/status surfaces fail closed quickly when the governed kernel hangs instead of stalling the control plane.	test-governed-kernel-health-timeout.sh

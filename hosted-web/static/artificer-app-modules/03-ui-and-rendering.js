@@ -1262,6 +1262,14 @@
     if (!trim(raw)) {
       return false;
     }
+    var auditHeadingMatches = raw.match(/^[ \t]*(Outcome|Decision|Fallback Path|Verification Evidence|Assumptions and Alternatives|Contradiction Check|Recovery and Self-Correction|Risks|Next Improvement|Priority Order|Trap and Counterevidence Check|False Premise Challenge|Premise Validation|Adversarial Probe|Disconfirming Threshold|Cross-Domain Integration|Domain Anchor|Domain Linkage|Architecture Lens|Product\/UX Lens|Security\/Compliance Lens|Metrics\/Causality Lens|Incident\/Ops Lens|Tradeoff Ledger|Rejected Alternative|Stakeholder Impact Map|Self-Correction Evidence|Evidence Anchors|Claim-to-Evidence Map|Quantified Thresholds|Evidence Caveats|Scenario-Specific Check|Near-Miss Guard|Assumption Register|Uncertainty Range|Source Quality Ranking|Source Conflict Resolution):/gm);
+    var auditHeadingCount = auditHeadingMatches ? auditHeadingMatches.length : 0;
+    if (auditHeadingCount >= 8) {
+      return true;
+    }
+    if (/cross-domain integrated reasoning decision synthesis|governed reasoning acceptance gate|typed reasoning record/i.test(raw) && auditHeadingCount >= 3) {
+      return true;
+    }
     var hasAttemptHeaders = /^##\s+\d{4}-\d{2}-\d{2}T/m.test(raw);
     var hasTraceMarkers = /(Action:|Hypothesis:|Next Attempt:|approval_required|Tool call failed|Refine command set)/i.test(raw);
     if (hasAttemptHeaders && hasTraceMarkers) {
