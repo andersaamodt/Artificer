@@ -41,7 +41,7 @@ if ! grep -Eq 'verification evidence:\[\[:space:\]\]\*the concrete work from thi
   fail "followup upgrader must treat the humane verification line as an intermediate contract signal"
 fi
 
-if ! grep -Fq "I couldn't get a clean answer out in this pass. Please run it again." "$runtime_finalization"; then
+if ! grep -Fq "I couldn't get a clean answer out in this pass. You can retry from here." "$runtime_finalization"; then
   fail "controller format circuit-breaker should use the concise humane fallback copy"
 fi
 
