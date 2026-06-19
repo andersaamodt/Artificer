@@ -9115,13 +9115,98 @@ private final class ArtificerModel: ObservableObject {
   }
 
   private func queueStateFromFilesystem(_ conversationURL: URL) -> QueueState {
+    if let ledgerQueue = runLedgerQueueStateFromFilesystem(conversationURL) {
+      return ledgerQueue
+    }
     let queueURL = conversationURL.appendingPathComponent("queue", isDirectory: true)
     let isRunning = FileManager.default.fileExists(atPath: queueURL.appendingPathComponent("running.txt").path)
       || FileManager.default.fileExists(atPath: queueURL.appendingPathComponent("running.id").path)
     let running = isRunning ? 1 : 0
     let lastStatus = readTrimmedFile(queueURL.appendingPathComponent("last_status")) ?? ""
     let done = running == 0 && lastStatus == "done" ? 1 : 0
-    return QueueState(pending: 0, running: running, done: done, lastStatus: lastStatus)
+    return QueueState(
+      pending: 0,
+      running: running,
+      done: done,
+      firstID: readTrimmedFile(queueURL.appendingPathComponent("running.id")) ?? "",
+      lastStatus: lastStatus,
+      workOwner: "queue",
+      progressLabel: semanticQueueProgressLabel(status: lastStatus, workOwner: "queue")
+    )
+  }
+
+  private func runLedgerQueueStateFromFilesystem(_ conversationURL: URL) -> QueueState? {
+    let currentURL = conversationURL
+      .appendingPathComponent("run-ledger", isDirectory: true)
+      .appendingPathComponent("current.json")
+    guard let data = try? Data(contentsOf: currentURL),
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return nil
+    }
+    let runID = (object["run_id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !runID.isEmpty else { return nil }
+    let status = (object["status"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard [
+      "queued",
+      "dispatching",
+      "running",
+      "finalizing",
+      "awaiting_approval",
+      "awaiting_decision",
+      "succeeded",
+      "failed",
+      "cancelled"
+    ].contains(status) else {
+      return nil
+    }
+    let workOwner = (object["work_owner"] as? String ?? "queue").trimmingCharacters(in: .whitespacesAndNewlines)
+    let queueItemID = (object["queue_item_id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let pending = ["queued", "dispatching"].contains(status) ? 1 : 0
+    let running = ["running", "finalizing"].contains(status) ? 1 : 0
+    let done = status == "succeeded" ? 1 : 0
+    let active = pending > 0 || running > 0
+    return QueueState(
+      pending: pending,
+      running: running,
+      done: done,
+      firstID: active ? queueItemID : "",
+      lastStatus: legacyQueueStatus(fromRunStatus: status),
+      workOwner: workOwner.isEmpty ? "queue" : workOwner,
+      progressLabel: semanticQueueProgressLabel(status: status, workOwner: workOwner)
+    )
+  }
+
+  private func legacyQueueStatus(fromRunStatus status: String) -> String {
+    switch status {
+    case "queued", "dispatching": return "queued"
+    case "running", "finalizing": return "running"
+    case "awaiting_approval", "awaiting_decision": return status
+    case "succeeded": return "done"
+    case "failed": return "error"
+    case "cancelled": return "cancelled"
+    default: return status
+    }
+  }
+
+  private func semanticQueueProgressLabel(status: String, workOwner: String) -> String {
+    switch status {
+    case "queued", "dispatching":
+      return workOwner == "goal" ? "Goal queued" : "Queued"
+    case "running", "finalizing":
+      return workOwner == "goal" ? "Pursuing goal" : "Thinking"
+    case "awaiting_approval":
+      return "Waiting for approval"
+    case "awaiting_decision":
+      return "Waiting for decision"
+    case "succeeded", "done":
+      return "Done"
+    case "failed", "error", "timeout":
+      return "Error"
+    case "cancelled":
+      return "Cancelled"
+    default:
+      return ""
+    }
   }
 
   private func goalStateFromFilesystem(_ conversationURL: URL) -> SessionGoal {
