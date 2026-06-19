@@ -104,7 +104,7 @@ conversation_assistant_message_is_operational_trace() {
     return 1
   fi
 
-  if printf '%s' "$text_lower" | grep -Eq 'internal controller|governed scaffolding|governed reasoning acceptance gate|typed reasoning record|cross-domain integrated reasoning decision synthesis|produced a defensible intermediate result'; then
+  if printf '%s' "$text_lower" | grep -Eq 'internal controller|governed scaffolding|governed reasoning acceptance gate|typed reasoning record|cross-domain integrated reasoning decision synthesis|produced a defensible intermediate result|timed out while waiting for ollama /api/generate|empty response from model|controller returned empty output'; then
     return 0
   fi
 

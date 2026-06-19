@@ -35,6 +35,12 @@ EOF
 cat > "$conv_dir/messages/0004-assistant.txt" <<'EOF'
 I’m Artificer, a local AI workspace companion for conversation, coding, planning, creative work, and careful computer automation when you ask for it.
 EOF
+cat > "$conv_dir/messages/0005-user.txt" <<'EOF'
+Tell me a five-part story.
+EOF
+cat > "$conv_dir/messages/0006-assistant.txt" <<'EOF'
+timed out while waiting for ollama /api/generate
+EOF
 
 history=$(conversation_history "$conv_dir")
 
@@ -50,9 +56,13 @@ if printf '%s\n' "$history" | grep -F "Source Conflict Resolution:" >/dev/null; 
   printf '%s\n' "conversation history must suppress audit-heavy scaffold headings" >&2
   exit 1
 fi
+if printf '%s\n' "$history" | grep -F "/api/generate" >/dev/null; then
+  printf '%s\n' "conversation history must suppress raw model transport errors" >&2
+  exit 1
+fi
 
 user_count=$(printf '%s\n' "$history" | grep -c '^User:$' || true)
-[ "$user_count" = "2" ] || {
+[ "$user_count" = "3" ] || {
   printf '%s\n' "conversation history should preserve user turns around suppressed trace messages" >&2
   exit 1
 }
