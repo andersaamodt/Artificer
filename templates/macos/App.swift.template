@@ -42,6 +42,19 @@ private func decodeJSONString<T: Decodable>(_ type: T.Type, from string: String,
 private func textLooksLikeOperationalTrace(_ text: String) -> Bool {
   let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
   guard !raw.isEmpty else { return false }
+  let auditHeadingPattern = #"(?m)^[ \t]*(Outcome|Decision|Fallback Path|Verification Evidence|Assumptions and Alternatives|Contradiction Check|Recovery and Self-Correction|Risks|Next Improvement|Priority Order|Trap and Counterevidence Check|False Premise Challenge|Premise Validation|Adversarial Probe|Disconfirming Threshold|Cross-Domain Integration|Domain Anchor|Domain Linkage|Architecture Lens|Product/UX Lens|Security/Compliance Lens|Metrics/Causality Lens|Incident/Ops Lens|Tradeoff Ledger|Rejected Alternative|Stakeholder Impact Map|Self-Correction Evidence|Evidence Anchors|Claim-to-Evidence Map|Quantified Thresholds|Evidence Caveats|Scenario-Specific Check|Near-Miss Guard|Assumption Register|Uncertainty Range|Source Quality Ranking|Source Conflict Resolution):"#
+  let auditHeadingRegex = try? NSRegularExpression(pattern: auditHeadingPattern)
+  let auditHeadingRange = NSRange(raw.startIndex..<raw.endIndex, in: raw)
+  let auditHeadingCount = auditHeadingRegex?.numberOfMatches(in: raw, range: auditHeadingRange) ?? 0
+  if auditHeadingCount >= 8 {
+    return true
+  }
+  if auditHeadingCount >= 3 &&
+      (raw.localizedCaseInsensitiveContains("cross-domain integrated reasoning decision synthesis") ||
+       raw.localizedCaseInsensitiveContains("governed reasoning acceptance gate") ||
+       raw.localizedCaseInsensitiveContains("typed reasoning record")) {
+    return true
+  }
   if raw.localizedCaseInsensitiveContains("Thinking Process:") || raw.localizedCaseInsensitiveContains("...done thinking.") {
     return true
   }
@@ -2391,10 +2404,9 @@ private struct MessageView: View {
     if let markerRange = raw.range(of: "...done thinking.") {
       let trace = raw[..<markerRange.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
       let answer = raw[markerRange.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !answer.isEmpty else { return nil }
       return (String(trace), String(answer))
     }
-    return nil
+    return (raw, "")
   }
 }
 
