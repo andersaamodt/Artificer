@@ -1780,6 +1780,7 @@ private struct SessionDetailView: View {
               }
               .padding(16)
             }
+            .accessibilityIdentifier("artificer.transcript")
             if (model.selectedSession?.messages.count ?? 0) > 4 {
               FloatingIconButton(title: "Jump to latest message", systemImage: "arrow.down.to.line", size: 30) {
                 withAnimation(.easeOut(duration: 0.16)) {
@@ -1867,9 +1868,11 @@ private struct DetailHeader: View {
         model.showingQueueTray = true
         Task { await model.loadQueueItems() }
       }
+      .accessibilityIdentifier("artificer.thread.queue")
       FloatingIconButton(title: "Refresh current thread", systemImage: "arrow.clockwise", disabled: model.selectedSessionID == nil || model.isBusy) {
         Task { await model.loadSelectedSession() }
       }
+      .accessibilityIdentifier("artificer.thread.refresh")
     }
     .padding(12)
   }
@@ -3787,6 +3790,7 @@ private struct ComposerView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .animation(.easeInOut(duration: 0.18), value: editorHeight)
+            .accessibilityIdentifier("artificer.composer.prompt")
 
           if model.prompt.isEmpty {
             Text(model.activeDraftProjectID == nil ? "Ask Artificer, attach files, or queue work for the selected session." : "Write the first message for this new thread.")
@@ -3822,6 +3826,7 @@ private struct ComposerView: View {
         ComposerControlRow(model: model)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityIdentifier("artificer.composer")
       .background(model.isComposerDropTargeted ? Color.accentColor.opacity(0.06) : Color(nsColor: .textBackgroundColor))
       .clipShape(RoundedRectangle(cornerRadius: 14))
       .overlay {
@@ -3851,6 +3856,7 @@ private struct ComposerControlRow: View {
       FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: !model.composerHasTarget || model.isSubmittingPrompt || model.isDictating) {
         model.chooseAttachments()
       }
+      .accessibilityIdentifier("artificer.composer.attach")
 
       ComposerPermissionsPicker(model: model)
 
@@ -3874,6 +3880,7 @@ private struct ComposerControlRow: View {
       ) {
         Task { await model.toggleDictation() }
       }
+      .accessibilityIdentifier("artificer.composer.dictate")
 
       FloatingIconButton(
         title: "Pursue as goal",
@@ -3883,6 +3890,7 @@ private struct ComposerControlRow: View {
       ) {
         Task { await model.startGoalFromPrompt() }
       }
+      .accessibilityIdentifier("artificer.composer.goal")
 
       FloatingIconButton(
         title: "Send prompt",
@@ -3894,6 +3902,7 @@ private struct ComposerControlRow: View {
         Task { await model.submitPrompt() }
       }
       .keyboardShortcut(.defaultAction)
+      .accessibilityIdentifier("artificer.composer.send")
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(.horizontal, 8)
@@ -3916,6 +3925,7 @@ private struct PromptTextEditor: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSScrollView {
     let scrollView = NSScrollView()
+    scrollView.setAccessibilityIdentifier("artificer.composer.prompt.scroll")
     scrollView.drawsBackground = false
     scrollView.hasVerticalScroller = true
     scrollView.hasHorizontalScroller = false
@@ -3923,6 +3933,7 @@ private struct PromptTextEditor: NSViewRepresentable {
     scrollView.autohidesScrollers = true
 
     let textView = PromptNSTextView()
+    textView.setAccessibilityIdentifier("artificer.composer.prompt.text")
     textView.delegate = context.coordinator
     textView.onSend = {
       if context.coordinator.parent.canSend {
