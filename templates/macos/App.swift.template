@@ -8383,11 +8383,9 @@ private final class ArtificerModel: ObservableObject {
 
   private func reconcilePendingPrompts(with session: SessionDetail) {
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
-    let sessionIsRunning =
-      session.queue.running > 0 ||
-      session.queue.lastStatus == "running"
+    let sessionHasActiveWork = session.hasActiveQueueState
     guard let pending = pendingPromptMessagesBySessionKey[key], !pending.isEmpty else {
-      if sessionIsRunning {
+      if sessionHasActiveWork {
         pendingPromptStatusBySessionKey[key] = "Thinking..."
       } else {
         pendingPromptStatusBySessionKey.removeValue(forKey: key)
@@ -8403,7 +8401,7 @@ private final class ArtificerModel: ObservableObject {
     } else {
       pendingPromptMessagesBySessionKey[key] = remaining
     }
-    if sessionIsRunning {
+    if sessionHasActiveWork {
       pendingPromptStatusBySessionKey[key] = "Thinking..."
     } else if remaining.isEmpty {
       pendingPromptStatusBySessionKey.removeValue(forKey: key)
@@ -8580,9 +8578,7 @@ private final class ArtificerModel: ObservableObject {
 
   var activeSessionHasOngoingWork: Bool {
     guard let selectedSession else { return false }
-    return selectedSession.queue.running > 0 ||
-      selectedSession.queue.pending > 0 ||
-      selectedSession.queue.lastStatus == "running"
+    return selectedSession.hasActiveQueueState
   }
 
   var selectedSessionStreamingPreview: String? {
@@ -13675,10 +13671,7 @@ private struct SessionDetail: Identifiable, Decodable, Hashable {
   }
 
   var hasActiveQueueState: Bool {
-    queue.running > 0 ||
-      queue.lastStatus == "running" ||
-      queue.lastStatus == "awaiting_approval" ||
-      queue.lastStatus == "awaiting_decision"
+    queue.hasActiveWork
   }
 
   init(from decoder: Decoder) throws {
@@ -13769,6 +13762,16 @@ private struct QueueState: Decodable, Hashable {
     lastStatus = (try? container.decode(String.self, forKey: .lastStatus)) ?? ""
     workOwner = (try? container.decode(String.self, forKey: .workOwner)) ?? ""
     progressLabel = (try? container.decode(String.self, forKey: .progressLabel)) ?? ""
+  }
+
+  var hasActiveWork: Bool {
+    if pending > 0 || running > 0 { return true }
+    switch lastStatus {
+    case "queued", "dispatching", "running", "finalizing", "awaiting_approval", "awaiting_decision":
+      return true
+    default:
+      return false
+    }
   }
 }
 

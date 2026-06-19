@@ -13,10 +13,14 @@ text = open(sys.argv[1], encoding="utf-8").read()
 required = [
     "guard incoming.hasActiveQueueState else { return false }",
     "var hasActiveQueueState: Bool",
+    "queue.hasActiveWork",
+    "var hasActiveWork: Bool",
+    'case "queued", "dispatching", "running", "finalizing", "awaiting_approval", "awaiting_decision":',
     'queue.lastStatus == "awaiting_approval"',
     'queue.lastStatus == "awaiting_decision"',
     "if selectedSession.hasActiveQueueState {",
     "guard selectedSession.queue.pending > 0 else { return false }",
+    "let sessionHasActiveWork = session.hasActiveQueueState",
 ]
 for fragment in required:
     if fragment not in text:
@@ -49,12 +53,16 @@ pending_end = text.find("  private func clearPendingPromptState", pending_start)
 pending_block = text[pending_start:pending_end]
 if "trace.events.contains" in pending_block:
     raise SystemExit("pending prompt reconciliation must not keep Thinking alive from stale trace events")
+if "session.queue.lastStatus == \"running\"" in pending_block or "session.queue.running > 0" in pending_block:
+    raise SystemExit("pending prompt reconciliation must use canonical active queue state")
 
 ongoing_start = text.find("  var activeSessionHasOngoingWork")
 ongoing_end = text.find("  var selectedSessionStreamingPreview", ongoing_start)
 ongoing_block = text[ongoing_start:ongoing_end]
 if "trace.events.contains" in ongoing_block:
     raise SystemExit("active work state must not use stale trace events as lifecycle authority")
+if "selectedSession.hasActiveQueueState" not in ongoing_block:
+    raise SystemExit("active work state must use canonical active queue state")
 
 preview_start = text.find("  var selectedSessionStreamingPreview")
 preview_end = text.find("  private var selectedSessionNeedsPolling", preview_start)
