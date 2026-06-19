@@ -4862,30 +4862,24 @@ $loop_summary
 Active goal fallback:
 Checked docs/artificer-goal-blockers.md because the previous goal round was verification-only and this round produced command evidence without a workspace change.
 EOF
-)
+      )
       if [ "$goal_blocker_committed" -eq 1 ]; then
-        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
-          "Outcome: Recorded the active goal's strongest remaining blocker instead of repeating a verification-only round." \
-          "Files Changed: docs/artificer-goal-blockers.md" \
-          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before writing and committing the blocker report." \
-          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
-          "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.
+        assistant_output=$(printf '%s\n\n%s\n\n%s\n' \
+          "I recorded the active goal's strongest remaining blocker in docs/artificer-goal-blockers.md instead of repeating another verification-only loop." \
+          "Artificer observed $run_command_success_total successful workspace checks first. The broader goal remains incomplete until that blocker is replaced by direct evidence from the normal project workflow." \
+          "Next: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.
 Goal paused.")
       elif [ "$goal_blocker_should_write" -eq 0 ]; then
-        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
-          "Outcome: Confirmed the existing active-goal blocker report is still current; no timestamp-only commit was created." \
-          "Files Changed: No workspace file changes were needed." \
-          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks and compared the normalized blocker report content." \
-          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
-          "Next Improvement: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.
+        assistant_output=$(printf '%s\n\n%s\n\n%s\n' \
+          "The existing active-goal blocker report is still current, so I did not create a timestamp-only commit. No workspace file changes were needed." \
+          "Artificer observed $run_command_success_total successful workspace checks and compared the normalized blocker report content. The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+          "Next: address the blocker in docs/artificer-goal-blockers.md with the smallest normal project workflow that can produce new evidence.
 Goal paused.")
       else
-        assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
-          "Outcome: Updated the active goal blocker report, but no commit was confirmed." \
-          "Files Changed: docs/artificer-goal-blockers.md may need attention." \
-          "Verification Evidence: Artificer observed $run_command_success_total successful workspace checks before attempting the blocker report update." \
-          "Risks: The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
-          "Next Improvement: inspect git status and commit or repair docs/artificer-goal-blockers.md.
+        assistant_output=$(printf '%s\n\n%s\n\n%s\n' \
+          "I updated docs/artificer-goal-blockers.md, but the commit did not complete, so that file may need attention." \
+          "Artificer observed $run_command_success_total successful workspace checks before attempting the blocker report update. The broader goal remains incomplete until the recorded blocker is replaced by direct evidence." \
+          "Next: inspect git status and commit or repair docs/artificer-goal-blockers.md.
 Goal paused.")
       fi
       source_contract_verify_final_output_ok=1
@@ -5584,16 +5578,13 @@ EOF
       append_teacher_model_note "$teacher_model_file" "Post-run teaching summary" "$teacher_post_note"
     fi
 
-    if [ "${active_goal_blocker_report_final:-0}" -eq 1 ] && ! printf '%s\n' "$assistant_output" | grep -q '^Outcome:'; then
-      assistant_output=$(printf '%s\n%s\n%s\n%s\n%s\n' \
-        "Outcome: Confirmed the active goal is at its external evidence frontier; the current local contracts passed, and the blocker report records the exact remaining external proof." \
-        "Files Changed: No workspace file changes were needed in this run." \
-        "Verification Evidence: Artificer verified the project frontier with command-backed checks before finalizing." \
-        "Risks: The broader goal remains incomplete until simulator/device execution, screenshots, signing, and package evidence replace the blocker report." \
-        "Next Improvement: address the exact blocker in docs/artificer-goal-blockers.md with the smallest normal workflow that can produce new evidence.
+    if [ "${active_goal_blocker_report_final:-0}" -eq 1 ] && [ -z "$(trim "$assistant_output")" ]; then
+      assistant_output=$(printf '%s\n\n%s\n\n%s\n' \
+        "The active goal is paused at an external evidence frontier. The local contracts passed, and docs/artificer-goal-blockers.md records the exact proof still missing." \
+        "The broader goal remains incomplete until simulator/device execution, screenshots, signing, or package evidence replaces the blocker report." \
+        "Next: address the blocker in docs/artificer-goal-blockers.md with the smallest normal workflow that can produce new evidence.
 Goal paused.")
-      assistant_output=$(ensure_output_has_runtime_command_evidence "$assistant_output" "$loop_summary" "$run_command_success_total" "$augmented_user_prompt" "0")
-      stream_emit_line "$stream_output_file" "Active goal blocker final repaired after downstream normalizers removed the Outcome line."
+      stream_emit_line "$stream_output_file" "Active goal blocker final repaired after downstream normalizers removed the assistant message."
     fi
     if [ "${active_goal_blocker_report_final:-0}" -eq 1 ] && ! printf '%s\n' "$assistant_output" | grep -Eiq '(^|[^[:alpha:]])goal[[:space:]-]+paused([.!:]|$)'; then
       assistant_output=$(printf '%s\nGoal paused.' "$assistant_output")

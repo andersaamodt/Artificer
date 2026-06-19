@@ -30,4 +30,14 @@ grep -q 'Goal paused\.' "$fallback_file" || {
   exit 1
 }
 
+if grep -Eq '"Outcome: (Recorded the active goal|Confirmed the existing active-goal|Updated the active goal blocker|Confirmed the active goal is at its external evidence frontier)' "$fallback_file"; then
+  printf '%s\n' "active-goal blocker finals must use humane prose instead of audit-style Outcome headings" >&2
+  exit 1
+fi
+
+if grep -Eq '"Verification Evidence: Artificer (observed|verified)' "$fallback_file"; then
+  printf '%s\n' "active-goal blocker finals must not expose Verification Evidence headings to the chat surface" >&2
+  exit 1
+fi
+
 printf '%s\n' "ok active-goal blocker fallback: normalized reports avoid timestamp-only churn and preserve accurate finals"

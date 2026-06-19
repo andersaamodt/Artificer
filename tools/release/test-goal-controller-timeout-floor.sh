@@ -189,7 +189,7 @@ grep -q 'scenario_depth_output_required.*active_goal_blocker_report_final:-0.*-n
   exit 1
 }
 
-grep -q 'Active goal blocker final repaired after downstream normalizers removed the Outcome line' "$loop_file" || {
-  printf '%s\n' "active goal blocker finals must restore humane output if downstream gates strip the Outcome line" >&2
+grep -q 'Active goal blocker final repaired after downstream normalizers removed the assistant message' "$loop_file" || {
+  printf '%s\n' "active goal blocker finals must restore humane output if downstream gates strip the assistant message" >&2
   exit 1
 }
