@@ -40,7 +40,7 @@
       },
       {
         "id": "new_session",
-        "label": "New Session"
+        "label": "New Thread"
       },
       {
         "id": "queue_prompt",
@@ -132,7 +132,7 @@
               {
                 "id": "menuitem.newSession",
                 "type": "MenuItem",
-                "title": "New Session",
+                "title": "New Thread",
                 "action": "new_session",
                 "shortcut": "cmd+n"
               },
@@ -216,7 +216,7 @@
           {
             "id": "toolbar.button.newSession",
             "type": "Button",
-            "title": "New Session",
+            "title": "New Thread",
             "action": "new_session"
           },
           {

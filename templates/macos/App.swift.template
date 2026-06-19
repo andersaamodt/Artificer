@@ -102,7 +102,7 @@ struct ArtificerNativeApp: App {
     }
     .commands {
       CommandGroup(replacing: .newItem) {
-        Button("New Session") {
+        Button("New Thread") {
           Task { await model.startWorkspaceDraft(in: model.selectedProjectID) }
         }
         .keyboardShortcut("n")
@@ -1740,7 +1740,7 @@ private struct SessionDetailView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          EmptyStateView(title: "No Session Selected", systemImage: "message", detail: "Select or create a session.")
+          EmptyStateView(title: "No Thread Selected", systemImage: "message", detail: "Select or create a thread.")
         }
       } else {
         if let session = model.selectedSession {
@@ -9880,7 +9880,7 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func loadAllSessions(status nextStatus: String? = "Session loaded.", includeAllProjects: Bool = false) async {
+  func loadAllSessions(status nextStatus: String? = "Thread loaded.", includeAllProjects: Bool = false) async {
     let projectOrder = projects.sorted { left, right in
       if left.id == selectedProjectID { return true }
       if right.id == selectedProjectID { return false }
@@ -9928,7 +9928,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func loadSessionsForSelection(
-    status nextStatus: String? = "Session loaded.",
+    status nextStatus: String? = "Thread loaded.",
     refreshExpandedInBackground: Bool = true
   ) async {
     guard let projectID = selectedProjectID else {
@@ -9967,7 +9967,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   func loadSelectedSession(
-    status nextStatus: String? = "Session loaded.",
+    status nextStatus: String? = "Thread loaded.",
     trackBusy: Bool = true,
     showLoadingOverlay: Bool = true,
     restoreComposerDraft shouldRestoreComposerDraft: Bool = true
@@ -10141,7 +10141,7 @@ private final class ArtificerModel: ObservableObject {
     selectedSession = response.session
     prompt = ""
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: response.session.id)
-    statusMessage = "Session created."
+    statusMessage = "Thread created."
   }
 
   private func createSessionForDraft(projectID: String, prompt draftPrompt: String) async -> String? {
