@@ -38,5 +38,29 @@ preserve_block = text[preserve_start:preserve_end]
 if "guard incoming.hasLiveTraceState else { return false }" in preserve_block:
     raise SystemExit("trace preservation must not use incoming trace-only state as authority")
 
+running_start = text.find("  private func isSessionRunning")
+running_end = text.find("  private func canonicalOrganizeMode", running_start)
+running_block = text[running_start:running_end]
+if "trace.events.contains" in running_block:
+    raise SystemExit("running filters must not treat stale trace events as running authority")
+
+pending_start = text.find("  private func reconcilePendingPrompts")
+pending_end = text.find("  private func clearPendingPromptState", pending_start)
+pending_block = text[pending_start:pending_end]
+if "trace.events.contains" in pending_block:
+    raise SystemExit("pending prompt reconciliation must not keep Thinking alive from stale trace events")
+
+ongoing_start = text.find("  var activeSessionHasOngoingWork")
+ongoing_end = text.find("  var selectedSessionStreamingPreview", ongoing_start)
+ongoing_block = text[ongoing_start:ongoing_end]
+if "trace.events.contains" in ongoing_block:
+    raise SystemExit("active work state must not use stale trace events as lifecycle authority")
+
+preview_start = text.find("  var selectedSessionStreamingPreview")
+preview_end = text.find("  private var selectedSessionNeedsPolling", preview_start)
+preview_block = text[preview_start:preview_end]
+if "selectedSession.hasActiveQueueState" not in preview_block:
+    raise SystemExit("streaming preview must be gated by active queue state")
+
 print("ok macOS trace polling: canonical queue state gates live trace preservation and polling")
 PY

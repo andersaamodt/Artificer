@@ -2124,10 +2124,11 @@ private struct ActiveWorkPanel: View {
   let session: SessionDetail?
 
   private var latestTaskEvent: RunEvent? {
-    guard let event = session?.latestRunEvent,
+    guard let session,
+          let event = session.latestRunEvent,
           let taskStatus = event.taskStatus,
           taskStatus.hasTasks,
-          taskStatus.hasPendingWork || event.status == "running" else {
+          taskStatus.hasPendingWork || (event.status == "running" && session.hasActiveQueueState) else {
       return nil
     }
     return event
@@ -7637,15 +7638,7 @@ private final class ArtificerModel: ObservableObject {
   }
 
   private func isSessionRunning(projectID: String, _ session: SessionSummary) -> Bool {
-    if session.queue.running > 0 || session.queue.lastStatus == "running" {
-      return true
-    }
-    if projectID == selectedProjectID,
-       session.id == selectedSessionID,
-       selectedSession?.trace.events.contains(where: { $0.status == "running" }) == true {
-      return true
-    }
-    return false
+    session.queue.running > 0 || session.queue.lastStatus == "running"
   }
 
   private func canonicalOrganizeMode(_ value: String) -> String {
@@ -8369,8 +8362,7 @@ private final class ArtificerModel: ObservableObject {
     let key = archiveKey(projectID: session.workspaceID, sessionID: session.id)
     let sessionIsRunning =
       session.queue.running > 0 ||
-      session.queue.lastStatus == "running" ||
-      session.trace.events.contains(where: { $0.status == "running" })
+      session.queue.lastStatus == "running"
     guard let pending = pendingPromptMessagesBySessionKey[key], !pending.isEmpty else {
       if sessionIsRunning {
         pendingPromptStatusBySessionKey[key] = "Thinking..."
@@ -8567,12 +8559,12 @@ private final class ArtificerModel: ObservableObject {
     guard let selectedSession else { return false }
     return selectedSession.queue.running > 0 ||
       selectedSession.queue.pending > 0 ||
-      selectedSession.queue.lastStatus == "running" ||
-      selectedSession.trace.events.contains(where: { $0.status == "running" })
+      selectedSession.queue.lastStatus == "running"
   }
 
   var selectedSessionStreamingPreview: String? {
     guard let selectedSession,
+          selectedSession.hasActiveQueueState,
           let event = selectedSession.latestRunEvent,
           event.status == "running" else { return nil }
     let preview = event.displayStreamPreview.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -13,11 +13,11 @@ template="$repo_root/templates/macos/App.swift.template"
 if ! awk '
   /private var latestTaskEvent: RunEvent\?/ { in_block = 1 }
   in_block && /taskStatus.hasTasks,/ { saw_has_tasks = 1 }
-  in_block && /taskStatus.hasPendingWork \|\| event.status == "running" else/ { saw_running_gate = 1 }
+  in_block && /taskStatus.hasPendingWork \|\| \(event.status == "running" && session.hasActiveQueueState\) else/ { saw_running_gate = 1 }
   in_block && /return event/ { in_block = 0 }
   END { exit !(saw_has_tasks && saw_running_gate) }
 ' "$template"; then
-  printf '%s\n' "native task progress panel must require at least one real task" >&2
+  printf '%s\n' "native task progress panel must require real tasks and active queue authority for running traces" >&2
   exit 1
 fi
 
