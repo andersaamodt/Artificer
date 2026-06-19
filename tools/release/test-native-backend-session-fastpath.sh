@@ -3,6 +3,25 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+backend_script="$repo_root/scripts/artificer-native-backend.sh"
+
+count_fragment() {
+  pattern=$1
+  awk -v pattern="$pattern" 'index($0, pattern) { count += 1 } END { print count + 0 }' "$backend_script"
+}
+
+[ "$(count_fragment 'emit_light_state_python_prelude()')" = "1" ] || {
+  printf '%s\n' "native backend should expose exactly one light-state projection prelude" >&2
+  exit 1
+}
+[ "$(count_fragment 'def run_projection(conv_dir):')" = "1" ] || {
+  printf '%s\n' "native backend light fast paths must share one run projection helper" >&2
+  exit 1
+}
+[ "$(count_fragment 'def queue_state(conv_dir):')" = "1" ] || {
+  printf '%s\n' "native backend light fast paths must share one queue state helper" >&2
+  exit 1
+}
 
 tmp_root=$(mktemp -d "${TMPDIR:-/tmp}/artificer-session-fastpath.XXXXXX")
 cleanup() {

@@ -1279,462 +1279,8 @@ api_get_state() {
   api_get state
 }
 
-emit_projects_state_light_fast() {
-  command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$(workspaces_root_dir)" "$(artificer_state_root_dir)/state.revision" <<'PY'
-import json
-import os
-import sys
-
-workspaces_dir = sys.argv[1]
-state_revision_file = sys.argv[2]
-
-def read_text(path, default=""):
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            value = handle.read().strip()
-            return value if value else default
-    except OSError:
-        return default
-
-def read_int(path, default=0):
-    try:
-        return int(read_text(path, str(default)))
-    except ValueError:
-        return default
-
-def legacy_queue_status(status):
-    return {
-        "succeeded": "done",
-        "failed": "error",
-        "cancelled": "cancelled",
-        "awaiting_approval": "awaiting_approval",
-        "awaiting_decision": "awaiting_decision",
-        "running": "running",
-        "finalizing": "running",
-        "queued": "queued",
-        "dispatching": "queued",
-    }.get(status, status)
-
-def queue_progress_label(status, work_owner="queue"):
-    if status in ("queued", "dispatching"):
-        return "Goal queued" if work_owner == "goal" else "Queued"
-    if status in ("running", "finalizing"):
-        return "Pursuing goal" if work_owner == "goal" else "Thinking"
-    if status == "awaiting_approval":
-        return "Waiting for approval"
-    if status == "awaiting_decision":
-        return "Waiting for decision"
-    if status in ("succeeded", "done"):
-        return "Done"
-    if status in ("failed", "error", "timeout"):
-        return "Error"
-    if status == "cancelled":
-        return "Cancelled"
-    return ""
-
-def run_projection(conv_dir):
-    current = os.path.join(conv_dir, "run-ledger", "current.json")
-    try:
-        with open(current, "r", encoding="utf-8") as handle:
-            record = json.load(handle)
-    except (OSError, ValueError, TypeError):
-        return None
-    status = str(record.get("status") or "")
-    run_id = str(record.get("run_id") or "")
-    queue_item_id = str(record.get("queue_item_id") or "")
-    work_owner = str(record.get("work_owner") or "queue")
-    if not run_id:
-        return None
-    pending = 1 if status in ("queued", "dispatching") else 0
-    running = 1 if status in ("running", "finalizing") else 0
-    done = 1 if status == "succeeded" else 0
-    if status not in (
-        "queued",
-        "dispatching",
-        "running",
-        "finalizing",
-        "succeeded",
-        "failed",
-        "cancelled",
-        "awaiting_approval",
-        "awaiting_decision",
-    ):
-        return None
-    return {
-        "queue_pending": str(pending),
-        "queue_running": str(running),
-        "queue_done": str(done),
-        "queue_last_status": legacy_queue_status(status),
-        "queue_progress_label": queue_progress_label(status, work_owner),
-        "pending": str(pending),
-        "running": str(running),
-        "done": str(done),
-        "last_status": status,
-        "progress_label": queue_progress_label(status, work_owner),
-        "status": status,
-        "work_owner": work_owner,
-        "queue_first_id": queue_item_id if pending or running else "",
-        "first_id": queue_item_id if pending or running else "",
-        "active_run_id": run_id if pending or running else "",
-        "live_phase_label": str(record.get("live_phase_label") or ""),
-        "failure_kind": str(record.get("failure_kind") or ""),
-        "present": True,
-    }
-
-def queue_state(conv_dir):
-    projection = run_projection(conv_dir)
-    if projection:
-        return {
-            "queue_pending": projection["queue_pending"],
-            "queue_running": projection["queue_running"],
-            "queue_done": projection["queue_done"],
-            "queue_last_status": legacy_queue_status(projection["queue_last_status"]),
-            "queue_progress_label": projection["queue_progress_label"],
-            "queue_first_id": projection["queue_first_id"],
-            "work_owner": projection["work_owner"],
-            "decision_request": None,
-            "approval_request": None,
-        }
-    queue_dir = os.path.join(conv_dir, "queue")
-    pending_dir = os.path.join(queue_dir, "pending")
-    last_status = read_text(os.path.join(queue_dir, "last_status"), "")
-    running = 1 if (
-        os.path.isfile(os.path.join(queue_dir, "running.txt"))
-        or os.path.isfile(os.path.join(queue_dir, "running.id"))
-    ) else 0
-    done = 1 if running == 0 and last_status == "done" else 0
-    try:
-        pending = len(
-            [
-                entry for entry in os.listdir(pending_dir)
-                if not entry.startswith(".")
-            ]
-        ) if os.path.isdir(pending_dir) else 0
-    except OSError:
-        pending = 0
-    return {
-        "queue_pending": str(pending),
-        "queue_running": str(running),
-        "queue_done": str(done),
-        "queue_last_status": last_status,
-        "queue_progress_label": queue_progress_label(last_status),
-        "queue_first_id": "",
-        "work_owner": "queue",
-        "decision_request": None,
-        "approval_request": None,
-    }
-
-def goal_state(conv_dir):
-    goal_dir = os.path.join(conv_dir, "goal")
-    text = read_text(os.path.join(goal_dir, "text"), "").strip()
-    status = read_text(os.path.join(goal_dir, "status"), "").strip().lower()
-    if status not in ("active", "paused", "complete"):
-        status = "active" if text else "none"
-    return {
-        "text": text,
-        "status": status,
-        "rounds": read_int(os.path.join(goal_dir, "rounds"), 0),
-        "updated": read_int(os.path.join(goal_dir, "updated"), 0),
-        "completed": read_int(os.path.join(goal_dir, "completed"), 0),
-        "pause_reason": read_text(os.path.join(goal_dir, "pause_reason"), "").strip(),
-        "active": bool(text and status == "active"),
-    }
-
-state_revision = read_text(state_revision_file, "0")
-payload = {
-    "success": True,
-    "state_revision": state_revision,
-    "workspaces": [],
-    "triage": {"count": "0", "cards": []},
-    "multi_agent_catalog": {
-        "curated_residents": [],
-        "target_types": [],
-        "escalation_classes": [],
-    },
-    "automations": [],
-}
-
-try:
-    workspace_ids = sorted(
-        entry for entry in os.listdir(workspaces_dir)
-        if os.path.isdir(os.path.join(workspaces_dir, entry))
-    )
-except OSError:
-    workspace_ids = []
-
-for workspace_id in workspace_ids:
-    ws_dir = os.path.join(workspaces_dir, workspace_id)
-    workspace_path = read_text(os.path.join(ws_dir, "path"), "")
-    draft_path = os.path.join(ws_dir, "draft-first-message.txt")
-    workspace = {
-        "id": workspace_id,
-        "name": read_text(os.path.join(ws_dir, "name"), workspace_id),
-        "path": workspace_path,
-        "path_exists": "1" if workspace_path and os.path.isdir(workspace_path) else "0",
-        "draft_exists": "1" if os.path.isfile(draft_path) and os.path.getsize(draft_path) > 0 else "0",
-        "multi_agent_background_residents": "0",
-        "multi_agent_residents": [],
-        "multi_agent_unratified_amendments": [],
-        "multi_agent_toggles": {
-            "context_sharing": 1,
-            "dilemma_surfacing": 1,
-            "amendments": 1,
-            "interpretation_log": 1,
-            "commitments": 1,
-            "attention_policies": 1,
-        },
-        "conversations": [],
-    }
-    conv_parent = os.path.join(ws_dir, "conversations")
-    try:
-        conversation_ids = [
-            entry for entry in os.listdir(conv_parent)
-            if os.path.isdir(os.path.join(conv_parent, entry))
-        ]
-    except OSError:
-        conversation_ids = []
-    conversations = []
-    for conversation_id in conversation_ids:
-        conv_dir = os.path.join(conv_parent, conversation_id)
-        conversation = {
-            "id": conversation_id,
-            "title": read_text(os.path.join(conv_dir, "title"), conversation_id),
-            "model": read_text(os.path.join(conv_dir, "model"), ""),
-            "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
-            "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
-            "goal": goal_state(conv_dir),
-        }
-        conversation.update(queue_state(conv_dir))
-        conversations.append(conversation)
-    conversations.sort(
-        key=lambda item: (
-            -int(item.get("updated", "0") or "0"),
-            -int(item.get("created", "0") or "0"),
-            item.get("id", ""),
-        )
-    )
-    workspace["conversations"] = conversations
-    payload["workspaces"].append(workspace)
-
-print(json.dumps(payload, separators=(",", ":")))
-PY
-}
-
-emit_sessions_fast() {
-  workspace_id=$1
-  reject_line_breaks "$workspace_id" "workspace id"
-  command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$(workspaces_root_dir)" "$workspace_id" <<'PY'
-import json
-import os
-import sys
-
-workspaces_dir = sys.argv[1]
-workspace_id = sys.argv[2]
-workspace_dir = os.path.join(workspaces_dir, workspace_id)
-if not os.path.isdir(workspace_dir):
-    raise SystemExit(1)
-
-def read_text(path, default=""):
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            value = handle.read().strip()
-            return value if value else default
-    except OSError:
-        return default
-
-def read_int(path, default=0):
-    try:
-        return int(read_text(path, str(default)))
-    except ValueError:
-        return default
-
-def legacy_queue_status(status):
-    return {
-        "succeeded": "done",
-        "failed": "error",
-        "cancelled": "cancelled",
-        "awaiting_approval": "awaiting_approval",
-        "awaiting_decision": "awaiting_decision",
-        "running": "running",
-        "finalizing": "running",
-        "queued": "queued",
-        "dispatching": "queued",
-    }.get(status, status)
-
-def queue_progress_label(status, work_owner="queue"):
-    if status in ("queued", "dispatching"):
-        return "Goal queued" if work_owner == "goal" else "Queued"
-    if status in ("running", "finalizing"):
-        return "Pursuing goal" if work_owner == "goal" else "Thinking"
-    if status == "awaiting_approval":
-        return "Waiting for approval"
-    if status == "awaiting_decision":
-        return "Waiting for decision"
-    if status in ("succeeded", "done"):
-        return "Done"
-    if status in ("failed", "error", "timeout"):
-        return "Error"
-    if status == "cancelled":
-        return "Cancelled"
-    return ""
-
-def run_projection(conv_dir):
-    current = os.path.join(conv_dir, "run-ledger", "current.json")
-    try:
-        with open(current, "r", encoding="utf-8") as handle:
-            record = json.load(handle)
-    except (OSError, ValueError, TypeError):
-        return None
-    status = str(record.get("status") or "")
-    run_id = str(record.get("run_id") or "")
-    queue_item_id = str(record.get("queue_item_id") or "")
-    work_owner = str(record.get("work_owner") or "queue")
-    if not run_id:
-        return None
-    pending = 1 if status in ("queued", "dispatching") else 0
-    running = 1 if status in ("running", "finalizing") else 0
-    done = 1 if status == "succeeded" else 0
-    if status not in (
-        "queued",
-        "dispatching",
-        "running",
-        "finalizing",
-        "succeeded",
-        "failed",
-        "cancelled",
-        "awaiting_approval",
-        "awaiting_decision",
-    ):
-        return None
-    return {
-        "pending": str(pending),
-        "running": str(running),
-        "done": str(done),
-        "last_status": status,
-        "progress_label": queue_progress_label(status, work_owner),
-        "queue_pending": str(pending),
-        "queue_running": str(running),
-        "queue_done": str(done),
-        "queue_last_status": legacy_queue_status(status),
-        "queue_progress_label": queue_progress_label(status, work_owner),
-        "status": status,
-        "work_owner": work_owner,
-        "first_id": queue_item_id if pending or running else "",
-        "queue_first_id": queue_item_id if pending or running else "",
-        "active_run_id": run_id if pending or running else "",
-        "live_phase_label": str(record.get("live_phase_label") or ""),
-        "failure_kind": str(record.get("failure_kind") or ""),
-        "present": True,
-    }
-
-def queue_state(conv_dir):
-    projection = run_projection(conv_dir)
-    if projection:
-        return {
-            "pending": projection["pending"],
-            "running": projection["running"],
-            "done": projection["done"],
-            "last_status": legacy_queue_status(projection["last_status"]),
-            "progress_label": projection["progress_label"],
-            "first_id": projection["first_id"],
-        }
-    queue_dir = os.path.join(conv_dir, "queue")
-    pending_dir = os.path.join(queue_dir, "pending")
-    last_status = read_text(os.path.join(queue_dir, "last_status"), "")
-    running = 1 if (
-        os.path.isfile(os.path.join(queue_dir, "running.txt"))
-        or os.path.isfile(os.path.join(queue_dir, "running.id"))
-    ) else 0
-    done = 1 if running == 0 and last_status == "done" else 0
-    try:
-        pending = len(
-            [
-                entry for entry in os.listdir(pending_dir)
-                if not entry.startswith(".")
-            ]
-        ) if os.path.isdir(pending_dir) else 0
-    except OSError:
-        pending = 0
-    return {
-        "pending": str(pending),
-        "running": str(running),
-        "done": str(done),
-        "last_status": last_status,
-        "progress_label": queue_progress_label(last_status),
-    }
-
-def goal_state(conv_dir):
-    goal_dir = os.path.join(conv_dir, "goal")
-    text = read_text(os.path.join(goal_dir, "text"), "").strip()
-    status = read_text(os.path.join(goal_dir, "status"), "").strip().lower()
-    if status not in ("active", "paused", "complete"):
-        status = "active" if text else "none"
-    return {
-        "text": text,
-        "status": status,
-        "rounds": read_int(os.path.join(goal_dir, "rounds"), 0),
-        "updated": read_int(os.path.join(goal_dir, "updated"), 0),
-        "completed": read_int(os.path.join(goal_dir, "completed"), 0),
-        "pause_reason": read_text(os.path.join(goal_dir, "pause_reason"), "").strip(),
-        "active": bool(text and status == "active"),
-    }
-
-conv_parent = os.path.join(workspace_dir, "conversations")
-try:
-    conversation_ids = [
-        entry for entry in os.listdir(conv_parent)
-        if os.path.isdir(os.path.join(conv_parent, entry))
-    ]
-except OSError:
-    conversation_ids = []
-
-sessions = []
-for conversation_id in conversation_ids:
-    conv_dir = os.path.join(conv_parent, conversation_id)
-    sessions.append({
-        "id": conversation_id,
-        "workspace_id": workspace_id,
-        "title": read_text(os.path.join(conv_dir, "title"), conversation_id),
-        "model": read_text(os.path.join(conv_dir, "model"), ""),
-        "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
-        "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
-        "queue": queue_state(conv_dir),
-        "goal": goal_state(conv_dir),
-    })
-
-sessions.sort(
-    key=lambda item: (
-        -int(item.get("updated", "0") or "0"),
-        -int(item.get("created", "0") or "0"),
-        item.get("id", ""),
-    )
-)
-
-print(json.dumps({"success": True, "api_version": "v1", "sessions": sessions}, separators=(",", ":")))
-PY
-}
-
-emit_session_light_fast() {
-  workspace_id=$1
-  conversation_id=$2
-  reject_line_breaks "$workspace_id" "workspace id"
-  reject_line_breaks "$conversation_id" "conversation id"
-  command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$(workspaces_root_dir)" "$workspace_id" "$conversation_id" <<'PY'
-import json
-import os
-import sys
-
-workspaces_dir = sys.argv[1]
-workspace_id = sys.argv[2]
-conversation_id = sys.argv[3]
-workspace_dir = os.path.join(workspaces_dir, workspace_id)
-conversation_dir = os.path.join(workspace_dir, "conversations", conversation_id)
-if not os.path.isdir(conversation_dir):
-    raise SystemExit(1)
-
+emit_light_state_python_prelude() {
+  cat <<'PY'
 def read_text(path, default=""):
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -1744,7 +1290,8 @@ def read_text(path, default=""):
         return default
 
 def read_trimmed_text(path, default=""):
-    return read_text(path, default).strip() or default
+    value = read_text(path, default).strip()
+    return value if value else default
 
 def read_int(path, default=0):
     try:
@@ -1810,17 +1357,18 @@ def run_projection(conv_dir):
         "awaiting_decision",
     ):
         return None
+    progress_label = queue_progress_label(status, work_owner)
     return {
         "pending": str(pending),
         "running": str(running),
         "done": str(done),
         "last_status": status,
-        "progress_label": queue_progress_label(status, work_owner),
+        "progress_label": progress_label,
         "queue_pending": str(pending),
         "queue_running": str(running),
         "queue_done": str(done),
         "queue_last_status": legacy_queue_status(status),
-        "queue_progress_label": queue_progress_label(status, work_owner),
+        "queue_progress_label": progress_label,
         "status": status,
         "work_owner": work_owner,
         "first_id": queue_item_id if pending or running else "",
@@ -1831,17 +1379,7 @@ def run_projection(conv_dir):
         "present": True,
     }
 
-def queue_state(conv_dir):
-    projection = run_projection(conv_dir)
-    if projection:
-        return {
-            "pending": projection["pending"],
-            "running": projection["running"],
-            "done": projection["done"],
-            "last_status": legacy_queue_status(projection["last_status"]),
-            "progress_label": projection["progress_label"],
-            "first_id": projection["first_id"],
-        }
+def legacy_queue_file_state(conv_dir):
     queue_dir = os.path.join(conv_dir, "queue")
     pending_dir = os.path.join(queue_dir, "pending")
     last_status = read_trimmed_text(os.path.join(queue_dir, "last_status"), "")
@@ -1865,7 +1403,23 @@ def queue_state(conv_dir):
         "done": str(done),
         "last_status": last_status,
         "progress_label": queue_progress_label(last_status),
+        "queue_pending": str(pending),
+        "queue_running": str(running),
+        "queue_done": str(done),
+        "queue_last_status": last_status,
+        "queue_progress_label": queue_progress_label(last_status),
+        "first_id": "",
+        "queue_first_id": "",
+        "work_owner": "queue",
     }
+
+def queue_state(conv_dir):
+    projection = run_projection(conv_dir)
+    if projection:
+        state = dict(projection)
+        state["last_status"] = legacy_queue_status(projection["last_status"])
+        return state
+    return legacy_queue_file_state(conv_dir)
 
 def goal_state(conv_dir):
     goal_dir = os.path.join(conv_dir, "goal")
@@ -1882,6 +1436,173 @@ def goal_state(conv_dir):
         "pause_reason": read_trimmed_text(os.path.join(goal_dir, "pause_reason"), ""),
         "active": bool(text and status == "active"),
     }
+PY
+}
+
+emit_projects_state_light_fast() {
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$(artificer_state_root_dir)/state.revision" <<PY
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+state_revision_file = sys.argv[2]
+
+$(emit_light_state_python_prelude)
+
+state_revision = read_trimmed_text(state_revision_file, "0")
+payload = {
+    "success": True,
+    "state_revision": state_revision,
+    "workspaces": [],
+    "triage": {"count": "0", "cards": []},
+    "multi_agent_catalog": {
+        "curated_residents": [],
+        "target_types": [],
+        "escalation_classes": [],
+    },
+    "automations": [],
+}
+
+try:
+    workspace_ids = sorted(
+        entry for entry in os.listdir(workspaces_dir)
+        if os.path.isdir(os.path.join(workspaces_dir, entry))
+    )
+except OSError:
+    workspace_ids = []
+
+for workspace_id in workspace_ids:
+    ws_dir = os.path.join(workspaces_dir, workspace_id)
+    workspace_path = read_trimmed_text(os.path.join(ws_dir, "path"), "")
+    draft_path = os.path.join(ws_dir, "draft-first-message.txt")
+    workspace = {
+        "id": workspace_id,
+        "name": read_trimmed_text(os.path.join(ws_dir, "name"), workspace_id),
+        "path": workspace_path,
+        "path_exists": "1" if workspace_path and os.path.isdir(workspace_path) else "0",
+        "draft_exists": "1" if os.path.isfile(draft_path) and os.path.getsize(draft_path) > 0 else "0",
+        "multi_agent_background_residents": "0",
+        "multi_agent_residents": [],
+        "multi_agent_unratified_amendments": [],
+        "multi_agent_toggles": {
+            "context_sharing": 1,
+            "dilemma_surfacing": 1,
+            "amendments": 1,
+            "interpretation_log": 1,
+            "commitments": 1,
+            "attention_policies": 1,
+        },
+        "conversations": [],
+    }
+    conv_parent = os.path.join(ws_dir, "conversations")
+    try:
+        conversation_ids = [
+            entry for entry in os.listdir(conv_parent)
+            if os.path.isdir(os.path.join(conv_parent, entry))
+        ]
+    except OSError:
+        conversation_ids = []
+    conversations = []
+    for conversation_id in conversation_ids:
+        conv_dir = os.path.join(conv_parent, conversation_id)
+        conversation = {
+            "id": conversation_id,
+            "title": read_trimmed_text(os.path.join(conv_dir, "title"), conversation_id),
+            "model": read_trimmed_text(os.path.join(conv_dir, "model"), ""),
+            "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
+            "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
+            "goal": goal_state(conv_dir),
+        }
+        conversation.update(queue_state(conv_dir))
+        conversations.append(conversation)
+    conversations.sort(
+        key=lambda item: (
+            -int(item.get("updated", "0") or "0"),
+            -int(item.get("created", "0") or "0"),
+            item.get("id", ""),
+        )
+    )
+    workspace["conversations"] = conversations
+    payload["workspaces"].append(workspace)
+
+print(json.dumps(payload, separators=(",", ":")))
+PY
+}
+
+emit_sessions_fast() {
+  workspace_id=$1
+  reject_line_breaks "$workspace_id" "workspace id"
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$workspace_id" <<PY
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+workspace_id = sys.argv[2]
+workspace_dir = os.path.join(workspaces_dir, workspace_id)
+if not os.path.isdir(workspace_dir):
+    raise SystemExit(1)
+
+$(emit_light_state_python_prelude)
+
+conv_parent = os.path.join(workspace_dir, "conversations")
+try:
+    conversation_ids = [
+        entry for entry in os.listdir(conv_parent)
+        if os.path.isdir(os.path.join(conv_parent, entry))
+    ]
+except OSError:
+    conversation_ids = []
+
+sessions = []
+for conversation_id in conversation_ids:
+    conv_dir = os.path.join(conv_parent, conversation_id)
+    sessions.append({
+        "id": conversation_id,
+        "workspace_id": workspace_id,
+        "title": read_trimmed_text(os.path.join(conv_dir, "title"), conversation_id),
+        "model": read_trimmed_text(os.path.join(conv_dir, "model"), ""),
+        "created": str(read_int(os.path.join(conv_dir, "created"), 0)),
+        "updated": str(read_int(os.path.join(conv_dir, "updated"), 0)),
+        "queue": queue_state(conv_dir),
+        "goal": goal_state(conv_dir),
+    })
+
+sessions.sort(
+    key=lambda item: (
+        -int(item.get("updated", "0") or "0"),
+        -int(item.get("created", "0") or "0"),
+        item.get("id", ""),
+    )
+)
+
+print(json.dumps({"success": True, "api_version": "v1", "sessions": sessions}, separators=(",", ":")))
+PY
+}
+
+emit_session_light_fast() {
+  workspace_id=$1
+  conversation_id=$2
+  reject_line_breaks "$workspace_id" "workspace id"
+  reject_line_breaks "$conversation_id" "conversation id"
+  command -v python3 >/dev/null 2>&1 || return 1
+  python3 - "$(workspaces_root_dir)" "$workspace_id" "$conversation_id" <<PY
+import json
+import os
+import sys
+
+workspaces_dir = sys.argv[1]
+workspace_id = sys.argv[2]
+conversation_id = sys.argv[3]
+workspace_dir = os.path.join(workspaces_dir, workspace_id)
+conversation_dir = os.path.join(workspace_dir, "conversations", conversation_id)
+if not os.path.isdir(conversation_dir):
+    raise SystemExit(1)
+
+$(emit_light_state_python_prelude)
 
 messages_dir = os.path.join(conversation_dir, "messages")
 try:
