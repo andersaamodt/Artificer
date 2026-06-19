@@ -13,7 +13,7 @@ trap cleanup EXIT INT HUP TERM
 workspace_id=ws-fast
 conversation_id=conv-fast
 conversation_dir="$tmp_root/workspaces/$workspace_id/conversations/$conversation_id"
-mkdir -p "$conversation_dir/messages" "$conversation_dir/queue/pending" "$conversation_dir/goal"
+mkdir -p "$conversation_dir/messages" "$conversation_dir/queue/pending" "$conversation_dir/goal" "$conversation_dir/run-ledger"
 
 printf '%s\n' "Fast Workspace" > "$tmp_root/workspaces/$workspace_id/name"
 printf '%s\n' "/tmp/fast-workspace" > "$tmp_root/workspaces/$workspace_id/path"
@@ -24,6 +24,9 @@ printf '%s\n' "200" > "$conversation_dir/updated"
 printf '%s\n' "done" > "$conversation_dir/queue/last_status"
 printf '%s\n' "pending item one" > "$conversation_dir/queue/pending/0001"
 printf '%s\n' "pending item two" > "$conversation_dir/queue/pending/0002"
+printf '%s\n' "stale-running-item" > "$conversation_dir/queue/running.id"
+printf '%s\n' "stale running transcript" > "$conversation_dir/queue/running.txt"
+printf '%s\n' '{"schema":"artificer.run-ledger/v1","run_id":"run-complete","workspace_id":"ws-fast","conversation_id":"conv-fast","queue_item_id":"item-complete","work_owner":"goal","prompt_message_id":"message-user","final_message_id":"message-assistant","status":"succeeded","live_phase_label":"","failure_kind":"","controller_pid":"","created_at":"100","updated_at":"200"}' > "$conversation_dir/run-ledger/current.json"
 printf '%s\n' "Finish Good Citizen device evidence honestly" > "$conversation_dir/goal/text"
 printf '%s\n' "paused" > "$conversation_dir/goal/status"
 printf '%s\n' "4" > "$conversation_dir/goal/rounds"
@@ -32,6 +35,25 @@ printf '%s\n' "0" > "$conversation_dir/goal/completed"
 printf '%s\n' "waiting for simulator availability" > "$conversation_dir/goal/pause_reason"
 printf '%s\n' "hello from user" > "$conversation_dir/messages/0001-user.txt"
 printf '%s\n' "hello from artificer" > "$conversation_dir/messages/0002-assistant.txt"
+
+ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" projects-state-light > "$tmp_root/projects-state-light.json"
+python3 - "$tmp_root/projects-state-light.json" <<'PY'
+import json
+import sys
+
+payload = json.load(open(sys.argv[1]))
+assert payload.get("success") is True, payload
+workspaces = payload.get("workspaces") or []
+assert len(workspaces) == 1, workspaces
+conversations = workspaces[0].get("conversations") or []
+assert len(conversations) == 1, conversations
+conversation = conversations[0]
+assert conversation.get("queue_pending") in ("0", 0), conversation
+assert conversation.get("queue_running") in ("0", 0), conversation
+assert conversation.get("queue_done") in ("1", 1), conversation
+assert conversation.get("queue_last_status") == "done", conversation
+assert conversation.get("queue_progress_label") == "Done", conversation
+PY
 
 ARTIFICER_DATA_ROOT="$tmp_root" "$repo_root/scripts/artificer-native-backend.sh" sessions "$workspace_id" > "$tmp_root/sessions.json"
 python3 - "$tmp_root/sessions.json" <<'PY'
@@ -47,6 +69,8 @@ assert session.get("id") == "conv-fast", session
 assert session.get("workspace_id") == "ws-fast", session
 assert session.get("title") == "Fast Conversation", session
 queue = session.get("queue") or {}
+assert queue.get("pending") in ("0", 0), queue
+assert queue.get("running") in ("0", 0), queue
 assert queue.get("done") in ("1", 1), queue
 assert queue.get("last_status") == "done", queue
 assert queue.get("progress_label") == "Done", queue
@@ -67,9 +91,18 @@ assert session.get("workspace_name") == "Fast Workspace", session
 assert session.get("workspace_path") == "/tmp/fast-workspace", session
 assert session.get("title") == "Fast Conversation", session
 queue = session.get("queue") or {}
-assert queue.get("pending") in ("2", 2), queue
+assert queue.get("pending") in ("0", 0), queue
+assert queue.get("running") in ("0", 0), queue
 assert queue.get("done") in ("1", 1), queue
 assert queue.get("progress_label") == "Done", queue
+run = session.get("run") or {}
+assert run.get("queue_pending") in ("0", 0), run
+assert run.get("queue_running") in ("0", 0), run
+assert run.get("queue_done") in ("1", 1), run
+assert run.get("queue_last_status") == "done", run
+assert run.get("status") == "succeeded", run
+assert run.get("progress_label") == "Done", run
+assert run.get("active_run_id") == "", run
 goal = session.get("goal") or {}
 assert goal.get("text") == "Finish Good Citizen device evidence honestly", goal
 assert goal.get("status") == "paused", goal
