@@ -8349,6 +8349,9 @@ private final class ArtificerModel: ObservableObject {
 
   var pendingPromptStatusForSelectedSession: String? {
     guard let selectedSession else { return nil }
+    if selectedSessionStreamingPreview != nil {
+      return nil
+    }
     let key = archiveKey(projectID: selectedSession.workspaceID, sessionID: selectedSession.id)
     let status = pendingPromptStatusBySessionKey[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return status.isEmpty ? nil : status
