@@ -458,6 +458,7 @@ EOF
     freeform_reflection_prompt=0
     freeform_frame_prompt=0
     general_chat_prompt=0
+    identity_summary_prompt=0
     freeform_reflection_context_text=$user_message_text
     freeform_frame_context_text=$user_message_text
     freeform_post_clarify_prompt=0
@@ -473,6 +474,10 @@ EOF
       force_agent_execution=1
     fi
     if is_simple_direct_prompt "$user_prompt"; then
+      simple_direct_prompt=1
+    fi
+    if prompt_prefers_identity_summary "$user_prompt"; then
+      identity_summary_prompt=1
       simple_direct_prompt=1
     fi
     if prompt_prefers_compact_reasoning_contract "$user_prompt"; then
@@ -710,6 +715,20 @@ EOF
         rich_reasoning_context_text=$(reasoning_freeform_post_clarify_context_prompt "$user_prompt" "$conv_dir")
       fi
     fi
+    if [ "$identity_summary_prompt" = "1" ]; then
+      compact_reasoning_prompt=0
+      compact_reasoning_followup_prompt=0
+      document_revision_prompt=0
+      rich_reasoning_prompt=0
+      freeform_reasoning_prompt=0
+      freeform_clarify_prompt=0
+      freeform_reflection_prompt=0
+      freeform_frame_prompt=0
+      freeform_post_clarify_prompt=0
+      reasoning_followup_prompt=0
+      general_chat_prompt=0
+      simple_direct_prompt=1
+    fi
     if requires_agent_execution_prompt "$user_prompt" "$conv_dir"; then
       force_agent_execution=1
     fi
@@ -739,6 +758,12 @@ EOF
     if [ "$general_chat_prompt" = "1" ]; then
       quick_mode=1
       force_agent_execution=0
+    fi
+    if [ "$identity_summary_prompt" = "1" ]; then
+      quick_mode=1
+      force_agent_execution=0
+      programmer_review_enabled=0
+      programmer_review_max_rounds=0
     fi
     if [ "$rich_reasoning_prompt" = "1" ]; then
       quick_mode=1
@@ -792,6 +817,14 @@ EOF
       # Assay runs must exercise the full loop for comparable intelligence/flow scoring.
       quick_mode=0
       force_agent_execution=1
+    fi
+    if [ "$assay_run_profile" -ne 1 ] && [ "$identity_summary_prompt" = "1" ]; then
+      # Identity/capability summaries are safe no-tool answers. They must not be
+      # promoted back into the full controller by assistant-mode defaults.
+      quick_mode=1
+      force_agent_execution=0
+      programmer_review_enabled=0
+      programmer_review_max_rounds=0
     fi
     if [ "$assay_run_profile" -ne 1 ] && [ "$compact_reasoning_prompt" = "1" ]; then
       # Compact reasoning contracts are explicit no-tool synthesis requests.

@@ -267,12 +267,19 @@ macos_bundle_launch_policy_usable() {
   [ -n "$executable_name" ] || return 1
   executable_path="$bundle_path/Contents/MacOS/$executable_name"
   [ -x "$executable_path" ] || return 1
-  /bin/sh -c '
+  if /bin/sh -c '
     spctl_cmd=$1
     executable=$2
     command -v "$spctl_cmd" >/dev/null 2>&1 || exit 0
     "$spctl_cmd" -a -t exec "$executable" >/dev/null 2>&1
-  ' sh "$spctl_command" "$executable_path"
+  ' sh "$spctl_command" "$executable_path"; then
+    return 0
+  fi
+  macos_bundle_signature_is_usable "$bundle_path" || return 1
+  if command -v xattr >/dev/null 2>&1 && xattr -pr com.apple.quarantine "$bundle_path" >/dev/null 2>&1; then
+    return 1
+  fi
+  return 0
 }
 
 artificer_install_macos_bundle_atomically() {

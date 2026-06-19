@@ -2112,6 +2112,7 @@ private struct ActiveWorkPanel: View {
   private var latestTaskEvent: RunEvent? {
     guard let event = session?.latestRunEvent,
           let taskStatus = event.taskStatus,
+          taskStatus.hasTasks,
           taskStatus.hasPendingWork || event.status == "running" else {
       return nil
     }
@@ -13636,8 +13637,12 @@ private struct RunTaskStatus: Decodable, Hashable {
     "\(completed) out of \(total) task\(total == 1 ? "" : "s") completed"
   }
 
+  var hasTasks: Bool {
+    total > 0 && !tasks.isEmpty
+  }
+
   var hasPendingWork: Bool {
-    total > completed || tasks.contains { !$0.done }
+    hasTasks && (total > completed || tasks.contains { !$0.done })
   }
 }
 

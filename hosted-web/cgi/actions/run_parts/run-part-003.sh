@@ -148,6 +148,12 @@
       programmer_review_enabled=0
       programmer_review_max_rounds=0
     fi
+    if [ "$identity_summary_prompt" = "1" ]; then
+      quick_mode=1
+      force_agent_execution=0
+      programmer_review_enabled=0
+      programmer_review_max_rounds=0
+    fi
     if [ "$rich_reasoning_prompt" = "1" ]; then
       # Rich reasoning completion prompts are scenario-synthesis requests, not
       # workspace investigation tasks. Keep them on the bounded direct path so
@@ -283,6 +289,9 @@
     fi
     if [ "$freeform_frame_prompt" = "1" ] && [ "$quick_mode" = "1" ]; then
       stream_emit_line "$stream_output_file" "Freeform framing fail-safe active: returning a bounded framing response instead of a recommendation."
+    fi
+    if [ "$identity_summary_prompt" = "1" ] && [ "$quick_mode" = "1" ]; then
+      stream_emit_line "$stream_output_file" "Identity summary fast path active: returning a concise self-description without exposing internal scaffolding."
     fi
     if [ "$rich_reasoning_prompt" = "1" ] && [ "$quick_mode" = "1" ]; then
       stream_emit_line "$stream_output_file" "Rich reasoning fail-safe active: bypassing long-loop execution."

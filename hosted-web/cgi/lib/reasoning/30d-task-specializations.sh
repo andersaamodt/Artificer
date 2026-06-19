@@ -28,6 +28,33 @@ is_simple_direct_prompt() {
   return 0
 }
 
+prompt_prefers_identity_summary() {
+  prompt_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  prompt_trimmed=$(trim "$prompt_lower")
+  [ -n "$prompt_trimmed" ] || return 1
+
+  case "$prompt_trimmed" in
+    *$'\n'*|*';'*|*'&&'*|*'||'*)
+      return 1
+      ;;
+  esac
+
+  if printf '%s' "$prompt_trimmed" | grep -Eq '\b(what|who)[[:space:]]+are[[:space:]]+you\b|\bexplain(ing)?[[:space:]]+what[[:space:]]+you[[:space:]]+are\b|\btell[[:space:]]+me[[:space:]]+about[[:space:]]+your[[:space:]]+(artificer[[:space:]]+)?capabilities\b|\bwhat[[:space:]]+can[[:space:]]+you[[:space:]]+do\b|\byour[[:space:]]+(artificer[[:space:]]+)?capabilities\b'; then
+    return 0
+  fi
+
+  return 1
+}
+
+identity_summary_response_for_prompt() {
+  prompt_lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  if printf '%s' "$prompt_lower" | grep -Eq '\bcapabilities\b|\bwhat[[:space:]]+can[[:space:]]+you[[:space:]]+do\b'; then
+    printf '%s' "Artificer can chat, write, code, inspect projects, automate approved desktop tasks, use local governed reasoning, and carry longer work through queued goals without dumping internal trace text into the conversation."
+    return 0
+  fi
+  printf '%s' "I’m Artificer, a local AI workspace companion for conversation, coding, planning, creative work, and careful computer automation when you ask for it."
+}
+
 requires_agent_execution_prompt() {
   conv_dir=${2:-}
   if prompt_prefers_general_chat_completion "$1" "$conv_dir"; then

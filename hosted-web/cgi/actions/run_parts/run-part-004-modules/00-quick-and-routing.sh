@@ -706,6 +706,10 @@ $explicit_skill_context_text"
       if [ "$freeform_frame_prompt" = "1" ] && [ "$compute_budget" = "quick" ]; then
         use_freeform_frame_fast_path=1
       fi
+      use_identity_summary_fast_path=0
+      if [ "${identity_summary_prompt:-0}" = "1" ]; then
+        use_identity_summary_fast_path=1
+      fi
       quick_commands_json=""
       quick_commands_first=1
       quick_command_success_total=0
@@ -713,7 +717,11 @@ $explicit_skill_context_text"
       quick_mode_last_command_status=""
       quick_mode_last_command_output=""
       quick_timeout_sec=$(model_timeout_for_run "$run_started_epoch" "$run_time_budget" 90 10 8)
-      if [ "$use_freeform_clarify_fast_path" = "1" ]; then
+      if [ "$use_identity_summary_fast_path" = "1" ]; then
+        stream_emit_line "$stream_output_file" "Using deterministic identity summary fast path."
+        assistant_raw=$(identity_summary_response_for_prompt "$user_message_text")
+        model_rc=0
+      elif [ "$use_freeform_clarify_fast_path" = "1" ]; then
         stream_emit_line "$stream_output_file" "Using deterministic ambiguous-intent clarify fast path."
         assistant_raw=$(reasoning_freeform_clarifying_question_for_prompt "$user_message_text")
         model_rc=0
@@ -1747,7 +1755,7 @@ Failed to rewrite service/config.env in place.
       if [ -z "$assistant_output" ]; then
         assistant_output="Run completed, but the model did not return content."
       fi
-      if [ "$rich_reasoning_prompt" = "1" ]; then
+      if [ "$rich_reasoning_prompt" = "1" ] && [ "${identity_summary_prompt:-0}" != "1" ]; then
         assistant_output=$(printf '%s\n' "$assistant_output" | awk 'NF { count++ } count <= 24 { print }')
         assistant_output=$(printf '%s' "$assistant_output" | cut -c1-3200)
         assistant_output=$(trim "$assistant_output")
@@ -1872,7 +1880,7 @@ $depth_output
         assistant_output=$(normalize_reasoning_freeform_frame_response "$assistant_output" "$freeform_frame_context_text")
       elif [ "$freeform_reasoning_prompt" = "1" ]; then
         assistant_output=$(normalize_reasoning_freeform_memo "$assistant_output" "$rich_reasoning_context_text")
-      elif [ "$rich_reasoning_prompt" = "1" ]; then
+      elif [ "$rich_reasoning_prompt" = "1" ] && [ "${identity_summary_prompt:-0}" != "1" ]; then
         assistant_output=$(normalize_reasoning_section_labels "$assistant_output")
         assistant_output=$(normalize_adversarial_final_contract "$assistant_output" "$rich_reasoning_context_text")
         assistant_output=$(normalize_decision_final_contract "$assistant_output" "$rich_reasoning_context_text")
@@ -1909,7 +1917,10 @@ $depth_output
       if [ "$quick_governed_blocked_json" != "[]" ]; then
         quick_governed_reasoning_status="awaiting_approval"
       fi
-      if [ "$general_chat_prompt" = "1" ]; then
+      if [ "${identity_summary_prompt:-0}" = "1" ]; then
+        quick_governed_transform_name="humane-identity-summary"
+        quick_governed_evidence_text="Surface contract: concise Artificer-facing identity or capability answer only; no internal controller or governed scaffolding exposed."
+      elif [ "$general_chat_prompt" = "1" ]; then
         if [ -z "$(trim "${governed_humane_reasoning_profile:-}")" ]; then
           governed_humane_reasoning_profile=$(governed_humane_reasoning_profile_for_prompt "$user_message_text" "$conv_dir")
         fi
