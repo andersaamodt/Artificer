@@ -9866,17 +9866,16 @@ private final class ArtificerModel: ObservableObject {
     var nextSessionsByProject = sessionsByProject.filter { key, _ in
       projects.contains { $0.id == key }
     }
-    sessionsByProject = nextSessionsByProject
     for project in projectOrder where visibleProjectIDs.contains(project.id) {
       if let sortedSessions = await loadProjectSessions(project.id, trackBusy: false) {
         nextSessionsByProject[project.id] = sortedSessions
-        sessionsByProject = nextSessionsByProject
-        if project.id == selectedProjectID {
-          sessions = sortedSessions
-        }
       }
     }
-    await loadSessionsForSelection(status: nextStatus)
+    sessionsByProject = nextSessionsByProject
+    if let selectedProjectID {
+      sessions = nextSessionsByProject[selectedProjectID] ?? []
+    }
+    await loadSessionsForSelection(status: nextStatus, refreshExpandedInBackground: false)
   }
 
   func loadProjectSessions(_ projectID: String, trackBusy: Bool = true) async -> [SessionSummary]? {
@@ -9898,7 +9897,10 @@ private final class ArtificerModel: ObservableObject {
     }
   }
 
-  func loadSessionsForSelection(status nextStatus: String? = "Session loaded.") async {
+  func loadSessionsForSelection(
+    status nextStatus: String? = "Session loaded.",
+    refreshExpandedInBackground: Bool = true
+  ) async {
     guard let projectID = selectedProjectID else {
       sessions = []
       selectedSessionID = nil
@@ -9915,7 +9917,7 @@ private final class ArtificerModel: ObservableObject {
       guard let loadedSessions = await loadProjectSessions(projectID) else { return }
       sessions = loadedSessions
       sessionsByProject[projectID] = loadedSessions
-    } else if isProjectExpanded(projectID) {
+    } else if refreshExpandedInBackground && isProjectExpanded(projectID) {
       refreshProjectSessionsInBackground(projectID)
     }
     if let selectedSessionID, sessions.contains(where: { $0.id == selectedSessionID }) {

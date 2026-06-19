@@ -38,5 +38,17 @@ if positions != sorted(positions):
 if block.find("loadStartupSidebarSnapshotFromFilesystem()") < block.find("await loadStartupSidebarSnapshot()"):
     raise SystemExit("direct filesystem startup walk must not precede backend light projection")
 
+load_all_start = text.find("  func loadAllSessions(")
+if load_all_start < 0:
+    raise SystemExit("native session loader is missing")
+load_all_end = text.find("  func loadProjectSessions", load_all_start)
+if load_all_end < 0:
+    raise SystemExit("native session loader boundary is missing")
+load_all_block = text[load_all_start:load_all_end]
+if load_all_block.count("sessionsByProject = nextSessionsByProject") != 1:
+    raise SystemExit("startup session hydration must batch sidebar session-map replacement")
+if "refreshExpandedInBackground: false" not in load_all_block:
+    raise SystemExit("startup session hydration must not immediately schedule a redundant sidebar refresh")
+
 print("ok macOS startup sidebar fast path order: cache -> backend projection -> filesystem repair")
 PY
