@@ -70,6 +70,22 @@ grep '"queue_pending":1' "$tmp_root/sidebar-queued.json" >/dev/null || {
   printf '%s\n' "startup sidebar did not prefer run ledger pending projection" >&2
   exit 1
 }
+grep '"queue_first_id":"queue-one"' "$tmp_root/sidebar-queued.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not expose active ledger queue item id" >&2
+  exit 1
+}
+grep '"work_owner":"goal"' "$tmp_root/sidebar-queued.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not preserve ledger work owner" >&2
+  exit 1
+}
+grep '"queue_progress_label":"Goal queued"' "$tmp_root/sidebar-queued.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not expose semantic goal progress label" >&2
+  exit 1
+}
+grep '"progress_label":"Goal queued"' "$tmp_root/sidebar-queued.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not expose canonical progress label alias" >&2
+  exit 1
+}
 if grep '"queue_done":1' "$tmp_root/sidebar-queued.json" >/dev/null; then
   printf '%s\n' "startup sidebar preserved stale queue done status over active ledger" >&2
   exit 1
@@ -85,12 +101,22 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger projection \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" > "$tmp_root/projection-running.json"
 
+ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" startup-sidebar > "$tmp_root/sidebar-running.json"
+
 grep '"queue_running":1' "$tmp_root/projection-running.json" >/dev/null || {
   printf '%s\n' "running run did not project running" >&2
   exit 1
 }
+grep '"queue_running":1' "$tmp_root/sidebar-running.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not prefer run ledger running projection" >&2
+  exit 1
+}
 grep '"progress_label":"Pursuing goal"' "$tmp_root/projection-running.json" >/dev/null || {
   printf '%s\n' "running goal projection did not expose semantic progress label" >&2
+  exit 1
+}
+grep '"queue_progress_label":"Pursuing goal"' "$tmp_root/sidebar-running.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not expose running goal progress label" >&2
   exit 1
 }
 if grep '"queue_pending":1' "$tmp_root/projection-running.json" >/dev/null; then
@@ -109,8 +135,14 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger projection \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" > "$tmp_root/projection-succeeded.json"
 
+ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" startup-sidebar > "$tmp_root/sidebar-succeeded.json"
+
 grep '"queue_done":1' "$tmp_root/projection-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded run did not project done" >&2
+  exit 1
+}
+grep '"queue_done":1' "$tmp_root/sidebar-succeeded.json" >/dev/null || {
+  printf '%s\n' "startup sidebar did not project succeeded ledger as done" >&2
   exit 1
 }
 grep '"status":"succeeded"' "$tmp_root/projection-succeeded.json" >/dev/null || {
@@ -123,6 +155,10 @@ grep '"queue_last_status":"done"' "$tmp_root/projection-succeeded.json" >/dev/nu
 }
 grep '"active_run_id":""' "$tmp_root/projection-succeeded.json" >/dev/null || {
   printf '%s\n' "succeeded run should not remain active" >&2
+  exit 1
+}
+grep '"queue_first_id":""' "$tmp_root/sidebar-succeeded.json" >/dev/null || {
+  printf '%s\n' "succeeded startup sidebar should clear active queue item id" >&2
   exit 1
 }
 

@@ -527,6 +527,9 @@ struct StartupConversationRecord {
     queue_running: i64,
     queue_done: i64,
     queue_last_status: String,
+    queue_first_id: String,
+    queue_progress_label: String,
+    work_owner: String,
 }
 
 #[derive(Clone, Debug)]
@@ -593,7 +596,7 @@ impl RunLedgerRecord {
 impl StartupConversationRecord {
     fn json(&self) -> String {
         format!(
-            "{{\"id\":{},\"title\":{},\"model\":{},\"created\":{},\"updated\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{}}}",
+            "{{\"id\":{},\"title\":{},\"model\":{},\"created\":{},\"updated\":{},\"queue_pending\":{},\"queue_running\":{},\"queue_done\":{},\"queue_last_status\":{},\"queue_first_id\":{},\"queue_progress_label\":{},\"progress_label\":{},\"work_owner\":{}}}",
             json_string(&self.id),
             json_string(&self.title),
             json_string(&self.model),
@@ -602,9 +605,24 @@ impl StartupConversationRecord {
             self.queue_pending,
             self.queue_running,
             self.queue_done,
-            json_string(&self.queue_last_status)
+            json_string(&self.queue_last_status),
+            json_string(&self.queue_first_id),
+            json_string(&self.queue_progress_label),
+            json_string(&self.queue_progress_label),
+            json_string(&self.work_owner)
         )
     }
+}
+
+#[derive(Clone, Debug)]
+struct RunLedgerQueueProjection {
+    pending: i64,
+    running: i64,
+    done: i64,
+    queue_last_status: String,
+    queue_first_id: String,
+    queue_progress_label: String,
+    work_owner: String,
 }
 
 #[derive(Clone, Debug)]
@@ -729,18 +747,27 @@ fn load_startup_conversation_record(
 ) -> Result<StartupConversationRecord> {
     let queue_dir = conversation_dir.join("queue");
     let queue_last_status = read_trimmed_file(&queue_dir.join("last_status")).unwrap_or_default();
-    let (queue_pending, queue_running, queue_done, queue_last_status) = if let Some(projection) =
-        run_ledger_projection_for_conversation(conversation_dir)
-    {
+    let (
+        queue_pending,
+        queue_running,
+        queue_done,
+        queue_last_status,
+        queue_first_id,
+        queue_progress_label,
+        work_owner,
+    ) = if let Some(projection) = run_ledger_projection_for_conversation(conversation_dir) {
         (
-            projection.0,
-            projection.1,
-            projection.2,
-            if projection.3.is_empty() {
+            projection.pending,
+            projection.running,
+            projection.done,
+            if projection.queue_last_status.is_empty() {
                 queue_last_status
             } else {
-                projection.3
+                projection.queue_last_status
             },
+            projection.queue_first_id,
+            projection.queue_progress_label,
+            projection.work_owner,
         )
     } else {
         let queue_running =
@@ -754,7 +781,19 @@ fn load_startup_conversation_record(
         } else {
             0
         };
-        (0, queue_running, queue_done, queue_last_status)
+        (
+            0,
+            queue_running,
+            queue_done,
+            queue_last_status.clone(),
+            String::new(),
+            semantic_progress_label(
+                &legacy_run_status_from_queue_status(&queue_last_status),
+                "queue",
+            )
+            .to_string(),
+            "queue".to_string(),
+        )
     };
     Ok(StartupConversationRecord {
         title: read_trimmed_file(&conversation_dir.join("title")).unwrap_or_else(|| id.clone()),
@@ -765,13 +804,16 @@ fn load_startup_conversation_record(
         queue_running,
         queue_done,
         queue_last_status,
+        queue_first_id,
+        queue_progress_label,
+        work_owner,
         id,
     })
 }
 
 fn run_ledger_projection_for_conversation(
     conversation_dir: &Path,
-) -> Option<(i64, i64, i64, String)> {
+) -> Option<RunLedgerQueueProjection> {
     let record =
         read_run_ledger_current_at(&conversation_dir.join("run-ledger").join("current.json"))?;
     let status = normalize_run_status(&record.status).ok()?;
@@ -786,12 +828,19 @@ fn run_ledger_projection_for_conversation(
         0
     };
     let done = if status == "succeeded" { 1 } else { 0 };
-    Some((
+    Some(RunLedgerQueueProjection {
         pending,
         running,
         done,
-        queue_status_from_run_status(status).to_string(),
-    ))
+        queue_last_status: queue_status_from_run_status(status).to_string(),
+        queue_first_id: if run_status_counts_as_active(status) {
+            record.queue_item_id
+        } else {
+            String::new()
+        },
+        queue_progress_label: semantic_progress_label(status, &record.work_owner).to_string(),
+        work_owner: record.work_owner,
+    })
 }
 
 fn read_run_ledger_current_at(path: &Path) -> Option<RunLedgerRecord> {
@@ -1151,6 +1200,19 @@ fn queue_status_from_run_status(status: &str) -> &'static str {
         "failed" => "error",
         "cancelled" => "cancelled",
         "draft" => "",
+        _ => "",
+    }
+}
+
+fn legacy_run_status_from_queue_status(status: &str) -> &'static str {
+    match status.trim() {
+        "queued" => "queued",
+        "running" => "running",
+        "awaiting_approval" => "awaiting_approval",
+        "awaiting_decision" => "awaiting_decision",
+        "done" => "succeeded",
+        "error" => "failed",
+        "cancelled" => "cancelled",
         _ => "",
     }
 }
