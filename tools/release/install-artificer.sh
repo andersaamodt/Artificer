@@ -110,6 +110,36 @@ install_macos_bundle() {
   trap - EXIT HUP INT TERM
 }
 
+canonical_path_if_present() {
+  path_value=${1-}
+  parent_dir=$(dirname "$path_value")
+  base_name=$(basename "$path_value")
+  if [ -d "$parent_dir" ]; then
+    parent_canonical=$(CDPATH= cd -- "$parent_dir" 2>/dev/null && pwd -P) || return 1
+    printf '%s/%s\n' "$parent_canonical" "$base_name"
+    return 0
+  fi
+  return 1
+}
+
+warn_if_other_macos_artificer_is_running() {
+  target_bundle=${1-}
+  target_executable=$(canonical_path_if_present "$target_bundle/Contents/MacOS/Artificer" 2>/dev/null || printf '%s' "$target_bundle/Contents/MacOS/Artificer")
+  ps -axo pid=,command= 2>/dev/null | awk -v target="$target_executable" '
+    /Artificer\.app\/Contents\/MacOS\/Artificer/ {
+      pid=$1
+      command=$0
+      sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "", command)
+      if (command ~ /^awk -v target /) {
+        next
+      }
+      if (command != target) {
+        printf "install-artificer: warning: Artificer is already running from a different bundle path: pid=%s path=%s\n", pid, command > "/dev/stderr"
+      }
+    }
+  '
+}
+
 os=$(uname -s 2>/dev/null || printf unknown)
 case "$os" in
   Darwin)
@@ -123,10 +153,12 @@ case "$os" in
     if mkdir -p "$(dirname "$target_app")" >/dev/null 2>&1; then
       install_macos_bundle "$target_app"
       printf '%s\n' "installed_app=$target_app"
+      warn_if_other_macos_artificer_is_running "$target_app"
     else
       target_app="$home_dir/Applications/Artificer.app"
       install_macos_bundle "$target_app"
       printf '%s\n' "installed_app=$target_app"
+      warn_if_other_macos_artificer_is_running "$target_app"
     fi
     ;;
   Linux)

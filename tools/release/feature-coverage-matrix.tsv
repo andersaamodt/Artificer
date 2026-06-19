@@ -60,6 +60,7 @@ browser_capture_provider_contract	Browser screenshot evidence routes through the
 macos_native_backend_resolution	Packaged macOS backend resolves its staged runtime root and compiled core path from inside the app bundle.	test-macos-native-backend-resolution.sh
 native_macos_bundle_layout	macOS native bundle contains the native executable, compiled core, resource bundle, staged runtime, and accurate permission metadata.	test-macos-native-bundle-layout.sh
 native_macos_install_guard	macOS installs stage a replacement bundle atomically and refuse to overwrite an existing app when the new candidate fails launch-policy validation.	test-macos-install-preserves-existing-on-rejected-candidate.sh
+native_macos_duplicate_running_warning	macOS installs warn when another Artificer bundle path is already running, without killing or deleting the running app.	test-macos-install-duplicate-running-warning.sh
 native_linux_artifact_contract	Linux release artifact includes the generated native app, compiled core, resource bundle, staged runtime, and launcher contract.	test-linux-native-artifact-contract.sh
 release_bundle_compiled_core	Release bundle staging includes the compiled Artificer core in the expected runtime location for native app execution.	test-release-bundle-compiled-core.sh
 theurgy_core_runtime	Theurgy-level compiled core commands remain runnable through the release runtime path and expose required structured capabilities.	test-theurgy-core-runtime.sh
