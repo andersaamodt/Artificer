@@ -178,6 +178,17 @@ cancel_get_json=$(run_client session get --workspace-id "$workspace_id" --conver
 [ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("run") or {}).get("status")')" = "cancelled" ] || fail "cancelled session run projection should preserve typed cancelled status"
 [ "$(json_query "$cancel_get_json" '((data.get("session") or {}).get("run") or {}).get("active_run_id")')" = "" ] || fail "cancelled session run projection should not remain active"
 grep '"status":"cancelled"' "$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/run-ledger/current.json" >/dev/null || fail "queue_cancel should cancel the run ledger record"
+python3 - "$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/run-ledger/current.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+record = json.load(open(path, encoding="utf-8"))
+record["live_phase_label"] = "Thinking"
+open(path, "w", encoding="utf-8").write(json.dumps(record, separators=(",", ":")) + "\n")
+PY
+cancel_get_after_stale_live_json=$(run_client session get --workspace-id "$workspace_id" --conversation-id "$cancel_conversation_id")
+[ "$(json_query "$cancel_get_after_stale_live_json" '((data.get("session") or {}).get("run") or {}).get("live_phase_label")')" = "" ] || fail "terminal control-plane projection should suppress stale live phase labels"
 
 cancel_queue_dir="$data_home/artificer-site/workspaces/$workspace_id/conversations/$cancel_conversation_id/queue"
 mkdir -p "$cancel_queue_dir"

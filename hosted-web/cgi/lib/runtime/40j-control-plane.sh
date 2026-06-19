@@ -571,6 +571,11 @@ def progress_label(status, work_owner="queue"):
         return "Cancelled"
     return ""
 
+def live_phase_label(status, record):
+    if status in ("succeeded", "failed", "cancelled"):
+        return ""
+    return str(record.get("live_phase_label") or "")
+
 def stale_timeout_seconds():
     try:
         value = int(os.environ.get("ARTIFICER_RUN_LEDGER_STALE_TIMEOUT_SEC", "900"))
@@ -668,7 +673,7 @@ def run_projection(conv_dir):
         "status": status,
         "work_owner": work_owner,
         "progress_label": label,
-        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "live_phase_label": live_phase_label(status, record),
         "failure_kind": str(record.get("failure_kind") or ""),
         "active_run_id": run_id if pending or running else "",
         "present": True,

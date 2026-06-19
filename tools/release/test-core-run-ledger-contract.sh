@@ -159,6 +159,16 @@ ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger transition \
   --status succeeded \
   --final-message-id "message-final" > "$tmp_root/succeeded.json"
 
+python3 - "$conversation_dir/run-ledger/current.json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+record = json.load(open(path, encoding="utf-8"))
+record["live_phase_label"] = "Thinking"
+open(path, "w", encoding="utf-8").write(json.dumps(record, separators=(",", ":")) + "\n")
+PY
+
 ARTIFICER_STATE_ROOT="$tmp_root/state" "$core" run-ledger projection \
   --workspace-id "$workspace_id" \
   --conversation-id "$conversation_id" > "$tmp_root/projection-succeeded.json"

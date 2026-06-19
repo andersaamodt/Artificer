@@ -15,9 +15,11 @@ helper = open(helper_file, encoding="utf-8").read()
 required_helper = [
     "queue_response_fields_for_conversation()",
     "run_ledger_projection_kv_for_conversation",
+    "run_ledger_status_is_terminal()",
     '"queue_work_owner":"%s"',
     '"queue_progress_label":"%s"',
     'queued|dispatching|running|finalizing)',
+    'if run_ledger_status_is_terminal "$status_value"; then',
     'live_phase_label=""',
 ]
 for fragment in required_helper:

@@ -45,7 +45,7 @@ printf '%s\n' "pending item one" > "$conversation_dir/queue/pending/0001"
 printf '%s\n' "pending item two" > "$conversation_dir/queue/pending/0002"
 printf '%s\n' "stale-running-item" > "$conversation_dir/queue/running.id"
 printf '%s\n' "stale running transcript" > "$conversation_dir/queue/running.txt"
-printf '%s\n' '{"schema":"artificer.run-ledger/v1","run_id":"run-complete","workspace_id":"ws-fast","conversation_id":"conv-fast","queue_item_id":"item-complete","work_owner":"goal","prompt_message_id":"message-user","final_message_id":"message-assistant","status":"succeeded","live_phase_label":"","failure_kind":"","controller_pid":"","created_at":"100","updated_at":"200"}' > "$conversation_dir/run-ledger/current.json"
+printf '%s\n' '{"schema":"artificer.run-ledger/v1","run_id":"run-complete","workspace_id":"ws-fast","conversation_id":"conv-fast","queue_item_id":"item-complete","work_owner":"goal","prompt_message_id":"message-user","final_message_id":"message-assistant","status":"succeeded","live_phase_label":"Thinking","failure_kind":"","controller_pid":"","created_at":"100","updated_at":"200"}' > "$conversation_dir/run-ledger/current.json"
 printf '%s\n' "Finish Good Citizen device evidence honestly" > "$conversation_dir/goal/text"
 printf '%s\n' "paused" > "$conversation_dir/goal/status"
 printf '%s\n' "4" > "$conversation_dir/goal/rounds"
@@ -124,6 +124,7 @@ assert run.get("queue_last_status") == "done", run
 assert run.get("status") == "succeeded", run
 assert run.get("progress_label") == "Done", run
 assert run.get("active_run_id") == "", run
+assert run.get("live_phase_label") == "", run
 goal = session.get("goal") or {}
 assert goal.get("text") == "Finish Good Citizen device evidence honestly", goal
 assert goal.get("status") == "paused", goal

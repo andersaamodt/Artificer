@@ -1329,6 +1329,11 @@ def queue_progress_label(status, work_owner="queue"):
         return "Cancelled"
     return ""
 
+def run_live_phase_label(status, record):
+    if status in ("succeeded", "failed", "cancelled"):
+        return ""
+    return str(record.get("live_phase_label") or "")
+
 def run_projection(conv_dir):
     current = os.path.join(conv_dir, "run-ledger", "current.json")
     try:
@@ -1374,7 +1379,7 @@ def run_projection(conv_dir):
         "first_id": queue_item_id if pending or running else "",
         "queue_first_id": queue_item_id if pending or running else "",
         "active_run_id": run_id if pending or running else "",
-        "live_phase_label": str(record.get("live_phase_label") or ""),
+        "live_phase_label": run_live_phase_label(status, record),
         "failure_kind": str(record.get("failure_kind") or ""),
         "present": True,
     }

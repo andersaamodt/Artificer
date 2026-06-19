@@ -2346,6 +2346,17 @@ run_ledger_semantic_progress_label() {
   esac
 }
 
+run_ledger_status_is_terminal() {
+  case "$1" in
+    succeeded|failed|cancelled)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
 run_ledger_existing_created_at_for_conversation() {
   conv_dir=$1
   current_file=$(run_ledger_current_file_for_conversation "$conv_dir")
@@ -2376,6 +2387,9 @@ run_ledger_projection_kv_for_conversation() {
   failure_kind=$(run_ledger_current_field_for_conversation "$conv_dir" "failure_kind")
   [ -n "$run_id" ] || return 1
   [ -n "$work_owner" ] || work_owner="queue"
+  if run_ledger_status_is_terminal "$status_value"; then
+    live_phase_label=""
+  fi
 
   pending=0
   running=0

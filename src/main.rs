@@ -1193,7 +1193,7 @@ fn run_ledger_projection(args: &[String]) -> Result<()> {
                 String::new()
             },
             semantic_progress_label(status, &record.work_owner).to_string(),
-            record.live_phase_label,
+            live_phase_label_for_projection(status, &record.live_phase_label),
             record.failure_kind,
             record.work_owner,
             status.to_string(),
@@ -1252,6 +1252,14 @@ fn semantic_progress_label(status: &str, work_owner: &str) -> &'static str {
         "failed" => "Error",
         "cancelled" => "Cancelled",
         _ => "",
+    }
+}
+
+fn live_phase_label_for_projection(status: &str, live_phase_label: &str) -> String {
+    if run_status_is_terminal(status) {
+        String::new()
+    } else {
+        live_phase_label.to_string()
     }
 }
 
