@@ -3851,14 +3851,43 @@ private struct ComposerView: View {
 private struct ComposerControlRow: View {
   @ObservedObject var model: ArtificerModel
 
+  private var attachTooltip: String {
+    "Attach files or images to the next message."
+  }
+
+  private var dictateTooltip: String {
+    if model.isDictating {
+      return "Stop live dictation and transcribe the captured audio into the prompt."
+    }
+    return "Start live dictation for the prompt."
+  }
+
+  private var goalTooltip: String {
+    "Turn this prompt into an active goal that Artificer keeps pursuing across continuation rounds."
+  }
+
+  private var sendTooltip: String {
+    "Send the prompt to the current thread. Press Return to send, or Command-Return / Control-Return to run immediately."
+  }
+
   var body: some View {
     HStack(alignment: .center, spacing: 7) {
-      FloatingIconButton(title: "Attach files", systemImage: "paperclip", disabled: !model.composerHasTarget || model.isSubmittingPrompt || model.isDictating) {
+      FloatingIconButton(title: attachTooltip, systemImage: "paperclip", disabled: !model.composerHasTarget || model.isSubmittingPrompt || model.isDictating) {
         model.chooseAttachments()
       }
       .accessibilityIdentifier("artificer.composer.attach")
 
       ComposerPermissionsPicker(model: model)
+
+      FloatingIconButton(
+        title: goalTooltip,
+        systemImage: "target",
+        disabled: !model.canStartGoal,
+        size: 32
+      ) {
+        Task { await model.startGoalFromPrompt() }
+      }
+      .accessibilityIdentifier("artificer.composer.goal")
 
       Spacer(minLength: 6)
 
@@ -3874,7 +3903,7 @@ private struct ComposerControlRow: View {
       }
 
       FloatingIconButton(
-        title: model.isDictating ? "Stop dictation" : "Dictate prompt",
+        title: dictateTooltip,
         systemImage: model.isDictating ? "stop.fill" : "mic.fill",
         disabled: model.isDictationTranscribing || !model.composerHasTarget || (model.isSubmittingPrompt && !model.isDictating)
       ) {
@@ -3883,17 +3912,7 @@ private struct ComposerControlRow: View {
       .accessibilityIdentifier("artificer.composer.dictate")
 
       FloatingIconButton(
-        title: "Pursue as goal",
-        systemImage: "target",
-        disabled: !model.canStartGoal,
-        size: 32
-      ) {
-        Task { await model.startGoalFromPrompt() }
-      }
-      .accessibilityIdentifier("artificer.composer.goal")
-
-      FloatingIconButton(
-        title: "Send prompt",
+        title: sendTooltip,
         systemImage: "arrow.up",
         disabled: !model.canSendPrompt,
         prominence: .accent,
@@ -4086,7 +4105,7 @@ private struct ComposerModelMenu: View {
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help("\(model.activeComposerModelDescription). Effort: \(model.composerEffortLabel). \(model.activeContextWindowHelp)")
+    .help(model.composerModelTooltip)
     .disabled(!model.composerHasTarget || model.isSubmittingPrompt)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerModelPopover(model: model) {
@@ -4320,7 +4339,7 @@ private struct ComposerRunModePicker: View {
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help(model.activeRunModeDescription)
+    .help(model.composerRunModeTooltip)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerRunModePopover(model: model) {
         isPresented = false
@@ -4555,7 +4574,7 @@ private struct ComposerPermissionsPicker: View {
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: true, vertical: true)
-    .help(model.permissionsSummary)
+    .help(model.composerPermissionsTooltip)
     .popover(isPresented: $isPresented, arrowEdge: .top) {
       ComposerPermissionsPopover(model: model)
     }
@@ -7016,6 +7035,14 @@ private final class ArtificerModel: ObservableObject {
     return modelDescription(for: active)
   }
 
+  var composerRunModeTooltip: String {
+    "Run mode: \(activeRunModeLabel). \(activeRunModeDescription)"
+  }
+
+  var composerModelTooltip: String {
+    "Model: \(activeComposerModelDescription). Effort: \(composerEffortLabel). \(activeContextWindowHelp)"
+  }
+
   var compiledCoreIssueLabel: String {
     switch compiledCoreIssueStatus {
     case "blocked-execution-policy":
@@ -7043,6 +7070,10 @@ private final class ArtificerModel: ObservableObject {
     if selfActuation { enabled.append("self-actuation") }
     let enabledText = enabled.isEmpty ? "no extra access" : enabled.joined(separator: ", ")
     return "\(permission), commands \(command.lowercased()), \(enabledText)"
+  }
+
+  var composerPermissionsTooltip: String {
+    "Security and command policy: \(permissionsSummary)."
   }
 
   var installableCatalogEntries: [ModelCatalogEntry] {

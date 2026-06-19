@@ -88,12 +88,13 @@ if not match:
     raise SystemExit("ComposerControlRow block missing")
 body = match.group("body")
 ordered = [
-    "FloatingIconButton(title: \"Attach files\"",
+    "FloatingIconButton(title: attachTooltip",
     "ComposerPermissionsPicker(model: model)",
+    "FloatingIconButton(\n        title: goalTooltip,",
     "ComposerRunModePicker(model: model)",
     "ComposerModelMenu(model: model)",
-    "title: model.isDictating ? \"Stop dictation\" : \"Dictate prompt\"",
-    "title: \"Send prompt\"",
+    "title: dictateTooltip,",
+    "title: sendTooltip,",
 ]
 positions = []
 for token in ordered:
@@ -102,8 +103,20 @@ for token in ordered:
         raise SystemExit("Missing composer row item: " + token)
     positions.append(pos)
 if positions != sorted(positions):
-    raise SystemExit("Composer row order should be attach, security, run mode, model/effort/context, mic, send")
+    raise SystemExit("Composer row order should be attach, security, goal, run mode, model/effort/context, mic, send")
 PY
+  grep -q 'private var attachTooltip: String' "$file" || {
+    printf '%s\n' "Native composer should centralize a quality tooltip for attachments: $file" >&2
+    exit 1
+  }
+  grep -q 'private var goalTooltip: String' "$file" || {
+    printf '%s\n' "Native composer should centralize a quality tooltip for goal pursuit: $file" >&2
+    exit 1
+  }
+  grep -q 'private var sendTooltip: String' "$file" || {
+    printf '%s\n' "Native composer should centralize a quality tooltip for send behavior: $file" >&2
+    exit 1
+  }
   if ! sed -n '/private struct ComposerContextRing: View/,/private struct ComposerModelMenu: View/p' "$file" | grep -q '.frame(width: 14, height: 14)'; then
     printf '%s\n' "Native context-window indicator should be a smaller compact ring: $file" >&2
     exit 1
