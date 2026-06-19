@@ -384,6 +384,20 @@
       event.preventDefault();
       event.stopPropagation();
       toggleMenu("model-picker-menu", el.modelPickerBtn);
+      if (!el.modelPickerMenu || el.modelPickerMenu.classList.contains("hidden")) {
+        return;
+      }
+      runWithControlPending(el.modelPickerBtn, function () {
+        return refreshModelData({ force: true, silent: false })
+          .then(function () {
+            return null;
+          })
+          .catch(function () {
+            renderUi();
+          });
+      }, { spinner: false }).catch(function () {
+        return null;
+      });
     });
 
     on(el.modelPickerList, "click", function (event) {

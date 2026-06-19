@@ -39,4 +39,37 @@ if ! awk '
   exit 1
 fi
 
+if ! grep -q 'toggleMenu("model-picker-menu", el.modelPickerBtn);' "$app_src_head"; then
+  printf '%s\n' "model picker menu toggle missing from event bindings" >&2
+  exit 1
+fi
+
+if ! awk '
+  /toggleMenu\("model-picker-menu", el.modelPickerBtn\);/ { in_block = 1; next }
+  in_block && /if \(!el.modelPickerMenu \|\| el.modelPickerMenu.classList.contains\("hidden"\)\)/ { saw_guard = 1 }
+  in_block && /refreshModelData\(\{ force: true, silent: false \}\)/ { saw_refresh = 1 }
+  in_block && /\}, \{ spinner: false \}\)\.catch\(function \(\) \{/ {
+    ok = (saw_guard && saw_refresh)
+    exit
+  }
+  END { exit ok ? 0 : 1 }
+' "$app_src_head"; then
+  printf '%s\n' "opening the chat model picker must force a model refresh while the menu is visible" >&2
+  exit 1
+fi
+
+if ! awk '
+  /function renderModelListInto\(containerEl, activeModel\)/ { in_block = 1; next }
+  in_block && /models\.unshift\(active\)/ { saw_active_fallback = 1 }
+  in_block && /state\.modelDataLoading/ { saw_loading_state = 1 }
+  in_block && /containerEl\.innerHTML = html;/ {
+    ok = (saw_active_fallback && saw_loading_state)
+    exit
+  }
+  END { exit ok ? 0 : 1 }
+' "$repo_root/hosted-web/static/artificer-app-modules/03b-ui-and-rendering-tail.js"; then
+  printf '%s\n' "chat model picker must include the active model fallback and a loading state" >&2
+  exit 1
+fi
+
 printf '%s\n' "ok model auto-refresh recovery is enabled in refreshAll failure path"

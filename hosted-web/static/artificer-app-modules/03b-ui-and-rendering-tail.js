@@ -35,14 +35,22 @@
       return;
     }
 
-    if (!state.models.length) {
-      containerEl.innerHTML = "<p class='empty-state'>No models detected.</p>";
+    var models = Array.isArray(state.models) ? state.models.slice(0) : [];
+    var active = trim(String(activeModel || ""));
+    if (active && models.indexOf(active) < 0) {
+      models.unshift(active);
+    }
+
+    if (!models.length) {
+      containerEl.innerHTML = state.modelDataLoading
+        ? "<p class='empty-state'>Loading models...</p>"
+        : "<p class='empty-state'>No models detected.</p>";
       return;
     }
 
     var html = "";
-    for (var i = 0; i < state.models.length; i += 1) {
-      var model = state.models[i];
+    for (var i = 0; i < models.length; i += 1) {
+      var model = models[i];
       var parts = parseModelDisplay(model);
       var activeClass = model === activeModel ? " active" : "";
       html += "<button type='button' class='model-item" + activeClass + "' data-model-name='" + escHtml(model) + "'>";
