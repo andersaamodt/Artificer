@@ -8669,15 +8669,6 @@ private final class ArtificerModel: ObservableObject {
   func hydrateStartupSidebar() async {
     startupSidebarReady = false
     statusMessage = "Loading threads..."
-    if loadStartupSidebarSnapshotFromFilesystem() {
-      await prepareSelectedSessionForStartup()
-      startupSidebarReady = true
-      statusMessage = "Threads loaded."
-      Task { [weak self] in
-        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
-      }
-      return
-    }
     if loadStartupSidebarCacheFromDisk() {
       await prepareSelectedSessionForStartup()
       startupSidebarReady = true
@@ -8688,6 +8679,15 @@ private final class ArtificerModel: ObservableObject {
       return
     }
     if await loadStartupSidebarSnapshot() {
+      await prepareSelectedSessionForStartup()
+      startupSidebarReady = true
+      statusMessage = "Threads loaded."
+      Task { [weak self] in
+        await self?.finishStartupHydration(refreshSidebarSnapshot: false)
+      }
+      return
+    }
+    if loadStartupSidebarSnapshotFromFilesystem() {
       await prepareSelectedSessionForStartup()
       startupSidebarReady = true
       statusMessage = "Threads loaded."

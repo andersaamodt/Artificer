@@ -4,6 +4,7 @@ startup_bridge_timeouts	Desktop startup bridge actions use explicit timeout poli
 startup_boot_order	Desktop startup prefers ready-port detect/start before ensure-site fallback.	test-startup-boot-order.sh
 startup_port_resolution	Desktop launcher resolves URL port without command-substitution capture hangs.	test-startup-run-artificer-port-resolution.sh
 splash_status_contract	Splash keeps a stable preparing message until ready or error.	test-splash-status-contract.sh
+macos_startup_sidebar_fastpath_order	macOS startup releases the window from a cached or single light sidebar projection before falling back to direct conversation-directory walking.	test-macos-startup-sidebar-fastpath-order.sh
 run_stream_poll_lifecycle	Run stream polling drains final deltas before stop and avoids lost streamed content.	test-run-stream-poll-lifecycle.sh
 run_event_status_copy	Run status copy remains latest-run scoped and non-contradictory while active runs continue.	test-run-event-status-copy-consistency.sh
 running_thinking_single_surface	Running transcript UI renders Thinking as one live status label and uses a separate Live steps details disclosure for inspectable run traces.	test-running-thinking-single-surface.sh
