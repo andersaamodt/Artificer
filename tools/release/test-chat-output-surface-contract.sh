@@ -8,6 +8,20 @@ repo_root=$(CDPATH= cd -- "$script_dir/../.." && pwd)
 . "$repo_root/hosted-web/cgi/lib/reasoning/30d-task-specializations.sh"
 . "$repo_root/hosted-web/cgi/lib/reasoning/30e-model-adapters-salvage.sh"
 
+policy_file="$repo_root/hosted-web/cgi/lib/runtime/intelligence_core/40e4-policy-doc-vision-reasoning.sh"
+grep -F 'prompt_prefers_general_chat_completion()' "$policy_file" >/dev/null || {
+  printf '%s\n' "runtime policy must define general chat classification" >&2
+  exit 1
+}
+grep -F 'story\b|\bpoem' "$policy_file" >/dev/null || {
+  printf '%s\n' "general chat classifier must include creative artifact prompts" >&2
+  exit 1
+}
+grep -F '^(tell me|write|invent|brainstorm|draft|name|give me|explain|describe|summarize|imagine)\b' "$policy_file" >/dev/null || {
+  printf '%s\n' "general chat classifier must include ordinary explanatory prompts" >&2
+  exit 1
+}
+
 bad_output=$(cat <<'EOF'
 Outcome: Delivered a cross-domain integrated reasoning decision synthesis for reply with one friendly sentence explaining what you are.
 Decision: Selected a defensible primary route with explicit tradeoffs around reply with one friendly sentence explaining what you are.
@@ -68,5 +82,15 @@ grep -F "I couldn't finish a reliable answer in this run. The details are preser
   printf '%s\n' "non-chat governed gate failure should use humane fallback copy" >&2
   exit 1
 }
+
+run_flags="$repo_root/hosted-web/cgi/actions/run_parts/run-part-002.sh"
+if ! awk '
+  /\[ "\$assay_run_profile" -ne 1 \] && \[ "\$general_chat_prompt" = "1" \]/ { saw_final_chat_override = 1 }
+  /assistant\)/ { saw_assistant_case = 1 }
+  END { exit !(saw_assistant_case && saw_final_chat_override) }
+' "$run_flags"; then
+  printf '%s\n' "general chat quick path must be restored after assistant-mode defaults" >&2
+  exit 1
+fi
 
 printf '%s\n' "ok chat output surface contract: ordinary chat rejects internal scaffolding and keeps explicit contracts allowed"

@@ -818,6 +818,14 @@ EOF
       quick_mode=0
       force_agent_execution=1
     fi
+    if [ "$assay_run_profile" -ne 1 ] && [ "$general_chat_prompt" = "1" ]; then
+      # Ordinary conversation is a first-class surface, even when the UI sends
+      # assistant mode. Do not promote chat into the full controller loop.
+      quick_mode=1
+      force_agent_execution=0
+      programmer_review_enabled=0
+      programmer_review_max_rounds=0
+    fi
     if [ "$assay_run_profile" -ne 1 ] && [ "$identity_summary_prompt" = "1" ]; then
       # Identity/capability summaries are safe no-tool answers. They must not be
       # promoted back into the full controller by assistant-mode defaults.
