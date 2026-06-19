@@ -4132,8 +4132,17 @@ private struct ComposerModelPopover: View {
   let dismiss: () -> Void
   @State private var isModelListExpanded = false
 
+  private var installedModelNames: [String] {
+    var names = model.installedModels
+    let activeModel = model.activeComposerModel.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !activeModel.isEmpty, !names.contains(activeModel) {
+      names.insert(activeModel, at: 0)
+    }
+    return names
+  }
+
   private var installedModelDescriptions: [(name: String, description: String)] {
-    model.installedModels.map { modelName in
+    installedModelNames.map { modelName in
       (name: modelName, description: model.modelDescription(for: modelName))
     }
   }
@@ -4165,6 +4174,9 @@ private struct ComposerModelPopover: View {
         Button {
           withAnimation(.easeInOut(duration: 0.18)) {
             isModelListExpanded.toggle()
+          }
+          if isModelListExpanded && (model.installedModels.isEmpty || model.modelCatalog.isEmpty) {
+            Task { await model.loadModelData() }
           }
         } label: {
           HStack(spacing: 8) {
@@ -4235,8 +4247,8 @@ private struct ComposerModelPopover: View {
     }
     .frame(width: 364)
     .task {
-      if model.modelCatalog.isEmpty {
-        await model.loadModelCatalog()
+      if model.installedModels.isEmpty || model.modelCatalog.isEmpty {
+        await model.loadModelData()
       }
     }
   }
