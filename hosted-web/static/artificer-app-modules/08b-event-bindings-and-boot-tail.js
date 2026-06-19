@@ -783,6 +783,7 @@
       startAutomationsTickLoop();
       startRunEventHealLoop();
       startPendingOutgoingReconcileLoop();
+      startActiveSessionStateSyncLoop();
       signalArtificerBootReady();
     })
     .catch(function (error) {
@@ -796,6 +797,7 @@
       startAutomationsTickLoop();
       startRunEventHealLoop();
       startPendingOutgoingReconcileLoop();
+      startActiveSessionStateSyncLoop();
       state.queueWorkerActive = false;
       kickQueueWorker();
       showError(error);

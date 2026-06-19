@@ -1393,6 +1393,45 @@
     pendingOutgoingReconcileBlockedCycles = 0;
   }
 
+  function startActiveSessionStateSyncLoop() {
+    if (activeSessionStateSyncTimer) {
+      clearInterval(activeSessionStateSyncTimer);
+      activeSessionStateSyncTimer = null;
+    }
+    activeSessionStateSyncTimer = setInterval(function () {
+      if (activeSessionStateSyncBusy || state.activeConversationLoading) {
+        return;
+      }
+      if (!state.activeWorkspaceId || !state.activeConversationId) {
+        return;
+      }
+      activeSessionStateSyncBusy = true;
+      loadConversation({
+        timeoutMs: 6000,
+        abortPrevious: false,
+        applyComposerDraft: true,
+        markSeen: false
+      })
+        .then(function () {
+          return null;
+        })
+        .catch(function () {
+          return null;
+        })
+        .finally(function () {
+          activeSessionStateSyncBusy = false;
+        });
+    }, 2800);
+  }
+
+  function stopActiveSessionStateSyncLoop() {
+    if (activeSessionStateSyncTimer) {
+      clearInterval(activeSessionStateSyncTimer);
+      activeSessionStateSyncTimer = null;
+    }
+    activeSessionStateSyncBusy = false;
+  }
+
   function persistRunEventsSoon() {
     if (runEventsSaveTimer) {
       return;

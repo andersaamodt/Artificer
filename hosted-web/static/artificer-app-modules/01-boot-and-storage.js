@@ -1150,6 +1150,8 @@
   var pendingOutgoingReconcileTimer = null;
   var pendingOutgoingReconcileBusy = false;
   var pendingOutgoingReconcileBlockedCycles = 0;
+  var activeSessionStateSyncTimer = null;
+  var activeSessionStateSyncBusy = false;
   var draftConversationCreationPromiseByWorkspace = {};
   var enqueueChainByConversationKey = {};
   var terminalStateWatchTimer = null;
