@@ -8,6 +8,7 @@ macos_startup_sidebar_fastpath_order	macOS startup releases the window from a ca
 run_stream_poll_lifecycle	Run stream polling drains final deltas before stop and avoids lost streamed content.	test-run-stream-poll-lifecycle.sh
 run_event_status_copy	Run status copy remains latest-run scoped and non-contradictory while active runs continue.	test-run-event-status-copy-consistency.sh
 running_thinking_single_surface	Running transcript UI renders Thinking as one live status label and uses a separate Live steps details disclosure for inspectable run traces.	test-running-thinking-single-surface.sh
+macos_draft_send_optimistic_order	macOS draft-thread sends move the optimistic user prompt onto the created session before rendering that created session, preventing transient empty-session flashes.	test-macos-draft-send-optimistic-order.sh
 core_run_ledger_contract	Compiled run ledger records own queue lifecycle projection, run ownership, semantic progress labels, and terminal status compatibility.	test-core-run-ledger-contract.sh
 run_mode_domain_parity	Run-mode tuning, policy, controller directives, quick/budget routing, stream security parity, and state-memory focus stay synchronized across adaptive, programming, security, reporting, teaching, chat, and instant domains.	test-run-mode-domain-parity.sh
 run_mode_ui_normalization_parity	Canonical run modes and default-profile depth contracts stay synchronized across backend normalization, backend tuning, frontend normalization, and run-mode menus.	test-run-mode-ui-normalization-parity.sh

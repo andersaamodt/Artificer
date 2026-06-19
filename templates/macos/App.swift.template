@@ -10039,10 +10039,10 @@ private final class ArtificerModel: ObservableObject {
     upsertSession(createdSummary, in: projectID, replacing: temporarySession.id)
     moveConversationToFront(projectID: projectID, sessionID: response.session.id)
     sessions = sessionsByProject[projectID] ?? []
-    selectedSessionID = response.session.id
     cacheSessionDetail(response.session)
-    selectedSession = response.session
     movePendingPromptState(projectID: projectID, from: temporarySession.id, to: response.session.id, status: "Sending message...")
+    selectedSessionID = response.session.id
+    selectedSession = response.session
     activeDraftProjectID = nil
     await saveSelectedVoiceTarget(projectID: projectID, sessionID: response.session.id)
     return response.session.id
